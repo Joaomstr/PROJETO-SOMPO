@@ -1,0 +1,174 @@
+import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
+import { useState, type FormEvent } from "react";
+import { ShieldCheck, ArrowRight, Loader2, FlaskConical } from "lucide-react";
+import { useEstado, useMotor } from "@/app/estado";
+import { catalogo } from "@/dominio/motor";
+import { meuPerfil } from "@/lib/admin.functions";
+import { supabase } from "@/integrations/supabase/client";
+import { Botao } from "@/componentes/comuns";
+import type { Perfil, Usuario } from "@/dominio/tipos";
+
+export const Route = createFileRoute("/")({
+  head: () => ({
+    meta: [
+      { title: "Entrar · Agro Risco | Farm Guardian AI" },
+      { name: "description", content: "Acesso administrativo único da plataforma de gestão de risco de equipamentos agrícolas segurados." },
+      { property: "og:title", content: "Entrar · Agro Risco | Farm Guardian AI" },
+      { property: "og:description", content: "Plataforma AI-first de risco para equipamentos agrícolas: telemetria, score explicável, alertas e auditoria." },
+    ],
+  }),
+  component: Login,
+});
+
+const ROLE_PARA_PERFIL: Record<string, Perfil> = {
+  superadmin: "admin", admin: "admin", gestor: "gestor", analista: "analista", tecnico: "tecnico", condutor: "condutor",
+};
+
+function Login() {
+  const motor = useMotor();
+  const estado = useEstado();
+  const navigate = useNavigate();
+  const [email, setEmail] = useState("");
+  const [senha, setSenha] = useState("");
+  const [erro, setErro] = useState<string | null>(null);
+  const [carregando, setCarregando] = useState(false);
+
+  const entrar = async (e: FormEvent) => {
+    e.preventDefault();
+    setErro(null);
+    setCarregando(true);
+    try {
+      const { data, error } = await supabase.auth.signInWithPassword({ email, password: senha });
+      if (error || !data.session) {
+        setErro(error?.message === "Invalid login credentials" ? "E-mail ou senha inválidos." : (error?.message ?? "Falha ao entrar."));
+        return;
+      }
+      const meu = await meuPerfil();
+      if (!meu.papeis.length) {
+        setErro("Este usuário não tem nenhum papel atribuído na plataforma. Peça a um superadmin para liberar acesso em /usuarios.");
+        await supabase.auth.signOut();
+        return;
+      }
+      const papelPrincipal = meu.papeis.includes("superadmin")
+        ? "superadmin"
+        : meu.papeis.includes("admin")
+          ? "admin"
+          : meu.papeis[0]!;
+      const perfilView = ROLE_PARA_PERFIL[papelPrincipal] ?? "gestor";
+      const ehGestaoAmpla = papelPrincipal === "superadmin" || papelPrincipal === "admin";
+      const fazendasPermitidas =
+        meu.perfil?.fazendas_permitidas?.length
+          ? meu.perfil.fazendas_permitidas
+          : ehGestaoAmpla
+            ? catalogo.FAZENDAS.map((f) => f.id)
+            : [];
+
+      const usuario: Usuario = {
+        id: data.session.user.id,
+        nome: meu.perfil?.nome ?? data.session.user.email ?? "Usuário",
+        email: data.session.user.email ?? email,
+        perfil: perfilView,
+        fazendasPermitidas,
+        ativo: meu.perfil?.ativo ?? true,
+      };
+      motor?.entrar(usuario, { real: true, authUserId: data.session.user.id });
+      void navigate({ to: perfilView === "condutor" ? "/condutor" : "/painel" });
+    } catch (ex) {
+      setErro(ex instanceof Error ? ex.message : "Falha inesperada ao entrar.");
+    } finally {
+      setCarregando(false);
+    }
+  };
+
+  return (
+    <div className="grid min-h-screen grid-cols-1 lg:grid-cols-2">
+      <section className="hidden flex-col justify-between border-r border-linha bg-painel p-10 lg:flex">
+        <div className="flex items-center gap-2">
+          <ShieldCheck className="size-6 text-primary" aria-hidden />
+          <span className="text-sm font-semibold">Agro Risco · Farm Guardian AI</span>
+        </div>
+        <div className="max-w-lg">
+          <h1 className="text-3xl font-semibold leading-tight">
+            Prevenção de perdas em equipamentos agrícolas segurados, com telemetria de baixo custo e IA explicável.
+          </h1>
+          <p className="mt-4 text-sm text-muted-foreground">
+            Tratores antigos sem telemetria nativa recebem um módulo ESP32 com GNSS e IMU alimentado pela bateria de 12 V.
+            A telemetria chega ao endpoint de ingestão real, é enriquecida com dados ambientais abertos (Open-Meteo,
+            Overpass, Nominatim) e transformada em score de risco explicável, alerta e recomendação acionável — com ou
+            sem IA generativa configurada.
+          </p>
+          <ul className="mt-6 space-y-2 text-sm text-muted-foreground">
+            <li>• Eixo do MVP: proximidade de água e terreno crítico</li>
+            <li>• Toda decisão da IA é auditável, reversível e rastreável</li>
+            <li>• Acesso único de superadmin; demais perfis são lentes de visualização internas</li>
+          </ul>
+        </div>
+        <p className="flex items-center gap-2 text-xs text-muted-foreground">
+          <FlaskConical className="size-4 text-simulado" aria-hidden />
+          O modelo de score foi calibrado com dados sintéticos e não constitui estimativa atuarial.
+        </p>
+      </section>
+
+      <section className="flex items-center justify-center p-6" id="conteudo">
+        <div className="w-full max-w-md">
+          <h2 className="text-xl font-semibold">Acesso administrativo</h2>
+          <p className="mt-1 text-xs text-muted-foreground">
+            Login único, real, autenticado via Supabase Auth. Não há cadastro público — credenciais são emitidas pelo
+            superadmin.
+          </p>
+
+          <form className="mt-5 space-y-3" onSubmit={(e) => void entrar(e)}>
+            <label className="block text-xs font-medium text-muted-foreground">
+              E-mail
+              <input
+                value={email}
+                onChange={(e) => setEmail(e.target.value)}
+                type="email"
+                required
+                autoFocus
+                className="mt-1 h-10 w-full rounded-md border border-input bg-superficie px-3 text-sm text-foreground"
+                autoComplete="username"
+              />
+            </label>
+            <label className="block text-xs font-medium text-muted-foreground">
+              Senha
+              <input
+                value={senha}
+                onChange={(e) => setSenha(e.target.value)}
+                type="password"
+                required
+                className="mt-1 h-10 w-full rounded-md border border-input bg-superficie px-3 text-sm text-foreground"
+                autoComplete="current-password"
+              />
+            </label>
+            {erro && (
+              <p role="alert" className="rounded-md border border-risco-critico/40 bg-risco-critico-fraco px-3 py-2 text-xs text-risco-critico">
+                {erro}
+              </p>
+            )}
+            <Botao type="submit" variante="primario" className="w-full" disabled={carregando}>
+              {carregando ? <Loader2 className="size-4 animate-spin" aria-hidden /> : <>Entrar <ArrowRight className="size-4" aria-hidden /></>}
+            </Botao>
+          </form>
+
+          <div className="mt-6 flex items-center justify-between text-xs">
+            <Link to="/recuperar-acesso" className="text-primary underline-offset-4 hover:underline">
+              Esqueci minha senha
+            </Link>
+            <Link to="/documentacao" className="text-muted-foreground underline-offset-4 hover:underline">
+              Documentação do projeto
+            </Link>
+          </div>
+          {estado.sessao && (
+            <p className="mt-4 text-xs text-muted-foreground">
+              Sessão ativa de {estado.sessao.usuario.nome}.{" "}
+              <Link to="/painel" className="text-primary underline-offset-4 hover:underline">
+                Continuar
+              </Link>
+            </p>
+          )}
+        </div>
+      </section>
+    </div>
+  );
+}

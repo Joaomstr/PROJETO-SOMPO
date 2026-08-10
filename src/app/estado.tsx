@@ -1,0 +1,148 @@
+import { createContext, useContext, useEffect, useMemo, useRef, useSyncExternalStore, type ReactNode } from "react";
+import { Motor, catalogo, type EstadoApp } from "@/dominio/motor";
+import { obterClima } from "@/dominio/ambiente.functions";
+import { lerPoliticas } from "@/lib/admin.functions";
+import { obterConfigMapa } from "@/dominio/mapa.functions";
+import { supabase } from "@/integrations/supabase/client";
+
+const Ctx = createContext<Motor | null>(null);
+
+let instancia: Motor | null = null;
+function obterMotor() {
+  if (!instancia) instancia = new Motor();
+  return instancia;
+}
+
+const ESTADO_SSR: EstadoApp = {
+  pronto: false, modo: "simulado", rodando: false, tick: 0, sessao: null,
+  politicas: { limiarModerado: 35, limiarAlto: 60, limiarCritico: 80, distanciaAguaCriticaM: 60, precipitacaoAlertaMm: 12, impactoAlertaG: 3.5, minutosOffline: 15, agruparAlertas: true, silenciarDegradado: false },
+  ambientes: {}, estados: [], alertas: [], acoesIA: [], auditoria: [], telemetriaRecente: [],
+  resumoIA: null, checkins: [], integracoes: [], cenariosAtivos: [],
+  configMapa: { tileUrl: "https://tile.openstreetmap.org/{z}/{x}/{y}.png", atribuicao: "© OpenStreetMap contributors", osrmUrl: "https://router.project-osrm.org" },
+};
+
+export function ProvedorEstado({ children }: { children: ReactNode }) {
+  const motorRef = useRef<Motor | null>(null);
+  if (typeof window !== "undefined" && !motorRef.current) motorRef.current = obterMotor();
+  const motor = motorRef.current;
+  // Precisa ser reativo aqui (não só `motor.estado` lido uma vez) para que o efeito
+  // de políticas/config de mapa abaixo dispare quando a sessão real muda.
+  const sessaoReal = useSyncExternalStore(
+    motor ? motor.subscribe : () => () => {},
+    motor ? () => motor.getSnapshot().sessao?.real ?? false : () => false,
+    () => false,
+  );
+
+  useEffect(() => {
+    if (!motor) return;
+    motor.restaurar();
+    motor.iniciarRelogio(6000);
+    return () => motor.pararRelogio();
+  }, [motor]);
+
+  // Sessão real: nunca confiar só no que ficou salvo em localStorage. Ao carregar,
+  // confirma contra o Supabase; se não houver sessão real ativa, encerra a local.
+  // Também escuta o fim da sessão (logout em outra aba, token expirado etc.).
+  useEffect(() => {
+    if (!motor) return;
+    let vivo = true;
+    void supabase.auth.getSession().then(({ data }) => {
+      if (!vivo) return;
+      if (!data.session && motor.estado.sessao?.real) motor.sair();
+    });
+    const { data: assinatura } = supabase.auth.onAuthStateChange((evento) => {
+      if (evento === "SIGNED_OUT" && motor.estado.sessao?.real) motor.sair();
+    });
+    return () => {
+      vivo = false;
+      assinatura.subscription.unsubscribe();
+    };
+  }, [motor]);
+
+  // Enriquecimento ambiental real por célula geográfica (uma consulta por fazenda / 15 min).
+  useEffect(() => {
+    if (!motor) return;
+    let vivo = true;
+    const carregar = async () => {
+      for (const f of catalogo.FAZENDAS) {
+        try {
+          const c = await obterClima({ data: { lat: f.lat, lon: f.lon } });
+          if (!vivo) return;
+          motor.definirAmbiente(f.id, {
+            fazendaId: f.id,
+            precipitacao1hMm: c.precipitacao1hMm,
+            precipitacao24hMm: c.precipitacao24hMm,
+            umidadeSoloPct: c.umidadeSoloPct,
+            ventoKmh: c.ventoKmh,
+            temperaturaC: c.temperaturaC,
+            fonte: { fonte: c.fonte, coletadoEm: c.coletadoEm, idadeSegundos: c.idadeSegundos, cache: c.cache, celula: c.celula },
+            degradado: c.degradado,
+          });
+        } catch {
+          // Fallback já é sintético e marcado como degradado — nunca "favorável" silencioso.
+        }
+      }
+    };
+    void carregar();
+    const t = setInterval(carregar, 15 * 60 * 1000);
+    return () => {
+      vivo = false;
+      clearInterval(t);
+    };
+  }, [motor]);
+
+  // Políticas de risco e configuração de mapa persistidas no servidor — só carregam
+  // com sessão real ativa (as serverFn exigem autenticação); sem sessão, mantém padrão local.
+  useEffect(() => {
+    if (!motor || !sessaoReal) return;
+    let vivo = true;
+    const carregar = async () => {
+      try {
+        const pol = await lerPoliticas();
+        if (vivo && pol && Object.keys(pol).length) motor.definirPoliticas(pol as never);
+      } catch {
+        /* mantém políticas padrão locais */
+      }
+      try {
+        const cfg = await obterConfigMapa();
+        if (vivo) motor.definirConfigMapa(cfg);
+      } catch {
+        /* mantém tiles/OSRM padrão */
+      }
+    };
+    void carregar();
+    return () => {
+      vivo = false;
+    };
+  }, [motor, sessaoReal]);
+
+  return <Ctx.Provider value={motor}>{children}</Ctx.Provider>;
+}
+
+export function useMotor() {
+  return useContext(Ctx);
+}
+
+export function useEstado(): EstadoApp {
+  const motor = useContext(Ctx);
+  return useSyncExternalStore(
+    motor ? motor.subscribe : () => () => {},
+    motor ? motor.getSnapshot : () => ESTADO_SSR,
+    () => ESTADO_SSR,
+  );
+}
+
+export function useCatalogo() {
+  return catalogo;
+}
+
+/** Escopo do usuário atual: fazendas permitidas + fazenda selecionada. */
+export function useEscopo() {
+  const e = useEstado();
+  return useMemo(() => {
+    const permitidas = e.sessao?.usuario.fazendasPermitidas ?? [];
+    const fazendaId = e.sessao?.fazendaId ?? permitidas[0] ?? "faz-1";
+    const equipamentos = catalogo.EQUIPAMENTOS.filter((x) => permitidas.includes(x.fazendaId));
+    return { permitidas, fazendaId, equipamentos, sessao: e.sessao };
+  }, [e.sessao]);
+}
