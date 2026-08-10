@@ -1,4 +1,6 @@
 import { createContext, useContext, useEffect, useMemo, useRef, useSyncExternalStore, type ReactNode } from "react";
+import { useNavigate } from "@tanstack/react-router";
+import { toast } from "sonner";
 import { Motor, catalogo, type EstadoApp } from "@/dominio/motor";
 import { obterClima } from "@/dominio/ambiente.functions";
 import { lerPoliticas } from "@/lib/admin.functions";
@@ -25,6 +27,7 @@ export function ProvedorEstado({ children }: { children: ReactNode }) {
   const motorRef = useRef<Motor | null>(null);
   if (typeof window !== "undefined" && !motorRef.current) motorRef.current = obterMotor();
   const motor = motorRef.current;
+  const navigate = useNavigate();
   // Precisa ser reativo aqui (não só `motor.estado` lido uma vez) para que o efeito
   // de políticas/config de mapa abaixo dispare quando a sessão real muda.
   const sessaoReal = useSyncExternalStore(
@@ -58,6 +61,39 @@ export function ProvedorEstado({ children }: { children: ReactNode }) {
       assinatura.subscription.unsubscribe();
     };
   }, [motor]);
+
+  // Notificação em tempo real de alertas reais (alertas_campo) para quem estiver logado.
+  // Fase 1 do plano de notificação: sem fila/push externo, usa o Realtime do Supabase
+  // (já é dependência via @supabase/supabase-js) — filtra por fazendas_permitidas da
+  // sessão atual, então "quem recebe" segue os papéis já existentes, não algo hardcoded.
+  useEffect(() => {
+    if (!motor || !sessaoReal) return;
+    const canal = supabase
+      .channel("alertas-campo-realtime")
+      .on(
+        "postgres_changes",
+        { event: "INSERT", schema: "public", table: "alertas_campo" },
+        (payload) => {
+          const linha = payload.new as {
+            titulo: string;
+            severidade: string;
+            fazenda_id: string;
+            contexto: string;
+          };
+          const permitidas = motor.estado.sessao?.usuario.fazendasPermitidas ?? [];
+          if (permitidas.length && !permitidas.includes(linha.fazenda_id)) return;
+          const disparar = linha.severidade === "critico" ? toast.error : linha.severidade === "alto" ? toast.warning : toast;
+          disparar(linha.titulo, {
+            description: linha.contexto,
+            action: { label: "Ver alertas", onClick: () => void navigate({ to: "/alertas" }) },
+          });
+        },
+      )
+      .subscribe();
+    return () => {
+      void supabase.removeChannel(canal);
+    };
+  }, [motor, sessaoReal, navigate]);
 
   // Enriquecimento ambiental real por célula geográfica (uma consulta por fazenda / 15 min).
   useEffect(() => {
