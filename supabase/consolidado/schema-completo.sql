@@ -1,0 +1,396 @@
+-- ============================================================
+--  AGRO RISCO · SCHEMA COMPLETO (projeto Supabase novo)
+--  Gerado a partir de supabase/migrations/, na ordem correta.
+--  Cole inteiro no SQL Editor do Supabase e execute uma vez.
+--  Idempotente onde a sintaxe permite; rodar duas vezes acusa
+--  objeto duplicado nas primeiras secoes, o que e esperado.
+-- ============================================================
+
+
+-- >>>>>>>>>>>>>>>>>>>> 20260806012402_ad685b1c-d54b-49dd-bea9-922b36151b62.sql <<<<<<<<<<<<<<<<<<<<
+
+-- ============ papéis ============
+CREATE TYPE public.app_role AS ENUM ('superadmin','admin','gestor','analista','tecnico','condutor');
+
+CREATE TABLE public.perfis_usuario (
+  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  user_id uuid NOT NULL UNIQUE,
+  nome text NOT NULL DEFAULT 'Usuário',
+  email text NOT NULL,
+  perfil text NOT NULL DEFAULT 'gestor',
+  fazendas_permitidas text[] NOT NULL DEFAULT '{}',
+  ativo boolean NOT NULL DEFAULT true,
+  created_at timestamptz NOT NULL DEFAULT now(),
+  updated_at timestamptz NOT NULL DEFAULT now()
+);
+GRANT SELECT, INSERT, UPDATE, DELETE ON public.perfis_usuario TO authenticated;
+GRANT ALL ON public.perfis_usuario TO service_role;
+ALTER TABLE public.perfis_usuario ENABLE ROW LEVEL SECURITY;
+
+CREATE TABLE public.papeis_usuario (
+  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  user_id uuid NOT NULL,
+  role public.app_role NOT NULL,
+  created_at timestamptz NOT NULL DEFAULT now(),
+  UNIQUE (user_id, role)
+);
+GRANT SELECT ON public.papeis_usuario TO authenticated;
+GRANT ALL ON public.papeis_usuario TO service_role;
+ALTER TABLE public.papeis_usuario ENABLE ROW LEVEL SECURITY;
+
+CREATE OR REPLACE FUNCTION public.has_role(_user_id uuid, _role public.app_role)
+RETURNS boolean LANGUAGE sql STABLE SECURITY DEFINER SET search_path = public AS $$
+  SELECT EXISTS (SELECT 1 FROM public.papeis_usuario WHERE user_id = _user_id AND role = _role);
+$$;
+
+CREATE OR REPLACE FUNCTION public.is_admin(_user_id uuid)
+RETURNS boolean LANGUAGE sql STABLE SECURITY DEFINER SET search_path = public AS $$
+  SELECT EXISTS (SELECT 1 FROM public.papeis_usuario WHERE user_id = _user_id AND role IN ('superadmin','admin'));
+$$;
+
+CREATE POLICY "perfis_leitura_autenticados" ON public.perfis_usuario FOR SELECT TO authenticated USING (true);
+CREATE POLICY "perfis_proprio_update" ON public.perfis_usuario FOR UPDATE TO authenticated USING (user_id = auth.uid() OR public.is_admin(auth.uid())) WITH CHECK (user_id = auth.uid() OR public.is_admin(auth.uid()));
+CREATE POLICY "perfis_admin_insert" ON public.perfis_usuario FOR INSERT TO authenticated WITH CHECK (public.is_admin(auth.uid()));
+CREATE POLICY "perfis_admin_delete" ON public.perfis_usuario FOR DELETE TO authenticated USING (public.is_admin(auth.uid()));
+
+CREATE POLICY "papeis_leitura_autenticados" ON public.papeis_usuario FOR SELECT TO authenticated USING (true);
+
+-- ============ configuração de integrações ============
+CREATE TABLE public.configuracao_integracoes (
+  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  chave text NOT NULL UNIQUE,
+  categoria text NOT NULL DEFAULT 'geral',
+  rotulo text NOT NULL DEFAULT '',
+  valor jsonb NOT NULL DEFAULT '{}'::jsonb,
+  ativo boolean NOT NULL DEFAULT true,
+  ultimo_teste_em timestamptz,
+  ultimo_teste_status text,
+  ultimo_teste_detalhe text,
+  ultimo_teste_latencia_ms integer,
+  created_at timestamptz NOT NULL DEFAULT now(),
+  updated_at timestamptz NOT NULL DEFAULT now()
+);
+GRANT SELECT ON public.configuracao_integracoes TO authenticated;
+GRANT ALL ON public.configuracao_integracoes TO service_role;
+ALTER TABLE public.configuracao_integracoes ENABLE ROW LEVEL SECURITY;
+CREATE POLICY "config_leitura_autenticados" ON public.configuracao_integracoes FOR SELECT TO authenticated USING (true);
+
+-- ============ políticas de risco ============
+CREATE TABLE public.politicas_risco (
+  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  chave text NOT NULL UNIQUE DEFAULT 'global',
+  valor jsonb NOT NULL DEFAULT '{}'::jsonb,
+  atualizado_por uuid,
+  updated_at timestamptz NOT NULL DEFAULT now()
+);
+GRANT SELECT ON public.politicas_risco TO authenticated;
+GRANT ALL ON public.politicas_risco TO service_role;
+ALTER TABLE public.politicas_risco ENABLE ROW LEVEL SECURITY;
+CREATE POLICY "politicas_leitura_autenticados" ON public.politicas_risco FOR SELECT TO authenticated USING (true);
+
+-- ============ dispositivos de campo ============
+CREATE TABLE public.dispositivos_campo (
+  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  device_id text NOT NULL UNIQUE,
+  equipamento_id text NOT NULL DEFAULT '',
+  fazenda_id text NOT NULL DEFAULT '',
+  apelido text NOT NULL DEFAULT '',
+  firmware text NOT NULL DEFAULT 'v0.1.0',
+  modelo_hardware text NOT NULL DEFAULT 'ESP32 + NEO-6M + MPU6050',
+  intervalo_reporte_s integer NOT NULL DEFAULT 30,
+  token_hash text,
+  token_prefixo text,
+  ativo boolean NOT NULL DEFAULT true,
+  ultimo_contato timestamptz,
+  ultima_bateria_v numeric,
+  provisionado_em timestamptz NOT NULL DEFAULT now(),
+  created_at timestamptz NOT NULL DEFAULT now()
+);
+GRANT SELECT ON public.dispositivos_campo TO authenticated;
+GRANT ALL ON public.dispositivos_campo TO service_role;
+ALTER TABLE public.dispositivos_campo ENABLE ROW LEVEL SECURITY;
+CREATE POLICY "dispositivos_leitura_autenticados" ON public.dispositivos_campo FOR SELECT TO authenticated USING (true);
+
+-- ============ telemetria ============
+CREATE TABLE public.eventos_telemetria (
+  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  device_id text NOT NULL,
+  equipamento_id text NOT NULL DEFAULT '',
+  recebido_em timestamptz NOT NULL DEFAULT now(),
+  medido_em timestamptz,
+  lat double precision,
+  lon double precision,
+  velocidade_kmh numeric,
+  rumo numeric,
+  altitude_m numeric,
+  satelites integer,
+  hdop numeric,
+  fix_valido boolean NOT NULL DEFAULT true,
+  posicao_fallback boolean NOT NULL DEFAULT false,
+  pico_impacto_g numeric,
+  bateria_v numeric,
+  rssi_wifi integer,
+  firmware text,
+  score numeric,
+  faixa text,
+  bruto jsonb NOT NULL DEFAULT '{}'::jsonb
+);
+CREATE INDEX idx_telemetria_device_tempo ON public.eventos_telemetria (device_id, recebido_em DESC);
+GRANT SELECT ON public.eventos_telemetria TO authenticated;
+GRANT ALL ON public.eventos_telemetria TO service_role;
+ALTER TABLE public.eventos_telemetria ENABLE ROW LEVEL SECURITY;
+CREATE POLICY "telemetria_leitura_autenticados" ON public.eventos_telemetria FOR SELECT TO authenticated USING (true);
+
+-- ============ alertas ============
+CREATE TABLE public.alertas_campo (
+  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  device_id text NOT NULL DEFAULT '',
+  equipamento_id text NOT NULL DEFAULT '',
+  fazenda_id text NOT NULL DEFAULT '',
+  severidade text NOT NULL DEFAULT 'atencao',
+  titulo text NOT NULL,
+  contexto text NOT NULL DEFAULT '',
+  recomendacao text NOT NULL DEFAULT '',
+  estado text NOT NULL DEFAULT 'novo',
+  classificacao text,
+  origem text NOT NULL DEFAULT 'real',
+  degradado boolean NOT NULL DEFAULT false,
+  criado_em timestamptz NOT NULL DEFAULT now(),
+  atualizado_em timestamptz NOT NULL DEFAULT now()
+);
+CREATE INDEX idx_alertas_criado ON public.alertas_campo (criado_em DESC);
+GRANT SELECT, UPDATE ON public.alertas_campo TO authenticated;
+GRANT ALL ON public.alertas_campo TO service_role;
+ALTER TABLE public.alertas_campo ENABLE ROW LEVEL SECURITY;
+CREATE POLICY "alertas_leitura_autenticados" ON public.alertas_campo FOR SELECT TO authenticated USING (true);
+CREATE POLICY "alertas_update_autenticados" ON public.alertas_campo FOR UPDATE TO authenticated USING (true) WITH CHECK (true);
+
+-- ============ auditoria ============
+CREATE TABLE public.auditoria (
+  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  em timestamptz NOT NULL DEFAULT now(),
+  ator text NOT NULL DEFAULT 'sistema',
+  perfil text NOT NULL DEFAULT 'sistema',
+  tipo text NOT NULL,
+  entidade text NOT NULL DEFAULT '',
+  entidade_id text NOT NULL DEFAULT '',
+  resumo text NOT NULL DEFAULT '',
+  insumos jsonb,
+  saidas jsonb,
+  origem text NOT NULL DEFAULT 'real',
+  dados_sinteticos boolean NOT NULL DEFAULT false,
+  chave text NOT NULL UNIQUE
+);
+CREATE INDEX idx_auditoria_em ON public.auditoria (em DESC);
+GRANT SELECT ON public.auditoria TO authenticated;
+GRANT ALL ON public.auditoria TO service_role;
+ALTER TABLE public.auditoria ENABLE ROW LEVEL SECURITY;
+CREATE POLICY "auditoria_leitura_autenticados" ON public.auditoria FOR SELECT TO authenticated USING (true);
+
+-- ============ updated_at ============
+CREATE OR REPLACE FUNCTION public.tocar_updated_at() RETURNS trigger LANGUAGE plpgsql SET search_path = public AS $$
+BEGIN NEW.updated_at = now(); RETURN NEW; END; $$;
+CREATE TRIGGER t_perfis_upd BEFORE UPDATE ON public.perfis_usuario FOR EACH ROW EXECUTE FUNCTION public.tocar_updated_at();
+CREATE TRIGGER t_config_upd BEFORE UPDATE ON public.configuracao_integracoes FOR EACH ROW EXECUTE FUNCTION public.tocar_updated_at();
+CREATE TRIGGER t_politicas_upd BEFORE UPDATE ON public.politicas_risco FOR EACH ROW EXECUTE FUNCTION public.tocar_updated_at();
+
+-- ============ perfil automático no cadastro ============
+CREATE OR REPLACE FUNCTION public.criar_perfil_novo_usuario() RETURNS trigger LANGUAGE plpgsql SECURITY DEFINER SET search_path = public AS $$
+BEGIN
+  INSERT INTO public.perfis_usuario (user_id, nome, email)
+  VALUES (NEW.id, COALESCE(NEW.raw_user_meta_data->>'nome', split_part(NEW.email,'@',1)), NEW.email)
+  ON CONFLICT (user_id) DO NOTHING;
+  RETURN NEW;
+END; $$;
+CREATE TRIGGER on_auth_user_created AFTER INSERT ON auth.users FOR EACH ROW EXECUTE FUNCTION public.criar_perfil_novo_usuario();
+
+-- ============ sementes de configuração das APIs abertas ============
+INSERT INTO public.configuracao_integracoes (chave, categoria, rotulo, valor) VALUES
+ ('open_meteo','apis_abertas','Open-Meteo (clima)', '{"url":"https://api.open-meteo.com/v1/forecast","ttlMin":15,"timeoutMs":7000}'),
+ ('nominatim','apis_abertas','Nominatim (geocodificação reversa)', '{"url":"https://nominatim.openstreetmap.org/reverse","ttlMin":1440,"timeoutMs":8000}'),
+ ('overpass','apis_abertas','Overpass API (corpos d''água)', '{"url":"https://overpass-api.de/api/interpreter","ttlMin":720,"timeoutMs":20000}'),
+ ('osrm','apis_abertas','OSRM (rotas alternativas)', '{"url":"https://router.project-osrm.org","ttlMin":60,"timeoutMs":10000}'),
+ ('osm_tiles','apis_abertas','OpenStreetMap Tiles', '{"url":"https://tile.openstreetmap.org/{z}/{x}/{y}.png","atribuicao":"© OpenStreetMap contributors"}'),
+ ('ia','ia','Provedor de IA', '{"provedor":"lovable","modelo":"google/gemini-3.5-flash","temperatura":0.2,"maxTokens":1200,"limiteDiaBRL":20}'),
+ ('traccar','hardware','Servidor Traccar', '{"url":"","portaOsmAnd":5055,"usuario":"","ativo":false}'),
+ ('hardware','hardware','Parâmetros do hardware embarcado', '{"intervaloReporteS":30,"limiarImpactoG":3.5,"tensaoMinimaV":3.4,"minutosOffline":15}');
+
+INSERT INTO public.politicas_risco (chave, valor) VALUES
+ ('global','{"limiarModerado":35,"limiarAlto":60,"limiarCritico":80,"distanciaAguaCriticaM":60,"precipitacaoAlertaMm":12,"impactoAlertaG":3.5,"minutosOffline":15,"agruparAlertas":true,"silenciarDegradado":false}');
+
+-- >>>>>>>>>>>>>>>>>>>> 20260810090000_geofences_reais.sql <<<<<<<<<<<<<<<<<<<<
+
+-- ============ geofences reais (Overpass / manuais) ============
+-- Complementa os polígonos sintéticos de seed.ts: em modo real/híbrido, a
+-- ingestão física consulta esta tabela (nunca a semente estática) para
+-- calcular distância de água. Populada pelo superadmin a partir da Overpass
+-- API na tela /fazendas, ou manualmente.
+CREATE TABLE public.geofences (
+  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  fazenda_id text NOT NULL,
+  nome text NOT NULL DEFAULT 'Área sem nome',
+  tipo text NOT NULL DEFAULT 'corpo_agua',
+  pontos jsonb NOT NULL DEFAULT '[]'::jsonb,
+  fonte text NOT NULL DEFAULT 'manual',
+  ativo boolean NOT NULL DEFAULT true,
+  criado_por uuid,
+  created_at timestamptz NOT NULL DEFAULT now(),
+  updated_at timestamptz NOT NULL DEFAULT now()
+);
+CREATE INDEX idx_geofences_fazenda ON public.geofences (fazenda_id) WHERE ativo;
+GRANT SELECT ON public.geofences TO authenticated;
+GRANT ALL ON public.geofences TO service_role;
+ALTER TABLE public.geofences ENABLE ROW LEVEL SECURITY;
+CREATE POLICY "geofences_leitura_autenticados" ON public.geofences FOR SELECT TO authenticated USING (true);
+
+CREATE TRIGGER t_geofences_upd BEFORE UPDATE ON public.geofences
+  FOR EACH ROW EXECUTE FUNCTION public.tocar_updated_at();
+
+
+-- >>>>>>>>>>>>>>>>>>>> 20260810090100_superadmin_seed.sql <<<<<<<<<<<<<<<<<<<<
+
+-- ============ usuário único de superadministração ============
+-- Cria (de forma idempotente) o único login real da plataforma. Não existe
+-- tela de cadastro público: os demais perfis (gestor, analista, técnico,
+-- condutor) são lentes de visualização escolhidas pelo superadmin dentro do
+-- app (ver seletor "Visualizar como" no cabeçalho), não contas separadas.
+--
+-- Credenciais (troque a senha após o primeiro acesso em /configuracoes):
+--   e-mail: superadmin@farmguardian.ai
+--   senha : AgroRisco#2026!VqTz
+--
+-- Caso o `INSERT` em auth.users abaixo não seja aceito pela versão do
+-- GoTrue do seu projeto (schema interno pode variar), crie o usuário
+-- manualmente em Supabase → Authentication → Users com o mesmo e-mail e
+-- rode apenas o bloco final ("papel de superadmin"), que é 100% suportado
+-- em qualquer versão porque só toca tabelas do schema public.
+DO $$
+DECLARE
+  v_user_id uuid;
+  v_email text := 'superadmin@farmguardian.ai';
+  v_senha text := 'AgroRisco#2026!VqTz';
+BEGIN
+  IF NOT EXISTS (SELECT 1 FROM auth.users WHERE email = v_email) THEN
+    v_user_id := gen_random_uuid();
+
+    INSERT INTO auth.users (
+      instance_id, id, aud, role, email, encrypted_password,
+      email_confirmed_at, created_at, updated_at,
+      raw_app_meta_data, raw_user_meta_data,
+      is_super_admin, is_sso_user,
+      confirmation_token, recovery_token, email_change, email_change_token_new
+    ) VALUES (
+      '00000000-0000-0000-0000-000000000000', v_user_id, 'authenticated', 'authenticated',
+      v_email, extensions.crypt(v_senha, extensions.gen_salt('bf')),
+      now(), now(), now(),
+      '{"provider":"email","providers":["email"]}'::jsonb,
+      jsonb_build_object('nome', 'Superadministrador'),
+      false, false,
+      '', '', '', ''
+    );
+
+    INSERT INTO auth.identities (
+      id, user_id, provider_id, identity_data, provider, last_sign_in_at, created_at, updated_at
+    ) VALUES (
+      gen_random_uuid(), v_user_id, v_user_id::text,
+      jsonb_build_object('sub', v_user_id::text, 'email', v_email),
+      'email', now(), now(), now()
+    );
+  ELSE
+    SELECT id INTO v_user_id FROM auth.users WHERE email = v_email;
+  END IF;
+
+  -- perfil (a trigger on_auth_user_created já teria criado ao inserir em
+  -- auth.users; garantimos aqui também para o caminho de fallback manual).
+  INSERT INTO public.perfis_usuario (user_id, nome, email, perfil, fazendas_permitidas, ativo)
+  VALUES (v_user_id, 'Superadministrador', v_email, 'admin', '{}', true)
+  ON CONFLICT (user_id) DO UPDATE SET ativo = true;
+
+  -- papel de superadmin: única parte estritamente necessária caso o usuário
+  -- já exista (criado manualmente pelo painel do Supabase, por exemplo).
+  INSERT INTO public.papeis_usuario (user_id, role)
+  VALUES (v_user_id, 'superadmin')
+  ON CONFLICT (user_id, role) DO NOTHING;
+END $$;
+
+
+-- >>>>>>>>>>>>>>>>>>>> 20260810100000_realtime_alertas.sql <<<<<<<<<<<<<<<<<<<<
+
+-- ============ Realtime em alertas_campo ============
+-- Habilita o Supabase Realtime na tabela de alertas reais (gerados pela
+-- ingestão física em /api/public/telemetria), para que o app notifique em
+-- tempo real quem estiver logado — sem precisar de fila/canal externo.
+-- Idempotente: seguro rodar de novo caso a publicação já inclua a tabela.
+DO $$
+BEGIN
+  IF NOT EXISTS (
+    SELECT 1 FROM pg_publication_tables
+    WHERE pubname = 'supabase_realtime' AND schemaname = 'public' AND tablename = 'alertas_campo'
+  ) THEN
+    ALTER PUBLICATION supabase_realtime ADD TABLE public.alertas_campo;
+  END IF;
+END $$;
+
+
+-- >>>>>>>>>>>>>>>>>>>> 20260814093000_telemetria_sam001.sql <<<<<<<<<<<<<<<<<<<<
+
+-- ============ Telemetria do rastreador SAM-001 ============
+-- A tabela `eventos_telemetria` nasceu para o pacote OsmAnd/Traccar (posição,
+-- velocidade, impacto). O SAM-001 mede muito mais: temperatura de motor,
+-- pressão hidráulica, inclinação, vibração, ambiente e o barramento CAN da ECU.
+--
+-- Todas as colunas são anuláveis: um rastreador sem CAN, ou com o GPS ainda sem
+-- fix, continua entregando pacote válido — o que falta fica NULL e a avaliação
+-- sai marcada como degradada, nunca preenchida com zero (0 bar de pressão é uma
+-- emergência real, não "sem dado").
+--
+-- Idempotente: seguro rodar novamente.
+
+ALTER TABLE public.eventos_telemetria
+  -- Sensores embarcados (J1, J2, J3, J5)
+  ADD COLUMN IF NOT EXISTS temperatura_motor_c     numeric,
+  ADD COLUMN IF NOT EXISTS temperatura_ambiente_c  numeric,
+  ADD COLUMN IF NOT EXISTS umidade_ar_pct          numeric,
+  ADD COLUMN IF NOT EXISTS pressao_bar             numeric,
+  ADD COLUMN IF NOT EXISTS vibracao_g              numeric,
+  ADD COLUMN IF NOT EXISTS inclinacao_graus        numeric,
+  -- Barramento CAN (SN65HVD230)
+  ADD COLUMN IF NOT EXISTS rpm_motor               integer,
+  ADD COLUMN IF NOT EXISTS carga_motor_pct         numeric,
+  ADD COLUMN IF NOT EXISTS nivel_combustivel_pct   numeric,
+  ADD COLUMN IF NOT EXISTS horas_motor             numeric,
+  ADD COLUMN IF NOT EXISTS codigo_falha_can        text,
+  -- Decomposição do score do servidor + score calculado a bordo (conferência)
+  ADD COLUMN IF NOT EXISTS score_ambiental         numeric,
+  ADD COLUMN IF NOT EXISTS score_mecanico          numeric,
+  ADD COLUMN IF NOT EXISTS score_dispositivo       numeric,
+  ADD COLUMN IF NOT EXISTS classificacao_dispositivo text;
+
+COMMENT ON COLUMN public.eventos_telemetria.vibracao_g IS
+  'Magnitude horizontal do acelerômetro em g. O firmware mede em m/s²; a conversão acontece na ingestão.';
+COMMENT ON COLUMN public.eventos_telemetria.score_dispositivo IS
+  'Score calculado a bordo pelo firmware. Guardado para conferência — o score oficial é o do servidor, que enxerga clima e geofences.';
+COMMENT ON COLUMN public.eventos_telemetria.codigo_falha_can IS
+  'DTC lido da ECU. Afirmação do fabricante, não estimativa nossa: gera alerta direto, não entra no score.';
+
+-- Índice para as telas de diagnóstico mecânico (últimos pacotes por equipamento).
+CREATE INDEX IF NOT EXISTS idx_telemetria_equipamento_tempo
+  ON public.eventos_telemetria (equipamento_id, recebido_em DESC);
+
+-- ============ capacidades declaradas do dispositivo ============
+-- Permite a tela distinguir "o trator não tem CAN" de "a CAN parou de responder".
+ALTER TABLE public.dispositivos_campo
+  ADD COLUMN IF NOT EXISTS tem_gps      boolean NOT NULL DEFAULT true,
+  ADD COLUMN IF NOT EXISTS tem_can      boolean NOT NULL DEFAULT false,
+  ADD COLUMN IF NOT EXISTS tem_mecanica boolean NOT NULL DEFAULT true;
+
+-- ============ alertas: origem do risco ============
+-- Distingue no centro de alertas o que é risco de terreno/água do que é falha
+-- da máquina — são filas de tratamento diferentes (campo x manutenção).
+ALTER TABLE public.alertas_campo
+  ADD COLUMN IF NOT EXISTS eixo             text NOT NULL DEFAULT 'ambiental',
+  ADD COLUMN IF NOT EXISTS codigo_falha_can text;
+
+COMMENT ON COLUMN public.alertas_campo.eixo IS
+  'ambiental | mecanico | can — qual eixo de risco originou o alerta.';
+
