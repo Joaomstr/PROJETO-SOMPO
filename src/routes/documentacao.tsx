@@ -36,9 +36,13 @@ function Documentacao() {
 
         <Painel titulo={<span className="flex items-center gap-2"><ShieldCheck className="size-4 text-primary" aria-hidden /> Acesso e papéis</span>}>
           <p className="text-sm leading-relaxed text-muted-foreground">
-            Existe um único login real (superadmin), emitido fora do app. A partir dele, o menu <strong>Visualizar como</strong>{" "}
-            no cabeçalho troca a lente de navegação entre gestor, analista, técnico e condutor sem exigir nova
-            autenticação — útil para demonstração e QA. Convites para outros logins reais ficam em{" "}
+            Há dois níveis de entrada. O <strong>login real</strong> (Supabase Auth) é o único que o servidor reconhece:
+            só ele libera gravar configurações, convidar usuários e provisionar rastreadores. O{" "}
+            <Link to="/acesso-local" className="text-primary underline-offset-4 hover:underline">acesso local</Link> não
+            depende do Supabase e destrava a interface para trabalho e apresentação, sem nenhum privilégio de servidor —
+            essa verificação mora no banco, de propósito. Em qualquer um dos dois, o menu{" "}
+            <strong>Visualizar como</strong> no cabeçalho troca a lente entre gestor, analista, técnico e condutor sem
+            exigir nova autenticação. Convites para logins reais ficam em{" "}
             <Link to="/usuarios" className="text-primary underline-offset-4 hover:underline">/usuarios</Link>.
           </p>
         </Painel>

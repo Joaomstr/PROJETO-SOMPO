@@ -37,8 +37,15 @@ export interface Sessao {
   clienteId?: string;
   fazendaId: string;
   em: string;
-  /** true apenas para a sessão real autenticada via Supabase Auth (o único login que existe). */
+  /** true apenas para a sessão autenticada via Supabase Auth — a única que o servidor reconhece. */
   real: boolean;
+  /**
+   * Como o usuário entrou:
+   *  - "supabase": JWT real, habilita as serverFn de admin;
+   *  - "local": credencial de /acesso-local, destrava só a interface local.
+   * Ausente em sessões gravadas antes deste campo existir (tratadas como supabase).
+   */
+  origem?: "supabase" | "local";
   /** id do usuário no Supabase Auth, quando `real` é true. */
   authUserId?: string;
 }
@@ -300,18 +307,23 @@ export class Motor {
   }
 
   /* ---------- ações de usuário ---------- */
-  entrar(usuario: Usuario, opts?: { fazendaId?: string; real?: boolean; authUserId?: string }) {
+  entrar(
+    usuario: Usuario,
+    opts?: { fazendaId?: string; real?: boolean; authUserId?: string; origem?: Sessao["origem"] },
+  ) {
     const fid = opts?.fazendaId ?? usuario.fazendasPermitidas[0] ?? FAZENDAS[0]!.id;
     const cliente = FAZENDAS.find((f) => f.id === fid)?.clienteId;
+    const origem = opts?.origem ?? (opts?.real ? "supabase" : "local");
     this.estado.sessao = {
       usuario, perfil: usuario.perfil, fazendaId: fid,
       ...(cliente ? { clienteId: cliente } : {}), em: new Date().toISOString(),
       real: opts?.real ?? false,
+      origem,
       ...(opts?.authUserId ? { authUserId: opts.authUserId } : {}),
     };
     this.auditar({
       ator: usuario.nome, perfil: usuario.perfil, tipo: "acao_usuario", entidade: "sessao", entidadeId: usuario.id,
-      resumo: `Login efetuado (${opts?.real ? "autenticação real Supabase" : "visualização"}, lente ${usuario.perfil})`,
+      resumo: `Login efetuado (${origem === "supabase" ? "autenticação real Supabase" : "acesso local, sem privilégio de servidor"}, lente ${usuario.perfil})`,
       origem: "real", dadosSinteticos: false, chave: `login:${usuario.id}:${Date.now()}`,
     });
     this.persistir(); this.emitir();
@@ -481,7 +493,16 @@ export class Motor {
       if (j.sessao) this.estado.sessao = j.sessao;
       if (j.politicas) this.estado.politicas = j.politicas;
       if (j.modo) this.estado.modo = j.modo;
-      if (j.alertas) this.estado.alertas = [...j.alertas, ...this.estado.alertas];
+      if (j.alertas) {
+        // O construtor já rodou um ciclo e pode ter gerado alertas com o mesmo
+        // id determinístico (`alerta:<equip>:<sev>:<janela>`) dos que estavam
+        // persistidos. Mesclar sem deduplicar duplicava a linha na tela e
+        // colidia as keys do React. O registro persistido vence: ele carrega o
+        // estado de triagem (reconhecido, classificação, linha do tempo).
+        const porId = new Map(this.estado.alertas.map((a) => [a.id, a]));
+        for (const a of j.alertas) porId.set(a.id, a);
+        this.estado.alertas = [...porId.values()].sort((a, b) => b.criadoEm.localeCompare(a.criadoEm));
+      }
       if (j.checkins) this.estado.checkins = j.checkins;
       this.emitir();
     } catch {

@@ -1,7 +1,7 @@
 import { Link, useNavigate, useRouterState } from "@tanstack/react-router";
 import { useState, type ReactNode } from "react";
 import {
-  Activity, AlertTriangle, BarChart3, Bot, Building2, ChevronDown, Cpu, FileText, Gauge, LayoutDashboard,
+  Activity, AlertTriangle, BarChart3, Bot, Building2, ChevronDown, Cpu, FileText, Gauge, KeyRound, LayoutDashboard,
   ListChecks, LogOut, Map, Menu, Radar, ScrollText, Settings, ShieldCheck, Tractor, Users, Wrench, GitCompare,
 } from "lucide-react";
 import { useEstado, useMotor } from "@/app/estado";
@@ -17,7 +17,12 @@ interface ItemNav {
   icone: typeof Gauge;
   perfis: Perfil[];
   grupo: string;
-  /** Só aparece com sessão real autenticada (superadmin) — não visível ao "visualizar como" outro perfil. */
+  /**
+   * Só aparece com sessão autenticada (Supabase real ou acesso local) — nunca
+   * ao "visualizar como" outro perfil. As telas de servidor continuam exigindo
+   * JWT real: com acesso local elas abrem, mas avisam que a ação precisa do
+   * Supabase ligado, em vez de sumirem sem explicação.
+   */
   somenteReal?: boolean;
 }
 
@@ -39,6 +44,7 @@ const NAV: ItemNav[] = [
   { para: "/configuracoes", rotulo: "Configurações", icone: Settings, perfis: ["admin"], grupo: "Administração", somenteReal: true },
   { para: "/usuarios", rotulo: "Usuários e perfis", icone: Users, perfis: ["admin"], grupo: "Administração", somenteReal: true },
   { para: "/fazendas", rotulo: "Fazendas e unidades", icone: Building2, perfis: ["admin", "gestor"], grupo: "Administração" },
+  { para: "/acesso-local", rotulo: "Acesso local", icone: KeyRound, perfis: ["admin"], grupo: "Administração", somenteReal: true },
   { para: "/documentacao", rotulo: "Documentação", icone: BarChart3, perfis: ["admin", "analista", "gestor", "tecnico", "condutor"], grupo: "Administração" },
 ];
 
@@ -59,7 +65,10 @@ export function Shell({ children, rail }: { children: ReactNode; rail?: ReactNod
 
   const perfil = estado.sessao?.perfil ?? "gestor";
   const real = estado.sessao?.real ?? false;
-  const itens = NAV.filter((i) => i.perfis.includes(perfil) && (!i.somenteReal || real));
+  const local = estado.sessao?.origem === "local";
+  /** Sessão própria (Supabase ou acesso local), em oposição à lente "visualizar como". */
+  const autenticado = real || local;
+  const itens = NAV.filter((i) => i.perfis.includes(perfil) && (!i.somenteReal || autenticado));
   const fazenda = catalogo.FAZENDAS.find((f) => f.id === estado.sessao?.fazendaId);
   const cliente = catalogo.CLIENTES.find((c) => c.id === fazenda?.clienteId);
   const criticos = estado.estados.filter((e) => e.avaliacao.faixa === "critico").length;
@@ -146,7 +155,7 @@ export function Shell({ children, rail }: { children: ReactNode; rail?: ReactNod
             </Link>
           </div>
           <div className="flex items-center gap-2 border-l border-linha pl-3">
-            {real && (
+            {autenticado && (
               <div className="relative">
                 <button
                   onClick={() => setTrocaAberta((v) => !v)}
@@ -179,7 +188,9 @@ export function Shell({ children, rail }: { children: ReactNode; rail?: ReactNod
             <div className="hidden text-right sm:block">
               <p className="text-xs font-medium leading-tight">{estado.sessao?.usuario.nome ?? "Visitante"}</p>
               <p className="text-[10px] uppercase tracking-wide text-muted-foreground">
-                {perfil}{real && " · superadmin real"}
+                {perfil}
+                {real && " · superadmin real"}
+                {local && " · acesso local"}
               </p>
             </div>
           </div>

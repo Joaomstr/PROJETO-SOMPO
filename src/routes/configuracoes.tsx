@@ -1,11 +1,11 @@
-import { createFileRoute } from "@tanstack/react-router";
+import { createFileRoute, Link } from "@tanstack/react-router";
 import { useEffect, useMemo, useState } from "react";
-import { Bot, Cloud, Cpu, Sliders, Link2, Copy } from "lucide-react";
+import { Bot, Cloud, Cpu, Sliders, Link2, Copy, TriangleAlert } from "lucide-react";
 import { Shell, Cabecalho } from "@/componentes/layout";
 import { Painel, Botao } from "@/componentes/comuns";
 import { CartaoIntegracao, FormularioConfigGenerico, CampoConfig } from "@/componentes/config-form";
 import { listarConfiguracoes, salvarConfiguracao, testarIntegracao, lerPoliticas, salvarPoliticas, type ValorConfig } from "@/lib/admin.functions";
-import { useMotor } from "@/app/estado";
+import { useEstado, useMotor } from "@/app/estado";
 
 export const Route = createFileRoute("/configuracoes")({
   head: () => ({
@@ -31,6 +31,7 @@ const ABAS: Array<{ id: Aba; rotulo: string; icone: typeof Bot }> = [
 
 function Configuracoes() {
   const motor = useMotor();
+  const sessaoLocal = useEstado().sessao?.origem === "local";
   const [aba, setAba] = useState<Aba>("ia");
   const [linhas, setLinhas] = useState<LinhaConfig[]>([]);
   const [edicoes, setEdicoes] = useState<Record<string, ValorConfig>>({});
@@ -132,6 +133,17 @@ function Configuracoes() {
         titulo="Configurações"
         descricao="Painel de superadmin: chaves de API, provedores de IA, integrações abertas, hardware embarcado e políticas de risco. Segredos nunca voltam ao navegador em texto puro — campos mascarados preservam o valor salvo se você não os alterar."
       />
+
+      {sessaoLocal && (
+        <div className="mb-3 flex items-start gap-2 rounded-md border border-risco-moderado/40 bg-risco-moderado-fraco px-3 py-2 text-xs text-risco-moderado">
+          <TriangleAlert className="mt-0.5 size-4 shrink-0" aria-hidden />
+          <p>
+            Você entrou pelo <Link to="/acesso-local" className="underline underline-offset-2">acesso local</Link>. Esta
+            tela lê e grava no Supabase, então ela só passa a funcionar depois que as migrações forem aplicadas e as
+            variáveis de ambiente do servidor estiverem cadastradas na Vercel.
+          </p>
+        </div>
+      )}
 
       {erro && (
         <p className="mb-3 rounded-md border border-risco-critico/40 bg-risco-critico-fraco px-3 py-2 text-xs text-risco-critico">{erro}</p>

@@ -1,10 +1,11 @@
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
-import { useState, type FormEvent } from "react";
+import { useEffect, useState, type FormEvent } from "react";
 import { ShieldCheck, ArrowRight, Loader2, FlaskConical } from "lucide-react";
 import { useEstado, useMotor } from "@/app/estado";
 import { catalogo } from "@/dominio/motor";
 import { meuPerfil } from "@/lib/admin.functions";
 import { supabase } from "@/integrations/supabase/client";
+import { autenticarLocalmente, usandoCredencialPadrao } from "@/dominio/acesso-local";
 import { Botao } from "@/componentes/comuns";
 import type { Perfil, Usuario } from "@/dominio/tipos";
 
@@ -32,18 +33,65 @@ function Login() {
   const [senha, setSenha] = useState("");
   const [erro, setErro] = useState<string | null>(null);
   const [carregando, setCarregando] = useState(false);
+  // Lido depois da montagem: depende de localStorage, que não existe no SSR.
+  const [padraoEmUso, setPadraoEmUso] = useState(false);
+  useEffect(() => setPadraoEmUso(usandoCredencialPadrao()), []);
+
+  /**
+   * Entrada pelo acesso local (src/dominio/acesso-local.ts): destrava a
+   * interface sem Supabase. Não recebe `real: true` — as serverFn de admin
+   * continuam exigindo JWT do servidor, e a sessão fica marcada como local
+   * no cabeçalho para ninguém confundir os dois níveis de acesso.
+   */
+  const entrarLocalmente = async () => {
+    if (!(await autenticarLocalmente(email, senha))) return false;
+    const usuario: Usuario = {
+      id: "acesso-local",
+      nome: "Superadministrador (acesso local)",
+      email: email.trim().toLowerCase(),
+      perfil: "admin",
+      fazendasPermitidas: catalogo.FAZENDAS.map((f) => f.id),
+      ativo: true,
+    };
+    motor?.entrar(usuario, { origem: "local" });
+    void navigate({ to: "/painel" });
+    return true;
+  };
 
   const entrar = async (e: FormEvent) => {
     e.preventDefault();
     setErro(null);
     setCarregando(true);
     try {
-      const { data, error } = await supabase.auth.signInWithPassword({ email, password: senha });
-      if (error || !data.session) {
-        setErro(error?.message === "Invalid login credentials" ? "E-mail ou senha inválidos." : (error?.message ?? "Falha ao entrar."));
+      let data: Awaited<ReturnType<typeof supabase.auth.signInWithPassword>>["data"] | null = null;
+      try {
+        const r = await supabase.auth.signInWithPassword({ email, password: senha });
+        if (!r.error && r.data.session) data = r.data;
+      } catch {
+        // Supabase inacessível (sem variáveis de ambiente, sem rede): não é
+        // motivo para barrar o acesso local, então segue para o fallback.
+      }
+
+      if (!data?.session) {
+        // Supabase recusou ou está indisponível — tenta a credencial local.
+        if (await entrarLocalmente()) return;
+        setErro("E-mail ou senha inválidos.");
         return;
       }
-      const meu = await meuPerfil();
+
+      const meu = await meuPerfil().catch(() => null);
+      if (!meu) {
+        // Autenticou no Supabase, mas o servidor não respondeu (faltam as
+        // variáveis de ambiente na Vercel). Cai para o acesso local se a
+        // credencial bater, em vez de deixar o usuário travado na porta.
+        if (await entrarLocalmente()) return;
+        setErro(
+          "Autenticado no Supabase, mas o servidor não respondeu — faltam as variáveis de ambiente na Vercel. " +
+            "Use a credencial de acesso local para entrar enquanto isso.",
+        );
+        await supabase.auth.signOut();
+        return;
+      }
       if (!meu.papeis.length) {
         setErro("Este usuário não tem nenhum papel atribuído na plataforma. Peça a um superadmin para liberar acesso em /usuarios.");
         await supabase.auth.signOut();
@@ -71,7 +119,7 @@ function Login() {
         fazendasPermitidas,
         ativo: meu.perfil?.ativo ?? true,
       };
-      motor?.entrar(usuario, { real: true, authUserId: data.session.user.id });
+      motor?.entrar(usuario, { real: true, origem: "supabase", authUserId: data.session.user.id });
       void navigate({ to: perfilView === "condutor" ? "/condutor" : "/painel" });
     } catch (ex) {
       setErro(ex instanceof Error ? ex.message : "Falha inesperada ao entrar.");
@@ -150,6 +198,17 @@ function Login() {
               {carregando ? <Loader2 className="size-4 animate-spin" aria-hidden /> : <>Entrar <ArrowRight className="size-4" aria-hidden /></>}
             </Botao>
           </form>
+
+          {padraoEmUso && (
+            <div className="mt-4 rounded-md border border-risco-moderado/40 bg-risco-moderado-fraco px-3 py-2 text-[11px] text-risco-moderado">
+              <strong>Acesso local com credencial de fábrica.</strong> Ela viaja no código público do site — enquanto
+              não for trocada em{" "}
+              <Link to="/acesso-local" className="underline underline-offset-2">
+                /acesso-local
+              </Link>
+              , considere este endereço acessível a quem conhecer o padrão.
+            </div>
+          )}
 
           <div className="mt-6 flex items-center justify-between text-xs">
             <Link to="/recuperar-acesso" className="text-primary underline-offset-4 hover:underline">

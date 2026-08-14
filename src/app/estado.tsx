@@ -46,20 +46,30 @@ export function ProvedorEstado({ children }: { children: ReactNode }) {
   // Sessão real: nunca confiar só no que ficou salvo em localStorage. Ao carregar,
   // confirma contra o Supabase; se não houver sessão real ativa, encerra a local.
   // Também escuta o fim da sessão (logout em outra aba, token expirado etc.).
+  // Só toca em sessões `real` (Supabase). A sessão de acesso local não depende
+  // do Supabase e precisa sobreviver justamente quando ele está indisponível —
+  // por isso todo este bloco é tolerante a falha do cliente Supabase.
   useEffect(() => {
     if (!motor) return;
     let vivo = true;
-    void supabase.auth.getSession().then(({ data }) => {
-      if (!vivo) return;
-      if (!data.session && motor.estado.sessao?.real) motor.sair();
-    });
-    const { data: assinatura } = supabase.auth.onAuthStateChange((evento) => {
-      if (evento === "SIGNED_OUT" && motor.estado.sessao?.real) motor.sair();
-    });
-    return () => {
-      vivo = false;
-      assinatura.subscription.unsubscribe();
-    };
+    try {
+      void supabase.auth.getSession().then(({ data }) => {
+        if (!vivo) return;
+        if (!data.session && motor.estado.sessao?.real) motor.sair();
+      });
+      const { data: assinatura } = supabase.auth.onAuthStateChange((evento) => {
+        if (evento === "SIGNED_OUT" && motor.estado.sessao?.real) motor.sair();
+      });
+      return () => {
+        vivo = false;
+        assinatura.subscription.unsubscribe();
+      };
+    } catch {
+      // Supabase sem variáveis de ambiente: o app segue no acesso local.
+      return () => {
+        vivo = false;
+      };
+    }
   }, [motor]);
 
   // Notificação em tempo real de alertas reais (alertas_campo) para quem estiver logado.

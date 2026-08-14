@@ -10,6 +10,7 @@
 
 import { Route as rootRouteImport } from './routes/__root'
 import { Route as IndexRouteImport } from './routes/index'
+import { Route as AcessoLocalRouteImport } from './routes/acesso-local'
 import { Route as AuditoriaRouteImport } from './routes/auditoria'
 import { Route as CompararRouteImport } from './routes/comparar'
 import { Route as CondutorRouteImport } from './routes/condutor'
@@ -38,6 +39,11 @@ import { Route as ApiPublicTelemetriaRouteImport } from './routes/api/public/tel
 const IndexRoute = IndexRouteImport.update({
   id: '/',
   path: '/',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const AcessoLocalRoute = AcessoLocalRouteImport.update({
+  id: '/acesso-local',
+  path: '/acesso-local',
   getParentRoute: () => rootRouteImport,
 } as any)
 const AuditoriaRoute = AuditoriaRouteImport.update({
@@ -163,6 +169,7 @@ const ApiPublicTelemetriaRoute = ApiPublicTelemetriaRouteImport.update({
 
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
+  '/acesso-local': typeof AcessoLocalRoute
   '/auditoria': typeof AuditoriaRoute
   '/comparar': typeof CompararRoute
   '/condutor': typeof CondutorRoute
@@ -190,6 +197,7 @@ export interface FileRoutesByFullPath {
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
+  '/acesso-local': typeof AcessoLocalRoute
   '/auditoria': typeof AuditoriaRoute
   '/comparar': typeof CompararRoute
   '/condutor': typeof CondutorRoute
@@ -218,6 +226,7 @@ export interface FileRoutesByTo {
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
   '/': typeof IndexRoute
+  '/acesso-local': typeof AcessoLocalRoute
   '/auditoria': typeof AuditoriaRoute
   '/comparar': typeof CompararRoute
   '/condutor': typeof CondutorRoute
@@ -247,6 +256,7 @@ export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
   fullPaths:
     | '/'
+    | '/acesso-local'
     | '/auditoria'
     | '/comparar'
     | '/condutor'
@@ -274,6 +284,7 @@ export interface FileRouteTypes {
   fileRoutesByTo: FileRoutesByTo
   to:
     | '/'
+    | '/acesso-local'
     | '/auditoria'
     | '/comparar'
     | '/condutor'
@@ -301,6 +312,7 @@ export interface FileRouteTypes {
   id:
     | '__root__'
     | '/'
+    | '/acesso-local'
     | '/auditoria'
     | '/comparar'
     | '/condutor'
@@ -329,6 +341,7 @@ export interface FileRouteTypes {
 }
 export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute
+  AcessoLocalRoute: typeof AcessoLocalRoute
   AuditoriaRoute: typeof AuditoriaRoute
   CompararRoute: typeof CompararRoute
   CondutorRoute: typeof CondutorRoute
@@ -362,6 +375,13 @@ declare module '@tanstack/react-router' {
       path: '/'
       fullPath: '/'
       preLoaderRoute: typeof IndexRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/acesso-local': {
+      id: '/acesso-local'
+      path: '/acesso-local'
+      fullPath: '/acesso-local'
+      preLoaderRoute: typeof AcessoLocalRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/auditoria': {
@@ -537,6 +557,7 @@ declare module '@tanstack/react-router' {
 
 const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
+  AcessoLocalRoute: AcessoLocalRoute,
   AuditoriaRoute: AuditoriaRoute,
   CompararRoute: CompararRoute,
   CondutorRoute: CondutorRoute,
