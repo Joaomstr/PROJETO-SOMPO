@@ -21,7 +21,9 @@ export type Database = {
           contexto: string
           criado_em: string
           degradado: boolean
+          codigo_falha_can: string | null
           device_id: string
+          eixo: string
           equipamento_id: string
           estado: string
           fazenda_id: string
@@ -34,10 +36,12 @@ export type Database = {
         Insert: {
           atualizado_em?: string
           classificacao?: string | null
+          codigo_falha_can?: string | null
           contexto?: string
           criado_em?: string
           degradado?: boolean
           device_id?: string
+          eixo?: string
           equipamento_id?: string
           estado?: string
           fazenda_id?: string
@@ -50,10 +54,12 @@ export type Database = {
         Update: {
           atualizado_em?: string
           classificacao?: string | null
+          codigo_falha_can?: string | null
           contexto?: string
           criado_em?: string
           degradado?: boolean
           device_id?: string
+          eixo?: string
           equipamento_id?: string
           estado?: string
           fazenda_id?: string
@@ -171,6 +177,9 @@ export type Database = {
           intervalo_reporte_s: number
           modelo_hardware: string
           provisionado_em: string
+          tem_can: boolean
+          tem_gps: boolean
+          tem_mecanica: boolean
           token_hash: string | null
           token_prefixo: string | null
           ultima_bateria_v: number | null
@@ -188,6 +197,9 @@ export type Database = {
           intervalo_reporte_s?: number
           modelo_hardware?: string
           provisionado_em?: string
+          tem_can?: boolean
+          tem_gps?: boolean
+          tem_mecanica?: boolean
           token_hash?: string | null
           token_prefixo?: string | null
           ultima_bateria_v?: number | null
@@ -205,6 +217,9 @@ export type Database = {
           intervalo_reporte_s?: number
           modelo_hardware?: string
           provisionado_em?: string
+          tem_can?: boolean
+          tem_gps?: boolean
+          tem_mecanica?: boolean
           token_hash?: string | null
           token_prefixo?: string | null
           ultima_bateria_v?: number | null
@@ -217,70 +232,115 @@ export type Database = {
           altitude_m: number | null
           bateria_v: number | null
           bruto: Json
+          carga_motor_pct: number | null
+          classificacao_dispositivo: string | null
+          codigo_falha_can: string | null
           device_id: string
           equipamento_id: string
           faixa: string | null
           firmware: string | null
           fix_valido: boolean
           hdop: number | null
+          horas_motor: number | null
           id: string
+          inclinacao_graus: number | null
           lat: number | null
           lon: number | null
           medido_em: string | null
+          nivel_combustivel_pct: number | null
           pico_impacto_g: number | null
           posicao_fallback: boolean
+          pressao_bar: number | null
           recebido_em: string
+          rpm_motor: number | null
           rssi_wifi: number | null
           rumo: number | null
           satelites: number | null
           score: number | null
+          score_ambiental: number | null
+          score_dispositivo: number | null
+          score_mecanico: number | null
+          temperatura_ambiente_c: number | null
+          temperatura_motor_c: number | null
+          umidade_ar_pct: number | null
           velocidade_kmh: number | null
+          vibracao_g: number | null
         }
         Insert: {
           altitude_m?: number | null
           bateria_v?: number | null
           bruto?: Json
+          carga_motor_pct?: number | null
+          classificacao_dispositivo?: string | null
+          codigo_falha_can?: string | null
           device_id: string
           equipamento_id?: string
           faixa?: string | null
           firmware?: string | null
           fix_valido?: boolean
           hdop?: number | null
+          horas_motor?: number | null
           id?: string
+          inclinacao_graus?: number | null
           lat?: number | null
           lon?: number | null
           medido_em?: string | null
+          nivel_combustivel_pct?: number | null
           pico_impacto_g?: number | null
           posicao_fallback?: boolean
+          pressao_bar?: number | null
           recebido_em?: string
+          rpm_motor?: number | null
           rssi_wifi?: number | null
           rumo?: number | null
           satelites?: number | null
           score?: number | null
+          score_ambiental?: number | null
+          score_dispositivo?: number | null
+          score_mecanico?: number | null
+          temperatura_ambiente_c?: number | null
+          temperatura_motor_c?: number | null
+          umidade_ar_pct?: number | null
           velocidade_kmh?: number | null
+          vibracao_g?: number | null
         }
         Update: {
           altitude_m?: number | null
           bateria_v?: number | null
           bruto?: Json
+          carga_motor_pct?: number | null
+          classificacao_dispositivo?: string | null
+          codigo_falha_can?: string | null
           device_id?: string
           equipamento_id?: string
           faixa?: string | null
           firmware?: string | null
           fix_valido?: boolean
           hdop?: number | null
+          horas_motor?: number | null
           id?: string
+          inclinacao_graus?: number | null
           lat?: number | null
           lon?: number | null
           medido_em?: string | null
+          nivel_combustivel_pct?: number | null
           pico_impacto_g?: number | null
           posicao_fallback?: boolean
+          pressao_bar?: number | null
           recebido_em?: string
+          rpm_motor?: number | null
           rssi_wifi?: number | null
           rumo?: number | null
           satelites?: number | null
           score?: number | null
+          score_ambiental?: number | null
+          score_dispositivo?: number | null
+          score_mecanico?: number | null
+          temperatura_ambiente_c?: number | null
+          temperatura_motor_c?: number | null
+          umidade_ar_pct?: number | null
           velocidade_kmh?: number | null
+          vibracao_g?: number | null
         }
         Relationships: []
       }

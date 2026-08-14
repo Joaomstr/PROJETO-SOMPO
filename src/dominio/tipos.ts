@@ -112,8 +112,54 @@ export interface Features {
 
 export type NomeFeature = keyof Features;
 
+/**
+ * Bloco embarcado do rastreador SAM-001: o que o hardware mede do próprio
+ * equipamento (motor, óleo, chassi, cabine) e o que ele lê do barramento CAN
+ * da ECU do trator.
+ *
+ * Só existe quando o dispositivo físico reporta esses sensores — o simulador de
+ * frota não os produz. Ausência nunca é preenchida com zero: quem monta este
+ * objeto usa valores neutros documentados (ver `MECANICAS_NEUTRAS` em risco.ts),
+ * para que um sensor faltando jamais vire agravante nem atenuante inventado.
+ */
+export interface FeaturesMecanicas {
+  /** DS18B20 (J1) acoplado ao bloco do motor / sistema de arrefecimento. */
+  temperaturaMotorC: number;
+  /** Sensor 0–10 bar (J5) no circuito hidráulico/óleo — risco na queda e no pico. */
+  pressaoOleoBar: number;
+  /** Inclinação do chassi (MPU6050, J2) em graus: eixo de risco de tombamento. */
+  inclinacaoGraus: number;
+  /** Magnitude horizontal do acelerômetro (MPU6050, J2), convertida para g. */
+  vibracaoG: number;
+  /** Rotação do motor lida do barramento CAN (SN65HVD230). */
+  rpmMotor: number;
+  /** Carga do motor em % lida do barramento CAN. */
+  cargaMotorPct: number;
+  /** DHT22 (J3) na cabine/compartimento. */
+  temperaturaAmbienteC: number;
+  umidadeArPct: number;
+}
+
+export type NomeFeatureMecanica = keyof FeaturesMecanicas;
+
+/**
+ * Leituras do barramento CAN que NÃO entram no score.
+ *
+ * Um código de falha da ECU é uma afirmação do fabricante, não uma
+ * probabilidade estimada por nós — vira alerta direto, com severidade própria,
+ * em vez de virar mais um peso diluído na soma. Combustível e horímetro são
+ * contexto operacional, não risco.
+ */
+export interface LeiturasCAN {
+  nivelCombustivelPct?: number;
+  /** Horímetro total do motor (acumulado da vida da máquina). */
+  horasMotor?: number;
+  /** Código de falha (DTC) reportado pela ECU, se houver. */
+  codigoFalha?: string;
+}
+
 export interface Driver {
-  feature: NomeFeature;
+  feature: NomeFeature | NomeFeatureMecanica;
   rotulo: string;
   valor: number;
   unidade: string;
@@ -131,6 +177,13 @@ export interface Avaliacao {
   confianca: number;
   drivers: Driver[];
   features: Features;
+  /** Presente apenas quando o pacote veio de um rastreador com sensores mecânicos (SAM-001). */
+  featuresMecanicas?: FeaturesMecanicas;
+  /** Decomposição do score final nos dois eixos de risco, quando há bloco mecânico. */
+  scoreAmbiental?: number;
+  scoreMecanico?: number;
+  /** Score calculado a bordo pelo firmware, guardado para conferência — nunca substitui o do servidor. */
+  scoreDispositivo?: number;
   fontes: FonteAmbiental[];
   versaoModelo: string;
   dadosSinteticos: boolean;

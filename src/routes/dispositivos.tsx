@@ -150,7 +150,14 @@ function Dispositivos() {
                   baixarCSV("telemetria-fisica.csv", eventos.map((e) => ({
                     recebido_em: e.recebido_em, device_id: e.device_id, lat: e.lat, lon: e.lon,
                     velocidade_kmh: e.velocidade_kmh, satelites: e.satelites, impacto_g: e.pico_impacto_g,
-                    bateria_v: e.bateria_v, score: e.score, faixa: e.faixa,
+                    temperatura_motor_c: e.temperatura_motor_c, pressao_bar: e.pressao_bar,
+                    inclinacao_graus: e.inclinacao_graus, vibracao_g: e.vibracao_g,
+                    temperatura_ambiente_c: e.temperatura_ambiente_c, umidade_ar_pct: e.umidade_ar_pct,
+                    rpm_motor: e.rpm_motor, carga_motor_pct: e.carga_motor_pct,
+                    nivel_combustivel_pct: e.nivel_combustivel_pct, horas_motor: e.horas_motor,
+                    codigo_falha_can: e.codigo_falha_can, bateria_v: e.bateria_v,
+                    score: e.score, score_ambiental: e.score_ambiental, score_mecanico: e.score_mecanico,
+                    score_dispositivo: e.score_dispositivo, faixa: e.faixa,
                   })))
                 }
               >
@@ -173,9 +180,13 @@ function Dispositivos() {
                     <th className="px-3 py-2">Dispositivo</th>
                     <th className="px-3 py-2">Posição</th>
                     <th className="px-3 py-2">Vel.</th>
-                    <th className="px-3 py-2">Sat.</th>
-                    <th className="px-3 py-2">Impacto</th>
-                    <th className="px-3 py-2">Score</th>
+                    <th className="px-3 py-2" title="Temperatura do motor (DS18B20)">Motor</th>
+                    <th className="px-3 py-2" title="Pressão hidráulica/óleo">Pressão</th>
+                    <th className="px-3 py-2" title="Inclinação do chassi (MPU6050)">Inclin.</th>
+                    <th className="px-3 py-2" title="Vibração do chassi (MPU6050)">Vibr.</th>
+                    <th className="px-3 py-2" title="Rotação do motor lida do barramento CAN">RPM</th>
+                    <th className="px-3 py-2" title="Código de falha da ECU">DTC</th>
+                    <th className="px-3 py-2" title="Score final · ambiental / mecânico">Score</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-linha/60">
@@ -185,11 +196,31 @@ function Dispositivos() {
                       <td className="numero px-3 py-1.5 text-xs">{e.device_id}</td>
                       <td className="numero px-3 py-1.5 text-xs">
                         {e.lat != null && e.lon != null ? `${Number(e.lat).toFixed(5)}, ${Number(e.lon).toFixed(5)}` : "sem fix"}
+                        {e.posicao_fallback && <span className="ml-1 selo selo-simulado">fallback</span>}
                       </td>
                       <td className="numero px-3 py-1.5 text-xs">{e.velocidade_kmh ?? "—"}</td>
-                      <td className="numero px-3 py-1.5 text-xs">{e.satelites ?? "—"}</td>
-                      <td className="numero px-3 py-1.5 text-xs">{e.pico_impacto_g ?? "—"}</td>
-                      <td className="numero px-3 py-1.5 text-xs">{e.score ?? "—"}</td>
+                      <td className={`numero px-3 py-1.5 text-xs ${Number(e.temperatura_motor_c) > 100 ? "text-risco-critico" : Number(e.temperatura_motor_c) > 95 ? "text-risco-alto" : ""}`}>
+                        {e.temperatura_motor_c != null ? `${Number(e.temperatura_motor_c).toFixed(1)} °C` : "—"}
+                      </td>
+                      <td className={`numero px-3 py-1.5 text-xs ${e.pressao_bar != null && Number(e.pressao_bar) < 2.5 ? "text-risco-critico" : ""}`}>
+                        {e.pressao_bar != null ? `${Number(e.pressao_bar).toFixed(1)} bar` : "—"}
+                      </td>
+                      <td className={`numero px-3 py-1.5 text-xs ${Math.abs(Number(e.inclinacao_graus)) > 20 ? "text-risco-critico" : Math.abs(Number(e.inclinacao_graus)) > 12 ? "text-risco-alto" : ""}`}>
+                        {e.inclinacao_graus != null ? `${Number(e.inclinacao_graus).toFixed(0)}°` : "—"}
+                      </td>
+                      <td className="numero px-3 py-1.5 text-xs">{e.vibracao_g != null ? `${Number(e.vibracao_g).toFixed(2)} g` : "—"}</td>
+                      <td className="numero px-3 py-1.5 text-xs">{e.rpm_motor ?? "—"}</td>
+                      <td className="numero px-3 py-1.5 text-xs">
+                        {e.codigo_falha_can ? <span className="selo selo-critico">{e.codigo_falha_can}</span> : "—"}
+                      </td>
+                      <td className="numero px-3 py-1.5 text-xs">
+                        {e.score ?? "—"}
+                        {e.score_mecanico != null && (
+                          <span className="ml-1 text-[10px] text-muted-foreground">
+                            ({Number(e.score_ambiental ?? 0).toFixed(0)}/{Number(e.score_mecanico).toFixed(0)})
+                          </span>
+                        )}
+                      </td>
                     </tr>
                   ))}
                 </tbody>

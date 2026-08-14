@@ -20,7 +20,7 @@ export function criarRandom(seed: number) {
   };
 }
 
-export const VERSAO_MODELO = "risco-agro-mvp-0.3.1-sintetico";
+export const VERSAO_MODELO = "risco-agro-mvp-0.4.0-ambiental-mecanico-sintetico";
 export const VERSAO_LOGICA_IA = "ia-operacional-0.2.0";
 
 export const POLITICAS_PADRAO: Politicas = {

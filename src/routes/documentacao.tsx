@@ -65,24 +65,38 @@ function Documentacao() {
           </p>
           <div className="mt-2 overflow-x-auto">
             <table className="tabela">
-              <thead><tr><th>Campo</th><th>Obrigatório</th><th>Formato</th></tr></thead>
+              <thead><tr><th>Campo</th><th>Origem</th><th>Obrigatório</th><th>Formato</th></tr></thead>
               <tbody>
-                <tr><td className="numero">id</td><td>sim</td><td>deviceId provisionado</td></tr>
-                <tr><td className="numero">token</td><td>sim</td><td>token emitido em /provisionamento</td></tr>
-                <tr><td className="numero">lat, lon</td><td>sim</td><td>graus decimais</td></tr>
-                <tr><td className="numero">timestamp</td><td>não</td><td>epoch em segundos</td></tr>
-                <tr><td className="numero">speed</td><td>não</td><td>nós (convenção OsmAnd)</td></tr>
-                <tr><td className="numero">bearing, altitude, sat, hdop</td><td>não</td><td>numéricos</td></tr>
-                <tr><td className="numero">impacto</td><td>não</td><td>pico de aceleração em g</td></tr>
-                <tr><td className="numero">vbat</td><td>não</td><td>tensão da bateria em V</td></tr>
-                <tr><td className="numero">fix, fallback</td><td>não</td><td>"1" ou "0"</td></tr>
+                <tr><td className="numero">id</td><td>—</td><td>sim</td><td>deviceId provisionado</td></tr>
+                <tr><td className="numero">token</td><td>—</td><td>sim</td><td>token de /provisionamento (ou header <code className="numero">Authorization: Bearer</code>)</td></tr>
+                <tr><td className="numero">lat, lon</td><td>NEO-6M</td><td>não*</td><td>graus decimais — sem fix, cai para a sede da fazenda</td></tr>
+                <tr><td className="numero">vel / speed</td><td>NEO-6M</td><td>não</td><td>km/h · nós (convenção OsmAnd)</td></tr>
+                <tr><td className="numero">timestamp</td><td>NEO-6M</td><td>não</td><td>epoch em segundos</td></tr>
+                <tr><td className="numero">bearing, altitude, sat, hdop</td><td>NEO-6M</td><td>não</td><td>numéricos</td></tr>
+                <tr><td className="numero">fix, fallback</td><td>NEO-6M</td><td>não</td><td>"1" ou "0"</td></tr>
+                <tr><td className="numero">tmotor</td><td>DS18B20</td><td>não</td><td>temperatura do motor em °C</td></tr>
+                <tr><td className="numero">pressao</td><td>Sensor 0–10 bar</td><td>não</td><td>pressão hidráulica em bar</td></tr>
+                <tr><td className="numero">incl</td><td>MPU6050</td><td>não</td><td>inclinação do chassi em graus</td></tr>
+                <tr><td className="numero">vib / vibg</td><td>MPU6050</td><td>não</td><td>vibração em m/s² · em g</td></tr>
+                <tr><td className="numero">impacto</td><td>MPU6050</td><td>não</td><td>pico de aceleração em g</td></tr>
+                <tr><td className="numero">tamb, umid</td><td>DHT22</td><td>não</td><td>°C e %</td></tr>
+                <tr><td className="numero">rpm, carga</td><td>CAN</td><td>não</td><td>rpm e % de carga do motor</td></tr>
+                <tr><td className="numero">comb, hmotor, horas</td><td>CAN</td><td>não</td><td>% de combustível, horímetro e horas contínuas</td></tr>
+                <tr><td className="numero">dtc</td><td>CAN</td><td>não</td><td>código de falha da ECU — gera alerta próprio</td></tr>
+                <tr><td className="numero">vbat, rssi, fw</td><td>ESP32</td><td>não</td><td>tensão de alimentação, sinal Wi-Fi, versão</td></tr>
+                <tr><td className="numero">score_disp, classe</td><td>ESP32</td><td>não</td><td>score calculado a bordo — só conferência</td></tr>
               </tbody>
             </table>
           </div>
           <p className="mt-2 text-xs text-muted-foreground">
-            Resposta: <code className="numero">{`{ ok, score, faixa, recomendacao, narrativaCondutor, degradado }`}</code>. O
-            score já sai calculado no servidor com clima real (Open-Meteo) e distância de água real (geofences
-            cadastradas em /fazendas).
+            * Sem <code className="numero">lat/lon</code> o pacote é aceito, posicionado na sede da fazenda do dispositivo e
+            marcado como <code className="numero">posicao_fallback</code> com a avaliação degradada — nunca uma coordenada
+            inventada em silêncio.
+          </p>
+          <p className="mt-2 text-xs text-muted-foreground">
+            Resposta: <code className="numero">{`{ ok, score, faixa, scoreAmbiental, scoreMecanico, driverDominante, recomendacao, narrativaCondutor, alertaAberto, degradado }`}</code>.
+            O score sai calculado no servidor com clima real (Open-Meteo), distância de água real (geofences de /fazendas) e
+            os sensores embarcados — sensor ausente usa valor neutro documentado, nunca zero.
           </p>
         </Painel>
       </div>
