@@ -311,6 +311,40 @@ motivoDegradacao }`.
 A ordem importa: energizar sem o ESP32 evita levar o módulo junto se o buck estiver
 com defeito de montagem, e um chicote por vez isola qual sensor derruba o barramento.
 
+## 8.1 Campo 3D — simulador dirigível (`/campo-3d`)
+
+Um campo agrícola navegável em 3D que exercita a SAM-001 de ponta a ponta antes
+de existir hardware montado. Não é maquete: a física alimenta os mesmos sensores,
+o pacote gerado é idêntico ao do `buildJson()` do firmware, e com o envio ligado
+ele percorre o pipeline real — endpoint, tradutor, modelo de risco, banco e telas.
+
+**Riscos que dá para provocar dirigindo:** encosta (inclinação de tombamento),
+margem do lago e do córrego (distância de água e várzea encharcada), trecho
+pedregoso (vibração acima de 0,80 g), carga sustentada (superaquecimento), e por
+injeção: vazamento hidráulico, DS18B20/DHT22/MPU6050 mudos e perda de Wi-Fi.
+
+**Uma fonte de verdade para o relevo.** A mesma `alturaEm(x,z)` gera a malha que
+se vê e a inclinação que o MPU6050 reporta. Se fossem duas, o trator poderia
+parecer plano na tela enquanto o sensor acusasse 20°, e a demonstração perderia
+o sentido.
+
+**Perfil `simulador-3d`.** Os pacotes declaram esse perfil, e o servidor trata
+como campo apenas o que vier como `physical`. Dado de demonstração entra marcado
+como simulado, com auditoria `dados_sinteticos`, e não polui a fila de alertas de
+quem está no trator.
+
+### Achado do simulador: `ALERT_TEMPERATURE_C = 60` é baixo demais
+
+Com a física calibrada para um diesel agrícola — ~78 °C em marcha lenta, ~90 °C em
+trabalho de campo — o limiar de 60 °C do `config.h` **dispara permanentemente**.
+Com o DS18B20 no bloco do motor, o buzzer tocaria o turno inteiro e o condutor
+aprenderia a ignorá-lo, que é o pior resultado possível para um alarme.
+
+Sugestão: 95 °C para atenção e 105 °C para crítico. Não alterei o `config.h` —
+mudá-lo invalidaria a assinatura da entrega validada, e o número certo depende de
+onde o sensor for fixado. O simulador exibe o aviso no painel enquanto o limiar
+estiver nessa faixa.
+
 ## 9. Limitações do modelo (declarar, não esconder)
 
 - Sem topografia real: `declividadePct` do eixo ambiental usa valor neutro fixo.
@@ -318,6 +352,10 @@ com defeito de montagem, e um chicote por vez isola qual sensor derruba o barram
   degradado — a distância de água não é medida de verdade ainda.
 - Sem buffer offline no firmware: pacote perdido sem Wi-Fi é pacote perdido.
 - Sem rate limit na ingestão; mitigado em parte pela dedupe de alertas (15 min).
+- O campo 3D é uma simulação plausível, não um gêmeo digital: os modelos térmico
+  e hidráulico são de primeira ordem e têm constantes de tempo encurtadas para
+  caber numa demonstração. Servem para exercitar o pipeline e treinar leitura de
+  risco, não para prever o comportamento de um motor específico.
 - Coeficientes calibrados sobre dados **sintéticos**. Nenhuma sinistralidade real da
   Sompo foi usada; toda avaliação carrega `dadosSinteticos: true`.
 

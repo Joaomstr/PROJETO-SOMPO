@@ -12,6 +12,7 @@ import { Route as rootRouteImport } from './routes/__root'
 import { Route as IndexRouteImport } from './routes/index'
 import { Route as AcessoLocalRouteImport } from './routes/acesso-local'
 import { Route as AuditoriaRouteImport } from './routes/auditoria'
+import { Route as Campo3dRouteImport } from './routes/campo-3d'
 import { Route as CompararRouteImport } from './routes/comparar'
 import { Route as CondutorRouteImport } from './routes/condutor'
 import { Route as ConfiguracoesRouteImport } from './routes/configuracoes'
@@ -49,6 +50,11 @@ const AcessoLocalRoute = AcessoLocalRouteImport.update({
 const AuditoriaRoute = AuditoriaRouteImport.update({
   id: '/auditoria',
   path: '/auditoria',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const Campo3dRoute = Campo3dRouteImport.update({
+  id: '/campo-3d',
+  path: '/campo-3d',
   getParentRoute: () => rootRouteImport,
 } as any)
 const CompararRoute = CompararRouteImport.update({
@@ -171,6 +177,7 @@ export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
   '/acesso-local': typeof AcessoLocalRoute
   '/auditoria': typeof AuditoriaRoute
+  '/campo-3d': typeof Campo3dRoute
   '/comparar': typeof CompararRoute
   '/condutor': typeof CondutorRoute
   '/configuracoes': typeof ConfiguracoesRoute
@@ -199,6 +206,7 @@ export interface FileRoutesByTo {
   '/': typeof IndexRoute
   '/acesso-local': typeof AcessoLocalRoute
   '/auditoria': typeof AuditoriaRoute
+  '/campo-3d': typeof Campo3dRoute
   '/comparar': typeof CompararRoute
   '/condutor': typeof CondutorRoute
   '/configuracoes': typeof ConfiguracoesRoute
@@ -228,6 +236,7 @@ export interface FileRoutesById {
   '/': typeof IndexRoute
   '/acesso-local': typeof AcessoLocalRoute
   '/auditoria': typeof AuditoriaRoute
+  '/campo-3d': typeof Campo3dRoute
   '/comparar': typeof CompararRoute
   '/condutor': typeof CondutorRoute
   '/configuracoes': typeof ConfiguracoesRoute
@@ -258,6 +267,7 @@ export interface FileRouteTypes {
     | '/'
     | '/acesso-local'
     | '/auditoria'
+    | '/campo-3d'
     | '/comparar'
     | '/condutor'
     | '/configuracoes'
@@ -286,6 +296,7 @@ export interface FileRouteTypes {
     | '/'
     | '/acesso-local'
     | '/auditoria'
+    | '/campo-3d'
     | '/comparar'
     | '/condutor'
     | '/configuracoes'
@@ -314,6 +325,7 @@ export interface FileRouteTypes {
     | '/'
     | '/acesso-local'
     | '/auditoria'
+    | '/campo-3d'
     | '/comparar'
     | '/condutor'
     | '/configuracoes'
@@ -343,6 +355,7 @@ export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute
   AcessoLocalRoute: typeof AcessoLocalRoute
   AuditoriaRoute: typeof AuditoriaRoute
+  Campo3dRoute: typeof Campo3dRoute
   CompararRoute: typeof CompararRoute
   CondutorRoute: typeof CondutorRoute
   ConfiguracoesRoute: typeof ConfiguracoesRoute
@@ -389,6 +402,13 @@ declare module '@tanstack/react-router' {
       path: '/auditoria'
       fullPath: '/auditoria'
       preLoaderRoute: typeof AuditoriaRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/campo-3d': {
+      id: '/campo-3d'
+      path: '/campo-3d'
+      fullPath: '/campo-3d'
+      preLoaderRoute: typeof Campo3dRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/comparar': {
@@ -559,6 +579,7 @@ const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
   AcessoLocalRoute: AcessoLocalRoute,
   AuditoriaRoute: AuditoriaRoute,
+  Campo3dRoute: Campo3dRoute,
   CompararRoute: CompararRoute,
   CondutorRoute: CondutorRoute,
   ConfiguracoesRoute: ConfiguracoesRoute,

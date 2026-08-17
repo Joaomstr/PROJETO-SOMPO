@@ -150,9 +150,19 @@ export function normalizarRevJ(pacote: PacoteRevJ, cal: CalibracaoPressao): Norm
   if (mpu6050Ok === false) avisos.push("MPU6050 sem leitura: inclinação e vibração indisponíveis");
 
   const perfil = typeof pacote.profile === "string" ? pacote.profile : null;
-  const simulado = perfil === "wokwi";
+  // Só "physical" conta como telemetria de campo. A regra é deliberadamente
+  // invertida: qualquer outro perfil — wokwi, simulador-3d, um perfil novo que
+  // alguém invente amanhã — cai como simulado. Errar para o lado de "isto é
+  // simulação" é reversível; deixar dado de bancada passar por real, não.
+  const simulado = perfil !== "physical";
   if (simulado) {
-    avisos.push("pacote gerado pelo perfil de simulação Wokwi — não é telemetria de campo");
+    avisos.push(
+      perfil === "wokwi"
+        ? "pacote gerado pelo perfil de simulação Wokwi — não é telemetria de campo"
+        : perfil === null
+          ? "pacote sem perfil declarado — tratado como simulado por precaução"
+          : `pacote do perfil "${perfil}" — não é telemetria de campo`,
+    );
   }
 
   return {

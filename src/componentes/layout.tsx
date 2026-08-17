@@ -1,7 +1,7 @@
 import { Link, useNavigate, useRouterState } from "@tanstack/react-router";
 import { useState, type ReactNode } from "react";
 import {
-  Activity, AlertTriangle, BarChart3, Bot, Building2, ChevronDown, Cpu, FileText, Gauge, KeyRound, LayoutDashboard,
+  Activity, AlertTriangle, BarChart3, Bot, Boxes, Building2, ChevronDown, Cpu, FileText, Gauge, KeyRound, LayoutDashboard,
   ListChecks, LogOut, Map, Menu, Radar, ScrollText, Settings, ShieldCheck, Tractor, Users, Wrench, GitCompare,
 } from "lucide-react";
 import { useEstado, useMotor } from "@/app/estado";
@@ -34,6 +34,7 @@ const NAV: ItemNav[] = [
   { para: "/ia", rotulo: "Painel da IA", icone: Bot, perfis: ["gestor", "analista", "admin"], grupo: "Inteligência" },
   { para: "/ia/inbox", rotulo: "Inbox de ações", icone: ListChecks, perfis: ["gestor", "analista", "admin"], grupo: "Inteligência" },
   { para: "/comparar", rotulo: "Comparação", icone: GitCompare, perfis: ["gestor", "analista", "admin"], grupo: "Inteligência" },
+  { para: "/campo-3d", rotulo: "Campo 3D", icone: Boxes, perfis: ["gestor", "analista", "admin", "tecnico"], grupo: "Inteligência" },
   { para: "/portfolio", rotulo: "Portfólio Sompo", icone: Building2, perfis: ["analista", "admin"], grupo: "Sompo" },
   { para: "/auditoria", rotulo: "Auditoria", icone: ScrollText, perfis: ["analista", "admin", "gestor"], grupo: "Sompo" },
   { para: "/relatorios", rotulo: "Relatórios", icone: FileText, perfis: ["gestor", "analista", "admin"], grupo: "Sompo" },

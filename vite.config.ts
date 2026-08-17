@@ -56,5 +56,11 @@ export default defineConfig({
   },
   vite: {
     define: definesDoSupabase(),
+    // O @react-three/fiber mantém o próprio reconciler e, sem isto, acaba
+    // resolvendo uma segunda cópia do React — o que derruba o Canvas com
+    // "Invalid hook call" assim que ele monta. Deduplicar resolve na raiz;
+    // pré-empacotar evita que o import dinâmico da cena crie outro grafo.
+    resolve: { dedupe: ["react", "react-dom", "three", "@react-three/fiber"] },
+    optimizeDeps: { include: ["three", "@react-three/fiber", "react", "react-dom"] },
   },
 });
