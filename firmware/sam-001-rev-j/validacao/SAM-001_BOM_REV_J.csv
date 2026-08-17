@@ -1,0 +1,26 @@
+﻿Referência,Descrição,Qtd,Observação
+P1,Borne KF301-2P 5.08mm,1,12–24 V entrada
+F1,Porta-fusível 5x20 + fusível 2 A,1,THT
+D1,"SM8S30AHM3/I 30 V 6,6 kW AEC-Q101",1,TVS DO-218AC; catodo em VIN_PROTECTED
+"D2,D4",STPS2H100UY 2 A 100 V AEC-Q101,2,Schottky SMB
+U1,TL2575HV-05QKTTRQ1 60 V 1 A AEC-Q100,1,TO-263-5 KTT; fixo 5 V
+D3,SS36 3 A 60 V,1,flyback SMA
+L1,"Würth 7447065, 330 uH 3,1 A",1,"toroidal THT Ø26, pitch 10 mm"
+C1,100 uF 100 V 105 °C,1,radial Ø10 pitch 5
+C2,470 uF 25 V low-ESR,1,saída buck
+"C4,C6",10 uF 50 V,2,THT
+"C3,C5,C8",100 nF X7R,3,0402
+C7,100 nF 100 V X7R,1,0805
+U2,ESP32-DEVKITM-1 34 pinos,1,módulo removível
+U4,SN65HVD230DR,1,SOIC-8
+R1,120 ohm 1%,1,0603
+JP1,Jumper 1x2,1,terminação CAN
+R2-R7,1 kohm,6,0603
+R8,4.7 kohm,1,0603
+R9-R12,10 kohm,4,0805/0603
+Q1,2N2222A,1,"TO-18, conferir pinagem E-B-C"
+BUZZER1,Buzzer ativo 5 V magnético,1,THT Ø12 P7.6
+LED1-LED5,LED vermelho 0805,5,diagnóstico
+J1-J6,Conector XH 4 vias 2.50 mm,6,polarizado
+J7,Borne 3 vias 5.08 mm,1,CANH/CANL/GND
+H1-H4,Furo M3 3.2 mm,4,NPTH

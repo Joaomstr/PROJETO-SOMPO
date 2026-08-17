@@ -1,0 +1,20 @@
+SAM-001 — RELATÓRIO DE VALIDAÇÃO FINAL
+Data: 2026-08-14
+
+APROVADO | Pacote | 14 entregáveis principais presentes
+APROVADO | ProPrj_SAM-001_FINAL_REV_J_AUTOMOTIVA.epro2 | 4 membros; SHA256 4f8fabadb8b607f2baac9af504b7f4b51f29d91baa88402a68d2881fb56a4495
+APROVADO | SAM-001_GERBERS_REV_J_AUTOMOTIVA.zip | 13 membros; SHA256 c5636cb3d9f14f6b0aadfc2542e250613721109b7cbf6cb7e23cecbe9c774e5b
+APROVADO | SAM-001_Wokwi_REV_J.zip | 6 membros; SHA256 0119bf11302124df6638f90e939bcb175682a8791f8ae2f7923db7492ecbc072
+APROVADO | diagram.json | 15 componentes; 29 conexões; pinos oficiais validados
+APROVADO | SAM-001_Wokwi_REV_J.zip | diagram.json e sketch.ino sincronizados
+APROVADO | sketch.ino | pinagem REV J, Wi-Fi/HTTP, sensores, LEDs, buzzer e TWAI presentes
+APROVADO | Firmware core | SAM-001 telemetry_core: 7 testes aprovados
+APROVADO | SAM-001_Relatorio_Tecnico_REV_J.docx | 24 membros; SHA256 4374e2748a8693c09660dfeef03a66e33e7e2d98ba4dd2e070c57ca8c328ca03
+APROVADO | SAM-001_Relatorio_Custos_REV_J.docx | 19 membros; SHA256 064cd307887955c9b69b4946579af43847baa2ba46ab939bb2128772e6a65ba1
+APROVADO | SAM-001_BOM_Custos_REV_J.xlsx | 17 membros; SHA256 5dbc3cd781e3ce408a6bc6c5efb47c5d19f21c6b5451a68a4d86e745c8ec772f
+APROVADO | SAM-001_Relatorio_Tecnico_REV_J.pdf | 1045721 bytes
+APROVADO | SAM-001_Relatorio_Custos_REV_J.pdf | 253756 bytes
+
+ERROS ENCONTRADOS: 0
+
+OBSERVAÇÃO: ERC/DRC reportados são verificadores offline. Ensaios físicos e repetição no EasyEDA Pro nativo permanecem necessários para liberação automotiva.
