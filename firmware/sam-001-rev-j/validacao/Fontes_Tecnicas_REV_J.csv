@@ -1,0 +1,10 @@
+﻿Fonte,URL,Uso no projeto,Consulta
+Texas Instruments — TL2575HV-05-Q1,https://www.ti.com/product/TL2575HV-05-Q1,"faixa, qualificação e documentação do buck",2026-08-14
+TI — TL2575HV-05-Q1 datasheet,https://www.ti.com/lit/gpn/TL2575HV-05-Q1,pinagem e circuito recomendado,2026-08-14
+Vishay — SM8S AEC-Q101 datasheet,https://www.vishay.com/docs/98647/sm8s85ahm3.pdf,TVS automotivo/load dump,2026-08-14
+STMicroelectronics — STPS2H100-Y,https://www.st.com/en/diodes-and-rectifiers/stps2h100-y.html,diodo Schottky 100 V AEC-Q101,2026-08-14
+Würth 7447065 datasheet,https://www.we-online.com/components/products/datasheet/7447065.pdf,"indutor 330 µH/3,1 A",2026-08-14
+Espressif — ESP32-DevKitM-1,https://docs.espressif.com/projects/esp-dev-kits/en/latest/esp32/esp32-devkitm-1/user_guide.html,dimensões e pinagem oficial,2026-08-14
+TI — SN65HVD230,https://www.ti.com/product/SN65HVD230,"transceiver CAN 3,3 V",2026-08-14
+Wokwi — formato diagram.json,https://docs.wokwi.com/diagram-format,estrutura do simulador,2026-08-14
+Wokwi — ESP32,https://docs.wokwi.com/guides/esp32,placa e bibliotecas simuladas,2026-08-14

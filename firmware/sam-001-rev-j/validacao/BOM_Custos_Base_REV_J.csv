@@ -1,0 +1,25 @@
+﻿Referência,Descrição,Qtd,Preço unitário,Moeda,Total BRL,Fonte,Nota
+P1,"Borne KF301-2P 5,08 mm",1,2.5,BRL,2.5,Estimativa de varejo local,Entrada 12–24 V
+F1,Porta-fusível 5×20 + fusível 2 A,1,4.5,BRL,4.5,Estimativa de varejo local,Proteção de sobrecorrente
+D1,"SM8S30AHM3/I 30 V, 6,6 kW, AEC-Q101",1,5.1,USD,26.67,DigiKey,TVS pós-diodo
+"D2,D4","STPS2H100UY 2 A/100 V, AEC-Q101",2,0.67,USD,7.01,DigiKey,Buck + polaridade reversa
+U1,"TL2575HV-05QKTTRQ1, 60 V/5 V/1 A, AEC-Q100",1,5.11,USD,26.73,DigiKey,Conversor buck
+D3,SS36 3 A/60 V,1,0.6,BRL,0.6,Estimativa de lote,Flyback do buzzer
+L1,"Würth 7447065, 330 µH/3,1 A",1,5.88,USD,30.75,Mouser,Indutor do buck
+C1,100 µF/100 V/105 °C,1,0.14,USD,0.73,Tayda,Reservatório de entrada
+C2,"470 µF/25 V, baixo ESR",1,3.0,BRL,3.0,Estimativa de varejo local,Saída do buck
+"C4,C6",10 µF/50 V,2,0.6,BRL,1.2,Estimativa de lote,Filtragem 5 V
+"C3,C5,C7,C8",Capacitores cerâmicos 100 nF,4,0.35,BRL,1.4,Estimativa de lote,Desacoplamento/filtro
+U2,"ESP32-DEVKITM-1 oficial, 34 pinos",1,8.0,USD,41.84,DigiKey,Controlador removível
+U4,SN65HVD230DR,1,2.83,USD,14.8,DigiKey,Transceiver CAN
+R1–R12,Resistores SMD diversos,12,0.1,BRL,1.2,Estimativa de lote,"Terminação, LEDs, pull-ups e divisores"
+JP1,Jumper 1×2,1,0.5,BRL,0.5,Estimativa de lote,Terminação CAN removível
+Q1,2N2222A,1,0.5,BRL,0.5,Estimativa de lote,Driver do buzzer
+BUZZER1,Buzzer ativo 5 V,1,3.5,BRL,3.5,Estimativa de varejo local,Alarme
+LED1–LED5,LED 0805,5,0.3,BRL,1.5,Estimativa de lote,Diagnóstico
+J1–J6,Conector polarizado XH 4 vias,6,1.2,BRL,7.2,Estimativa de lote,Sensores/expansão
+J7,"Borne 3 vias 5,08 mm",1,2.5,BRL,2.5,Estimativa de varejo local,CANH/CANL/GND
+SOCKET,Headers fêmea 2×17 para ESP32,1,4.0,BRL,4.0,Estimativa de varejo local,Módulo removível
+S1,DS18B20 à prova d'água,1,13.8,BRL,13.8,Curto Circuito,Sensor externo J1
+S2,MPU6050/GY-521,1,28.1,BRL,28.1,Curto Circuito,Sensor externo J2; fonte estava esgotada
+S3,DHT22,1,45.0,BRL,45.0,Curto Circuito,Sensor externo J3

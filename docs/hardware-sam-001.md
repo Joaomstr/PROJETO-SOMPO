@@ -63,15 +63,63 @@ módulo ESP32-DEVKITM-1 oficial de 34 pinos.
 | J6 I2C EXP | 3V3 | GND | GPIO21 / SDA | GPIO22 / SCL | Expansão I²C |
 | J7 CAN | CANH | CANL | GND | — | Borne 3 vias |
 
+## 2.1 Custo (BOM REV J, consulta de 14/08/2026 · câmbio 5,23 BRL/USD)
+
+| Categoria | Custo |
+|---|---|
+| Eletrônica da PCB | R$ 182,63 |
+| Sensores externos | R$ 86,90 |
+| PCB + logística (lote de 5) | R$ 31,38 |
+| **Total estimado** | **R$ 300,91** |
+| Meta do projeto | R$ 250,00 |
+
+**O BOM está 20,4 % acima da meta (R$ 50,91).** Onde o dinheiro se concentra:
+
+| Item | Custo | Observação |
+|---|---|---|
+| U2 ESP32-DEVKITM-1 | R$ 41,84 | maior item isolado |
+| S3 DHT22 | R$ 45,00 | sensor mais caro do conjunto |
+| L1 Würth 7447065 | R$ 30,75 | indutor 330 µH/3,1 A |
+| S2 MPU6050/GY-521 | R$ 28,10 | **marcado como esgotado na fonte** |
+| D1 SM8S30AHM3/I | R$ 26,67 | TVS automotivo AEC-Q101 |
+| U1 TL2575HV-05QKTTRQ1 | R$ 26,73 | buck AEC-Q100 |
+
+Dois pontos de atenção que a planilha já sinaliza: itens genéricos são **estimativa de
+lote** e precisam ser recotados antes da compra; e o MPU6050 está **esgotado** na fonte
+consultada, então o preço e o prazo podem mudar.
+
+Vale registrar que boa parte do estouro vem justamente das peças automotivas
+(TVS AEC-Q101, buck AEC-Q100, Schottky 100 V) que a REV J adotou para resolver as
+falhas de margem da revisão anterior. É um custo comprado conscientemente, não um
+descuido de orçamento.
+
 ## 3. Alimentação e proteção (REV J)
 
 Cadeia de entrada: `P1 → F1 (fusível 5×20) → D4 STPS2H100UY 100 V série → VIN_PROTECTED`,
 com TVS **depois** da proteção de polaridade.
 
-- AO4407A **removido**; proteção de polaridade agora por diodo série.
-- TVS `SM8S30AHM3/I` (automotivo) no lugar do P6SMB33CA.
-- Buck `TL2575HV-05QKTTRQ1` (substitui o "LM2596" genérico), com D2, L1 330 µH/3,1 A e C1 100 µF/100 V.
-- PCB 2 camadas, 120 × 90 mm, 4 furos M3, keepout de antena, 3.782 segmentos e 82 vias.
+- AO4407A **removido** (margem de −30 V era insuficiente); polaridade reversa agora por diodo série de 100 V.
+- TVS `SM8S30AHM3/I` (AEC-Q101, standoff 30 V, clamp 48,4 V, classe load-dump) no lugar do P6SMB33CA.
+- Buck `TL2575HV-05QKTTRQ1` (60 V, 5 V/1 A, AEC-Q100) — substitui o "LM2596" genérico e ambíguo.
+- `D2` STPS2H100UY 100 V AEC-Q101 no lugar do SS34; `C1` 100 µF/100 V/105 °C; `L1` Würth 7447065 330 µH/3,1 A.
+- PCB 2 camadas, 120 × 90 mm, 4 furos M3 NPTH, keepout de antena, 3.782 segmentos e 82 vias.
+  Trilhas: alimentação 1,0 mm · 3V3 0,4 mm · sinais 0,25 mm; planos de GND nas duas faces.
+
+**Dimensionamento do indutor** (do relatório técnico): com VIN 60 V, VOUT 5 V,
+L 330 µH e 42 kHz conservadores, ΔIL ≈ 0,33 A; a 1 A de carga o pico fica em ≈ 1,17 A,
+bem abaixo dos 3,1 A nominais. Falta confirmar termicamente no protótipo.
+
+**Por que o AMS1117 saiu:** o +5 V entra no pino VIN/5V do DevKitM-1 e a própria
+DevKit gera os 3,3 V. Não há USB, BOOT nem RESET externos na placa.
+
+**Condicionamento de pressão:** `J5.3 → R11 10 kΩ → PRESS_ADC`, com `R12` 10 kΩ para GND
+(divisor 2:1) e `C5` 100 nF de filtro. Um sensor de 5,0 V nominais chega ao GPIO34 como
+≈ 2,5 V. Sensor de **4–20 mA exige condicionamento diferente** (resistor shunt) — não
+basta ligar em J5.
+
+**Risco declarado pelos próprios autores:** J2/J6 não têm pull-ups I²C adicionais, para
+não duplicar os dos breakouts. Cabo I²C longo dentro de um trator continua sendo risco
+de integridade de sinal.
 
 ---
 
@@ -166,13 +214,32 @@ recomendacao, narrativaCondutor, alertaAberto, degradado, motivoDegradacao }`.
 
 ## 8. Pendências declaradas na própria entrega REV J
 
-1. repetir ERC/DRC nativos no EasyEDA Pro após qualquer edição;
+1. repetir ERC/DRC **nativos** no EasyEDA Pro após qualquer edição — o que rodou foi
+   verificador offline do gerador, que não equivale a ensaio elétrico;
 2. conferir a pinagem E-B-C do lote de 2N2222A comprado;
 3. **escolher e calibrar o sensor de pressão** (sem isso não há leitura em bar);
 4. cotar os Gerbers com endereço/frete reais;
 5. primeiro teste com fonte de bancada limitada em corrente;
 6. ensaios de transientes e temperatura antes da ligação veicular;
-7. terminação CAN de 120 Ω (JP1) só fechada se a placa estiver na ponta do barramento.
+7. terminação CAN de 120 Ω (JP1) só fechada se a placa estiver na ponta do barramento;
+8. recotar os itens genéricos do BOM e resolver o MPU6050 esgotado.
+
+### Plano de primeiro teste (relatório técnico, seção 12)
+
+| Etapa | Critério |
+|---|---|
+| Inspeção | polaridade e orientação de D1–D4, U1, U4, Q1 e capacitores |
+| Continuidade | sem curto entre VIN/GND, 5V/GND e 3V3/GND |
+| Energização | fonte de bancada limitada, começar em 12 V **sem o ESP32** |
+| Saída | confirmar +5 V, medir ripple, verificar aquecimento |
+| Módulo | instalar o ESP32 desligado; conferir 3V3 e consumo |
+| Sensores | conectar **um chicote por vez** |
+| CAN | testar com analisador ou nó conhecido, terminação correta |
+| 24 V | só depois de 12 V estável; repetir temperatura e ripple |
+| Transientes | laboratório e engenheiro responsável, ISO 7637-2 e ISO 16750-2 |
+
+A ordem importa: energizar sem o ESP32 evita levar o módulo junto se o buck estiver
+com defeito de montagem, e um chicote por vez isola qual sensor derruba o barramento.
 
 ## 9. Limitações do modelo (declarar, não esconder)
 
