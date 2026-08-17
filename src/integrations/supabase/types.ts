@@ -166,6 +166,10 @@ export type Database = {
       }
       dispositivos_campo: {
         Row: {
+          pressao_bar_max: number | null
+          pressao_bar_min: number | null
+          pressao_v_max: number | null
+          pressao_v_min: number | null
           apelido: string
           ativo: boolean
           created_at: string
@@ -186,6 +190,10 @@ export type Database = {
           ultimo_contato: string | null
         }
         Insert: {
+          pressao_bar_max?: number | null
+          pressao_bar_min?: number | null
+          pressao_v_max?: number | null
+          pressao_v_min?: number | null
           apelido?: string
           ativo?: boolean
           created_at?: string
@@ -206,6 +214,10 @@ export type Database = {
           ultimo_contato?: string | null
         }
         Update: {
+          pressao_bar_max?: number | null
+          pressao_bar_min?: number | null
+          pressao_v_max?: number | null
+          pressao_v_min?: number | null
           apelido?: string
           ativo?: boolean
           created_at?: string
@@ -229,6 +241,19 @@ export type Database = {
       }
       eventos_telemetria: {
         Row: {
+          accel_x_g: number | null
+          accel_y_g: number | null
+          accel_z_g: number | null
+          alerta_dispositivo: boolean | null
+          dht22_ok: boolean | null
+          ds18b20_ok: boolean | null
+          mpu6050_ok: boolean | null
+          perfil: string | null
+          pressao_adc: number | null
+          pressao_entrada_v: number | null
+          pressao_gpio_v: number | null
+          pressao_unidade: string | null
+          uptime_ms: number | null
           altitude_m: number | null
           bateria_v: number | null
           bruto: Json
@@ -267,6 +292,19 @@ export type Database = {
           vibracao_g: number | null
         }
         Insert: {
+          accel_x_g?: number | null
+          accel_y_g?: number | null
+          accel_z_g?: number | null
+          alerta_dispositivo?: boolean | null
+          dht22_ok?: boolean | null
+          ds18b20_ok?: boolean | null
+          mpu6050_ok?: boolean | null
+          perfil?: string | null
+          pressao_adc?: number | null
+          pressao_entrada_v?: number | null
+          pressao_gpio_v?: number | null
+          pressao_unidade?: string | null
+          uptime_ms?: number | null
           altitude_m?: number | null
           bateria_v?: number | null
           bruto?: Json
@@ -305,6 +343,19 @@ export type Database = {
           vibracao_g?: number | null
         }
         Update: {
+          accel_x_g?: number | null
+          accel_y_g?: number | null
+          accel_z_g?: number | null
+          alerta_dispositivo?: boolean | null
+          dht22_ok?: boolean | null
+          ds18b20_ok?: boolean | null
+          mpu6050_ok?: boolean | null
+          perfil?: string | null
+          pressao_adc?: number | null
+          pressao_entrada_v?: number | null
+          pressao_gpio_v?: number | null
+          pressao_unidade?: string | null
+          uptime_ms?: number | null
           altitude_m?: number | null
           bateria_v?: number | null
           bruto?: Json

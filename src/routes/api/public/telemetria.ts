@@ -24,6 +24,7 @@ import { avaliar, distanciaPoligono, MECANICAS_NEUTRAS } from "@/dominio/risco";
 import { climaComCache } from "@/dominio/ambiente.functions";
 import { hashToken } from "@/lib/admin.functions";
 import { FAZENDAS } from "@/dominio/seed";
+import { ehPacoteRevJ, normalizarRevJ, type PacoteRevJ } from "@/dominio/rev-j";
 import type { Features, FeaturesMecanicas, FonteAmbiental, Politicas } from "@/dominio/tipos";
 
 const POLITICAS_FALLBACK: Politicas = {
@@ -47,16 +48,31 @@ export const Route = createFileRoute("/api/public/telemetria")({
         json(200, {
           ok: true,
           servico: "agro-risco-ingestao-telemetria",
-          versao: "2.0.0",
-          hardware: "SAM-001 (ESP32 + DS18B20 + DHT22 + MPU6050 + NEO-6M + pressão 0–10 bar + CAN)",
-          uso: "POST com querystring ?id=<deviceId>&token=<token>&lat=..&lon=..&tmotor=..&pressao=..&vib=..&incl=..",
-          campos: {
-            obrigatorios: ["id", "token"],
-            posicao: ["lat", "lon", "timestamp", "speed(nós)", "vel(km/h)", "bearing", "altitude", "sat", "hdop", "fix", "fallback"],
-            embarcados: ["tmotor(°C)", "pressao(bar)", "vib(m/s²)", "vibg(g)", "incl(°)", "tamb(°C)", "umid(%)", "impacto(g)"],
-            can: ["rpm", "carga(%)", "comb(%)", "hmotor(h)", "horas(h contínuas)", "dtc"],
-            dispositivo: ["vbat(V)", "rssi", "fw", "score_disp", "classe"],
+          versao: "2.1.0",
+          formatos: {
+            "sam-001-rev-j": {
+              descricao: "JSON nativo do firmware SAM-001 REV J, reconhecido automaticamente pelo corpo.",
+              uso: "POST application/json para /api/public/telemetria?id=<deviceId>&token=<token>",
+              observacao:
+                "O token vai na querystring do BACKEND_URL gravado no config.h — o firmware não precisa de alteração de código.",
+              perfil: "profile=wokwi marca o pacote como simulado; profile=physical entra como telemetria de campo.",
+            },
+            "contrato-plano": {
+              descricao: "Querystring ou JSON plano, para firmwares próprios e testes com curl.",
+              uso: "POST /api/public/telemetria?id=..&token=..&tmotor=..&incl=..",
+              campos: {
+                obrigatorios: ["id", "token"],
+                posicao: ["lat", "lon", "timestamp", "speed(nós)", "vel(km/h)", "bearing", "altitude", "sat", "hdop", "fix", "fallback"],
+                embarcados: ["tmotor(°C)", "pressao(bar)", "vib(m/s²)", "vibg(g)", "incl(°)", "tamb(°C)", "umid(%)", "impacto(g)"],
+                can: ["rpm", "carga(%)", "comb(%)", "hmotor(h)", "horas(h contínuas)", "dtc"],
+                dispositivo: ["vbat(V)", "rssi", "fw", "score_disp", "classe"],
+              },
+            },
           },
+          notas: [
+            "Sem GPS no pacote, a posição cai para a sede da fazenda do dispositivo e a avaliação sai degradada.",
+            "Pressão só entra no score com a calibração do sensor cadastrada no dispositivo.",
+          ],
         }),
 
       POST: async ({ request }) => {
@@ -64,10 +80,20 @@ export const Route = createFileRoute("/api/public/telemetria")({
           const url = new URL(request.url);
           const q = url.searchParams;
           let corpo: Record<string, string> = {};
+          /** Payload nativo da SAM-001 REV J, quando o corpo vier nesse formato. */
+          let pacoteRevJ: PacoteRevJ | null = null;
           const ct = request.headers.get("content-type") || "";
           if (ct.includes("application/json")) {
             try {
-              corpo = (await request.json()) as Record<string, string>;
+              const bruto: unknown = await request.json();
+              if (ehPacoteRevJ(bruto)) {
+                // O firmware REV J manda JSON aninhado e não tem como incluir o
+                // token no corpo. A autenticação vem da querystring do BACKEND_URL
+                // gravado no config.h — por isso o corpo aqui só traz medidas.
+                pacoteRevJ = bruto;
+              } else {
+                corpo = bruto as Record<string, string>;
+              }
             } catch {
               /* corpo vazio ou inválido: segue só com querystring */
             }
@@ -92,11 +118,19 @@ export const Route = createFileRoute("/api/public/telemetria")({
             return Number.isFinite(n) ? n : null;
           };
 
-          const deviceId = pega("id");
+          // O `id` pode vir da querystring ou do campo `device` do pacote REV J.
+          const deviceId = pega("id") ?? pacoteRevJ?.device?.trim();
           const tokenHeader = request.headers.get("authorization")?.replace(/^Bearer\s+/i, "");
           const token = pega("token") ?? tokenHeader;
           if (!deviceId || !token) {
-            return json(400, { ok: false, erro: "Parâmetros obrigatórios ausentes: id (deviceId) e token." });
+            return json(400, {
+              ok: false,
+              erro: "Parâmetros obrigatórios ausentes: id (deviceId) e token.",
+              dica: pacoteRevJ
+                ? "Pacote SAM-001 reconhecido, mas sem token. Grave o token na querystring do BACKEND_URL no config.h: " +
+                  "https://<host>/api/public/telemetria?id=<deviceId>&token=<token>"
+                : undefined,
+            });
           }
 
           const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
@@ -110,6 +144,18 @@ export const Route = createFileRoute("/api/public/telemetria")({
 
           const fazendaId = disp.fazenda_id || "";
           const equipamentoId = disp.equipamento_id || "";
+
+          /* ---------------- tradução do formato REV J ---------------- */
+          // Só agora, porque a conversão de pressão depende da calibração gravada
+          // neste dispositivo. O resultado é despejado em `corpo`, de onde o resto
+          // do handler lê pelo mesmo `pega()` — o caminho a jusante é um só.
+          const revJ = pacoteRevJ
+            ? normalizarRevJ(pacoteRevJ, {
+                vMin: disp.pressao_v_min, vMax: disp.pressao_v_max,
+                barMin: disp.pressao_bar_min, barMax: disp.pressao_bar_max,
+              })
+            : null;
+          if (revJ) Object.assign(corpo, revJ.contrato);
 
           /* ---------------- posição (NEO-6M) ---------------- */
           // Sem fix ainda, ou rastreador sem GPS: usamos a sede da fazenda cadastrada
@@ -228,8 +274,14 @@ export const Route = createFileRoute("/api/public/telemetria")({
             .from("politicas_risco").select("valor").eq("chave", "global").maybeSingle();
           const politicas: Politicas = { ...POLITICAS_FALLBACK, ...((polLinha?.valor as Partial<Politicas>) ?? {}) };
 
-          const degradado = ambienteDegradado || !fixValido || posicaoFallback || relevantes.length === 0;
-          const motivo = !temFixReal
+          const degradado =
+            ambienteDegradado || !fixValido || posicaoFallback || relevantes.length === 0 ||
+            (revJ?.avisos.length ?? 0) > 0;
+
+          // Os avisos da tradução (sensor caído, pressão sem calibração, perfil de
+          // bancada) vêm primeiro: são a informação mais acionável para quem está
+          // com a placa na mão, mais do que "faltou geofence".
+          const motivoBase = !temFixReal
             ? "sem fix GNSS: posição aproximada pela sede da fazenda cadastrada"
             : !fixValido
               ? "fix GNSS inválido no pacote recebido"
@@ -240,6 +292,15 @@ export const Route = createFileRoute("/api/public/telemetria")({
                   : ambienteDegradado
                     ? (amb?.fonte ?? "fonte ambiental indisponível")
                     : undefined;
+          const motivo = [...(revJ?.avisos ?? []), ...(motivoBase ? [motivoBase] : [])].join(" · ") || undefined;
+
+          /**
+           * Perfil "wokwi" é bancada, não campo. O projeto inteiro se apoia em nunca
+           * misturar dado real com simulado silenciosamente — então o pacote entra
+           * marcado como simulado, e o alerta que ele gerar não vai para a fila de
+           * quem está no trator.
+           */
+          const origemPacote: "real" | "simulado" = revJ?.simulado ? "simulado" : "real";
 
           const fontes: FonteAmbiental[] = [
             amb
@@ -263,14 +324,18 @@ export const Route = createFileRoute("/api/public/telemetria")({
             features,
             ...(mecanicas ? { featuresMecanicas: mecanicas } : {}),
             ...(scoreDispositivo !== null ? { scoreDispositivo } : {}),
-            fontes, politicas, origem: "real", degradado,
+            fontes, politicas, origem: origemPacote, degradado,
             ...(motivo ? { motivoDegradacao: motivo } : {}),
             timestamp: medidoEm,
           });
 
           /* ---------------- persistência ---------------- */
           // O token nunca é gravado junto com o pacote bruto: ele autentica, não é dado de telemetria.
-          const brutoSeguro = { ...Object.fromEntries(q.entries()), ...corpo } as Record<string, unknown>;
+          const brutoSeguro = {
+            ...Object.fromEntries(q.entries()),
+            ...corpo,
+            ...(pacoteRevJ ? { revJ: pacoteRevJ } : {}),
+          } as Record<string, unknown>;
           delete brutoSeguro["token"];
 
           await supabaseAdmin.from("eventos_telemetria").insert({
@@ -286,6 +351,20 @@ export const Route = createFileRoute("/api/public/telemetria")({
             score_ambiental: avaliacao.scoreAmbiental ?? avaliacao.score,
             score_mecanico: avaliacao.scoreMecanico ?? null,
             score_dispositivo: scoreDispositivo, classificacao_dispositivo: classeDispositivo,
+            // Bloco nativo REV J — guardado como veio, sem reinterpretacao.
+            uptime_ms: revJ?.extras.uptimeMs ?? null,
+            perfil: revJ?.extras.perfil ?? null,
+            alerta_dispositivo: revJ?.extras.alertaDispositivo ?? null,
+            ds18b20_ok: revJ?.extras.ds18b20Ok ?? null,
+            dht22_ok: revJ?.extras.dht22Ok ?? null,
+            mpu6050_ok: revJ?.extras.mpu6050Ok ?? null,
+            accel_x_g: revJ?.extras.accelXg ?? null,
+            accel_y_g: revJ?.extras.accelYg ?? null,
+            accel_z_g: revJ?.extras.accelZg ?? null,
+            pressao_adc: revJ?.extras.pressaoAdc ?? null,
+            pressao_gpio_v: revJ?.extras.pressaoGpioV ?? null,
+            pressao_entrada_v: revJ?.extras.pressaoEntradaV ?? null,
+            pressao_unidade: revJ?.extras.pressaoUnidade ?? null,
             bruto: brutoSeguro as never,
           });
 
@@ -322,7 +401,7 @@ export const Route = createFileRoute("/api/public/telemetria")({
                 `Score ${avaliacao.score} (ambiental ${avaliacao.scoreAmbiental ?? avaliacao.score}` +
                 `${avaliacao.scoreMecanico !== undefined ? ` · mecânico ${avaliacao.scoreMecanico}` : ""}) · ` +
                 `${principal.rotulo} ${principal.valor} ${principal.unidade} · água ${features.distanciaAguaM} m · solo ${features.umidadeSoloPct}%`,
-              recomendacao: avaliacao.recomendacao.acao, estado: "novo", origem: "real", degradado,
+              recomendacao: avaliacao.recomendacao.acao, estado: "novo", origem: origemPacote, degradado,
             });
           }
 
@@ -335,7 +414,7 @@ export const Route = createFileRoute("/api/public/telemetria")({
               titulo: `Código de falha ${codigoFalha} na ECU de ${equipamentoId || deviceId}`,
               contexto: `Reportado pelo barramento CAN em ${new Date(medidoEm).toLocaleString("pt-BR")}. Este código vem da própria ECU do fabricante — não é uma estimativa da plataforma.`,
               recomendacao: "Encaminhar para diagnóstico na manutenção com o código informado.",
-              estado: "novo", origem: "real", degradado: false,
+              estado: "novo", origem: origemPacote, degradado: false,
             });
           }
 
@@ -356,7 +435,8 @@ export const Route = createFileRoute("/api/public/telemetria")({
                 scoreMecanico: avaliacao.scoreMecanico ?? null,
                 scoreDispositivo,
               },
-              origem: "real", dados_sinteticos: false, chave: `ing:${deviceId}:${medidoEm}`,
+              origem: origemPacote, dados_sinteticos: origemPacote === "simulado",
+              chave: `ing:${deviceId}:${medidoEm}`,
             });
           } catch {
             /* reenvio com o mesmo timestamp: chave de idempotência já existe, ignora */
@@ -371,6 +451,9 @@ export const Route = createFileRoute("/api/public/telemetria")({
             recomendacao: avaliacao.recomendacao.acao,
             narrativaCondutor: avaliacao.recomendacao.narrativaCondutor,
             alertaAberto: alertaRisco || alertaFalha,
+            perfil: revJ?.extras.perfil ?? null,
+            origem: origemPacote,
+            avisos: revJ?.avisos ?? [],
             degradado, motivoDegradacao: motivo ?? null,
           });
         } catch (e) {

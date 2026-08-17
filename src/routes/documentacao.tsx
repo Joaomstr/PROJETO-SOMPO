@@ -67,6 +67,13 @@ function Documentacao() {
             <code className="numero">POST /api/public/telemetria</code> — autenticado por token de dispositivo (query{" "}
             <code className="numero">token=</code> ou header <code className="numero">Authorization: Bearer</code>).
           </p>
+          <div className="mt-2 rounded-md border border-primary/40 bg-primary/10 p-2.5 text-[11px] text-muted-foreground">
+            <strong className="text-foreground">SAM-001 REV J:</strong> o endpoint reconhece o JSON nativo do firmware
+            automaticamente — não é preciso alterar o <code className="numero">sketch.ino</code>. Basta colar em{" "}
+            <code className="numero">BACKEND_URL</code> a URL com o token que{" "}
+            <Link to="/provisionamento" className="text-primary underline-offset-4 hover:underline">/provisionamento</Link>{" "}
+            gera. A tabela abaixo é o contrato plano, para firmwares próprios e testes com curl.
+          </div>
           <div className="mt-2 overflow-x-auto">
             <table className="tabela">
               <thead><tr><th>Campo</th><th>Origem</th><th>Obrigatório</th><th>Formato</th></tr></thead>

@@ -22,8 +22,17 @@ function Provisionamento() {
   const [deviceId, setDeviceId] = useState("");
   const [equipamentoId, setEquipamentoId] = useState(catalogo.EQUIPAMENTOS[0]?.id ?? "");
   const [apelido, setApelido] = useState("");
-  const [firmware, setFirmware] = useState("1.0.0");
-  const [intervalo, setIntervalo] = useState(30);
+  const [firmware, setFirmware] = useState("REV J");
+  const [intervalo, setIntervalo] = useState(10);
+  // A SAM-001 REV J não tem GPS (J4 é expansão futura) e não lê a ECU: a CAN dela
+  // transmite quadro próprio. Os padrões refletem o hardware real, não o desejado.
+  const [temGps, setTemGps] = useState(false);
+  const [temCan, setTemCan] = useState(false);
+  const [calibrarPressao, setCalibrarPressao] = useState(false);
+  const [pVMin, setPVMin] = useState(0.5);
+  const [pVMax, setPVMax] = useState(4.5);
+  const [pBarMin, setPBarMin] = useState(0);
+  const [pBarMax, setPBarMax] = useState(10);
   const [token, setToken] = useState<string | null>(null);
   const [deviceIdCriado, setDeviceIdCriado] = useState<string | null>(null);
   const [erro, setErro] = useState<string | null>(null);
@@ -38,7 +47,16 @@ function Provisionamento() {
     setEnviando(true);
     try {
       const r = await provisionarDispositivo({
-        data: { deviceId: deviceId.trim(), equipamentoId, fazendaId, apelido, firmware, intervaloReporteS: intervalo },
+        data: {
+          deviceId: deviceId.trim(), equipamentoId, fazendaId, apelido, firmware,
+          intervaloReporteS: intervalo, temGps, temCan,
+          // Sem calibração marcada, os campos vão nulos de propósito: é o que faz a
+          // pressão ficar fora do score em vez de virar um número inventado.
+          pressaoVMin: calibrarPressao ? pVMin : null,
+          pressaoVMax: calibrarPressao ? pVMax : null,
+          pressaoBarMin: calibrarPressao ? pBarMin : null,
+          pressaoBarMax: calibrarPressao ? pBarMax : null,
+        },
       });
       setToken(r.token);
       setDeviceIdCriado(deviceId.trim());
@@ -50,8 +68,18 @@ function Provisionamento() {
   };
 
   const origem = typeof window !== "undefined" ? window.location.origin : "";
-  const exemploUrl = token && deviceIdCriado
-    ? `${origem}/api/public/telemetria?id=${deviceIdCriado}&token=${token}&lat=-21.1767&lon=-47.8208&timestamp=${Math.floor(Date.now() / 1000)}&speed=4.5&bearing=90&sat=9&hdop=1.1&impacto=1.2&vbat=12.6&fix=1`
+  // É exatamente esta string que vai em BACKEND_URL no config.h da SAM-001. O token
+  // viaja na querystring porque o firmware REV J não tem como colocá-lo no corpo —
+  // e assim ele não precisa de nenhuma alteração de código para autenticar.
+  const backendUrl = token && deviceIdCriado
+    ? `${origem}/api/public/telemetria?id=${deviceIdCriado}&token=${token}`
+    : "";
+  const exemploCurl = backendUrl
+    ? `curl -X POST "${backendUrl}" \\\n  -H "Content-Type: application/json" \\\n  -d '{"device":"${deviceIdCriado}","profile":"physical","uptime_ms":1000,` +
+      `"sensors":{"ds18b20_ok":true,"dht22_ok":true,"mpu6050_ok":true},` +
+      `"temperature":{"ds18b20_c":92.5,"dht22_c":31},"humidity_percent":55,` +
+      `"imu":{"ax_g":0.02,"ay_g":0.01,"az_g":0.99,"tilt_deg":4,"vibration_g":0.05},` +
+      `"pressure":{"adc":2048,"gpio34_v":1.65,"sensor_input_v_est":3.3},"alert":false}'`
     : "";
 
   return (
@@ -100,6 +128,62 @@ function Provisionamento() {
                 <input type="number" value={intervalo} onChange={(e) => setIntervalo(Number(e.target.value) || 30)} className="numero mt-1 h-9 w-full rounded-md border border-input bg-superficie px-2 text-sm" />
               </label>
             </div>
+            <fieldset className="rounded-md border border-linha p-3">
+              <legend className="px-1 text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">
+                Capacidades do hardware
+              </legend>
+              <div className="flex flex-wrap gap-4">
+                <label className="flex items-center gap-2 text-xs">
+                  <input type="checkbox" checked={temGps} onChange={(e) => setTemGps(e.target.checked)} />
+                  Tem GPS
+                </label>
+                <label className="flex items-center gap-2 text-xs">
+                  <input type="checkbox" checked={temCan} onChange={(e) => setTemCan(e.target.checked)} />
+                  Lê a ECU pela CAN
+                </label>
+              </div>
+              <p className="mt-1.5 text-[11px] text-muted-foreground">
+                A SAM-001 REV J não tem nenhum dos dois: J4 é expansão futura e a CAN dela transmite quadro próprio em
+                vez de ler J1939. Sem GPS, a posição usa a sede da fazenda e o pacote sai marcado como degradado.
+              </p>
+            </fieldset>
+
+            <fieldset className="rounded-md border border-linha p-3">
+              <legend className="px-1 text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">
+                Calibração do sensor de pressão
+              </legend>
+              <label className="flex items-center gap-2 text-xs">
+                <input type="checkbox" checked={calibrarPressao} onChange={(e) => setCalibrarPressao(e.target.checked)} />
+                Sensor de pressão escolhido e calibrado
+              </label>
+              {calibrarPressao ? (
+                <div className="mt-2 grid grid-cols-2 gap-2 sm:grid-cols-4">
+                  <label className="block text-[11px] text-muted-foreground">
+                    V mín.
+                    <input type="number" step="0.05" value={pVMin} onChange={(e) => setPVMin(Number(e.target.value))} className="numero mt-1 h-8 w-full rounded-md border border-input bg-superficie px-2 text-xs" />
+                  </label>
+                  <label className="block text-[11px] text-muted-foreground">
+                    V máx.
+                    <input type="number" step="0.05" value={pVMax} onChange={(e) => setPVMax(Number(e.target.value))} className="numero mt-1 h-8 w-full rounded-md border border-input bg-superficie px-2 text-xs" />
+                  </label>
+                  <label className="block text-[11px] text-muted-foreground">
+                    bar mín.
+                    <input type="number" step="0.1" value={pBarMin} onChange={(e) => setPBarMin(Number(e.target.value))} className="numero mt-1 h-8 w-full rounded-md border border-input bg-superficie px-2 text-xs" />
+                  </label>
+                  <label className="block text-[11px] text-muted-foreground">
+                    bar máx.
+                    <input type="number" step="0.1" value={pBarMax} onChange={(e) => setPBarMax(Number(e.target.value))} className="numero mt-1 h-8 w-full rounded-md border border-input bg-superficie px-2 text-xs" />
+                  </label>
+                </div>
+              ) : (
+                <p className="mt-1.5 text-[11px] text-muted-foreground">
+                  Enquanto não for calibrado, o firmware continua enviando a tensão medida e o servidor a guarda —
+                  mas a pressão <strong>não entra no score</strong>. É o comportamento correto: converter tensão em bar
+                  sem conhecer o sensor produziria um número plausível e errado.
+                </p>
+              )}
+            </fieldset>
+
             {erro && <p role="alert" className="rounded-md border border-risco-critico/40 bg-risco-critico-fraco px-3 py-2 text-xs text-risco-critico">{erro}</p>}
             <Botao variante="primario" className="w-full" onClick={() => void provisionar()} disabled={enviando}>
               <Wrench className="size-4" aria-hidden /> {enviando ? "Provisionando…" : "Provisionar e gerar token"}
@@ -119,16 +203,34 @@ function Provisionamento() {
                 <Botao tamanho="sm" onClick={() => void navigator.clipboard.writeText(token)}><Copy className="size-3.5" aria-hidden /></Botao>
               </div>
 
-              <p className="mt-4 text-xs font-semibold text-muted-foreground">Requisição de teste (cole no firmware ou em um cliente HTTP):</p>
+              <p className="mt-4 text-xs font-semibold text-muted-foreground">
+                1. Cole isto em <code className="numero">BACKEND_URL</code>, no <code className="numero">config.h</code> da SAM-001:
+              </p>
+              <div className="mt-1 flex items-start gap-2">
+                <pre className="numero max-h-24 flex-1 overflow-auto rounded border border-linha bg-background p-2 text-[10.5px] leading-relaxed">
+                  {backendUrl}
+                </pre>
+                <Botao tamanho="sm" titulo="Copiar BACKEND_URL" onClick={() => void navigator.clipboard.writeText(backendUrl)}>
+                  <Copy className="size-3.5" aria-hidden />
+                </Botao>
+              </div>
+              <p className="mt-1.5 text-[11px] text-muted-foreground">
+                O token vai na URL porque o firmware REV J não tem como colocá-lo no corpo do JSON — assim ele autentica
+                sem precisar de nenhuma alteração de código.
+              </p>
+
+              <p className="mt-3 text-xs font-semibold text-muted-foreground">2. Teste de bancada, sem a placa:</p>
               <div className="mt-1 flex items-start gap-2">
                 <pre className="numero max-h-40 flex-1 overflow-auto rounded border border-linha bg-background p-2 text-[10.5px] leading-relaxed">
-                  {`POST ${exemploUrl}`}
+                  {exemploCurl}
                 </pre>
-                <Botao tamanho="sm" onClick={() => void navigator.clipboard.writeText(exemploUrl)}><Copy className="size-3.5" aria-hidden /></Botao>
+                <Botao tamanho="sm" titulo="Copiar comando" onClick={() => void navigator.clipboard.writeText(exemploCurl)}>
+                  <Copy className="size-3.5" aria-hidden />
+                </Botao>
               </div>
               <p className="mt-2 text-[11px] text-muted-foreground">
-                Contrato completo de campos em /documentacao. O primeiro pacote real já aparece em /dispositivos e roda o
-                score no servidor com dados reais de clima e geofence.
+                Contrato completo em /documentacao. O primeiro pacote aparece em /dispositivos já com o score calculado
+                no servidor, com clima e geofence reais.
               </p>
             </Painel>
           ) : (

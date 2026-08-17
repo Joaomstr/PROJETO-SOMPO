@@ -158,39 +158,109 @@ Matemática do `telemetry_core.hpp` — boa e vale registrar por quê:
 
 ---
 
-## 5. Divergências entre a REV J e a plataforma (estado atual)
+## 5. Integração REV J ↔ plataforma (resolvida no servidor)
 
-O endpoint `/api/public/telemetria` foi construído para um contrato diferente. Nada
-disso é defeito da REV J — são decisões de escopo do hardware que a plataforma
-precisa acompanhar.
+**A adaptação ficou no servidor, não no firmware.** O pacote REV J passou por
+validação e está pronto para fabricação; alterá-lo para acomodar o backend seria
+trocar risco de software — barato de testar e reverter — por risco de hardware, que
+só aparece em bancada. Então o servidor aprendeu a falar o formato do dispositivo.
 
-| # | Assunto | REV J | Plataforma espera | Impacto |
-|---|---|---|---|---|
-| 1 | Formato | JSON aninhado (`temperature.ds18b20_c`) | querystring / JSON plano (`tmotor`) | **Bloqueante** — nenhum campo casa |
-| 2 | Autenticação | nenhuma | `token` por dispositivo (SHA-256 no banco) | **Bloqueante** — 401 |
-| 3 | GPS | não existe (J4 é expansão futura) | `lat`/`lon` | Coberto: o servidor cai para a sede da fazenda e marca `posicao_fallback` |
-| 4 | Pressão | ADC bruto + tensão, sem calibração | `pressao` em bar | Feature fica neutra até calibrar |
-| 5 | CAN | **transmite** quadro próprio `0x101` @500 kbit/s; RX só loga | **lê** J1939 da ECU (RPM, carga, DTC) | Sem RPM/carga/DTC reais |
-| 6 | Identidade | `device` no corpo | `id` na query | Mapear |
-| 7 | TLS | `http.begin(url)` sem cliente seguro | endpoint é HTTPS | Precisa `WiFiClientSecure` |
+O tradutor vive em `src/dominio/rev-j.ts` e é reconhecido automaticamente pelo
+formato do corpo, sem flag nem cabeçalho extra.
 
-Ou seja: **o firmware REV J, como está, não consegue entregar telemetria na
-plataforma.** Falta a camada de adaptação — que pode ficar no servidor (aceitar o
-JSON nativo da REV J) ou no firmware (montar o contrato atual). A decisão está em
-aberto.
+| # | Assunto | Como ficou |
+|---|---|---|
+| 1 | Formato | O endpoint detecta o JSON aninhado e o traduz para o contrato interno. Zero mudança no firmware. |
+| 2 | Autenticação | O token vai na **querystring do `BACKEND_URL`** gravado no `config.h`. O firmware faz `http.begin(BACKEND_URL)` e a query é preservada — autentica sem alterar código. |
+| 3 | GPS | Sem `lat`/`lon`, a posição usa a sede da fazenda do dispositivo, com `posicao_fallback` e avaliação degradada, com motivo explícito. |
+| 4 | Pressão | Gravada como veio (ADC, tensão no GPIO, tensão estimada no sensor). Vira bar **só** com a calibração cadastrada no dispositivo; sem ela, fica fora do score. |
+| 5 | CAN | Sem RPM/carga/DTC: essas features usam o neutro documentado. Provisionar com `tem_can = false` deixa isso explícito na tela. |
+| 6 | Identidade | `device` do corpo serve como `id` quando a query não traz. |
+| 7 | TLS | **Ponto aberto** — ver abaixo. |
+
+### Mapeamento de campos
+
+| REV J | Contrato interno | Coluna no banco |
+|---|---|---|
+| `device` | `id` | `device_id` |
+| `temperature.ds18b20_c` | `tmotor` | `temperatura_motor_c` |
+| `temperature.dht22_c` | `tamb` | `temperatura_ambiente_c` |
+| `humidity_percent` | `umid` | `umidade_ar_pct` |
+| `imu.tilt_deg` | `incl` | `inclinacao_graus` |
+| `imu.vibration_g` | `vibg` | `vibracao_g` |
+| `imu.ax_g/ay_g/az_g` | — | `accel_x_g/y_g/z_g` |
+| `wifi_rssi_dbm` | `rssi` | `rssi_wifi` |
+| `pressure.*` | `pressao` (só com calibração) | `pressao_adc`, `pressao_gpio_v`, `pressao_entrada_v`, `pressao_unidade` |
+| `sensors.*_ok` | — | `ds18b20_ok`, `dht22_ok`, `mpu6050_ok` |
+| `alert` | — | `alerta_dispositivo` |
+| `profile` | — | `perfil` |
+| `uptime_ms` | — | `uptime_ms` |
+
+### Três regras de honestidade embutidas na tradução
+
+1. **`profile: "wokwi"` não é dado de campo.** O pacote entra com `origem: simulado`,
+   a auditoria marca `dados_sinteticos`, e o alerta gerado não vai para a fila de
+   quem está no trator. Bancada nunca se disfarça de operação.
+2. **Sensor com falha não vira zero.** O firmware omite o valor quando `*_ok` é
+   falso; a feature correspondente usa o neutro documentado e a avaliação sai
+   degradada com o motivo ("DS18B20 sem leitura").
+3. **Tensão não vira bar sem calibração.** Converter sem conhecer o sensor
+   produziria um número plausível e errado — que entraria no score como se fosse
+   medida. Fora da faixa elétrica (fio partido ou curto, os limiares 0,25 V/4,75 V
+   do próprio `config.h`), também não há leitura.
+
+### Como ligar o dispositivo
+
+1. Provisione em `/provisionamento` — deixe **GPS e CAN desmarcados** (a REV J não
+   tem nenhum dos dois) e marque a calibração de pressão só quando o sensor for
+   escolhido.
+2. Copie a `BACKEND_URL` pronta que a tela gera e cole no `config.h`:
+   `https://<host>/api/public/telemetria?id=<deviceId>&token=<token>`
+3. Preencha `WIFI_SSID` e `WIFI_PASSWORD`.
+4. Grave e ligue. O primeiro pacote aparece em `/dispositivos`, com a saúde dos três
+   sensores e o selo `campo` ou `bancada`.
+
+### Ponto aberto: TLS
+
+`postTelemetry()` chama `http.begin(BACKEND_URL)` sem `WiFiClientSecure`. Em HTTPS
+isso pode falhar dependendo da versão do core ESP32 — e o endpoint é HTTPS, com HSTS.
+Se o Serial mostrar `HTTP status: -1`, é isto. A correção é local, três linhas:
+
+```cpp
+#include <WiFiClientSecure.h>
+// ...
+static void postTelemetry(const String &payload) {
+  if (BACKEND_URL[0] == '\0' || WiFi.status() != WL_CONNECTED) return;
+  WiFiClientSecure cliente;
+  cliente.setInsecure();          // o token autentica o dispositivo; o ESP32 não tem
+  HTTPClient http;                // relógio confiável para validar cadeia de certificado
+  if (!http.begin(cliente, BACKEND_URL)) return;
+  // ... resto igual
+}
+```
+
+Deixei como patch documentado em vez de aplicar: mexer no `sketch.ino` invalidaria a
+assinatura SHA-256 da entrega validada, e essa decisão é de quem assina o pacote.
 
 ---
 
-## 6. Contrato atual do endpoint (para referência)
+## 6. Contrato do endpoint
 
 `POST /api/public/telemetria` — autenticado por token de dispositivo (query `token=`
-ou header `Authorization: Bearer`). Campos aceitos hoje: `id`, `token`, `lat`, `lon`,
-`vel`/`speed`, `timestamp`, `bearing`, `altitude`, `sat`, `hdop`, `fix`, `fallback`,
-`tmotor`, `pressao`, `incl`, `vib`/`vibg`, `impacto`, `tamb`, `umid`, `rpm`, `carga`,
-`comb`, `hmotor`, `horas`, `dtc`, `vbat`, `rssi`, `fw`, `score_disp`, `classe`.
+ou header `Authorization: Bearer`). Dois formatos aceitos:
+
+- **`sam-001-rev-j`** — JSON nativo do firmware, detectado automaticamente.
+- **`contrato-plano`** — querystring ou JSON plano, para firmwares próprios e testes
+  com `curl`: `id`, `token`, `lat`, `lon`, `vel`/`speed`, `timestamp`, `bearing`,
+  `altitude`, `sat`, `hdop`, `fix`, `fallback`, `tmotor`, `pressao`, `incl`,
+  `vib`/`vibg`, `impacto`, `tamb`, `umid`, `rpm`, `carga`, `comb`, `hmotor`, `horas`,
+  `dtc`, `vbat`, `rssi`, `fw`, `score_disp`, `classe`.
 
 Resposta: `{ ok, score, faixa, scoreAmbiental, scoreMecanico, driverDominante,
-recomendacao, narrativaCondutor, alertaAberto, degradado, motivoDegradacao }`.
+recomendacao, narrativaCondutor, alertaAberto, perfil, origem, avisos, degradado,
+motivoDegradacao }`.
+
+`GET` no mesmo endereço devolve o contrato vigente, já documentado.
 
 ---
 

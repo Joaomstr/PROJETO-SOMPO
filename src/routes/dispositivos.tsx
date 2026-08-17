@@ -23,6 +23,35 @@ export const Route = createFileRoute("/dispositivos")({
 type Dispositivo = Awaited<ReturnType<typeof listarDispositivos>>[number];
 type Evento = Awaited<ReturnType<typeof listarTelemetriaReal>>[number];
 
+/**
+ * Saúde dos três sensores da SAM-001, como o próprio firmware reporta.
+ * Distingue "sensor com falha" de "dispositivo sem esse sensor" (null) — a
+ * diferença importa em campo: um pede manutenção, o outro é o hardware que é assim.
+ */
+function SaudeSensores({ ds, dht, imu }: { ds: boolean | null; dht: boolean | null; imu: boolean | null }) {
+  const itens: Array<[string, boolean | null]> = [["T", ds], ["H", dht], ["I", imu]];
+  if (itens.every(([, v]) => v === null)) return <span className="text-muted-foreground">—</span>;
+  return (
+    <span className="flex gap-1">
+      {itens.map(([rotulo, estado]) => (
+        <span
+          key={rotulo}
+          title={`${rotulo === "T" ? "DS18B20 (temperatura do motor)" : rotulo === "H" ? "DHT22 (ambiente)" : "MPU6050 (inclinação/vibração)"}: ${estado === null ? "não reportado" : estado ? "ok" : "falha"}`}
+          className={`numero inline-flex size-4 items-center justify-center rounded text-[10px] font-semibold ${
+            estado === null
+              ? "bg-superficie-alta text-muted-foreground"
+              : estado
+                ? "bg-risco-baixo-fraco text-risco-baixo"
+                : "bg-risco-critico-fraco text-risco-critico"
+          }`}
+        >
+          {rotulo}
+        </span>
+      ))}
+    </span>
+  );
+}
+
 function Dispositivos() {
   const estado = useEstado();
   const [reais, setReais] = useState<Dispositivo[]>([]);
@@ -98,6 +127,7 @@ function Dispositivos() {
                     <th className="px-3 py-2">Reporte</th>
                     <th className="px-3 py-2">Último contato</th>
                     <th className="px-3 py-2">Bateria</th>
+                    <th className="px-3 py-2" title="Capacidades declaradas no provisionamento">Recursos</th>
                     <th className="px-3 py-2">Estado</th>
                     <th className="px-3 py-2"></th>
                   </tr>
@@ -116,6 +146,21 @@ function Dispositivos() {
                         {d.ultimo_contato ? tempoRelativo(d.ultimo_contato) : "nunca"}
                       </td>
                       <td className="numero px-3 py-2 text-xs">{d.ultima_bateria_v ? `${Number(d.ultima_bateria_v).toFixed(2)} V` : "—"}</td>
+                      <td className="px-3 py-2">
+                        <div className="flex flex-wrap gap-1">
+                          {d.tem_gps && <span className="selo selo-neutro" title="Reporta posição própria">GPS</span>}
+                          {d.tem_can && <span className="selo selo-neutro" title="Lê a ECU pelo barramento CAN">CAN</span>}
+                          {d.pressao_v_min != null ? (
+                            <span className="selo selo-baixo" title={`Sensor calibrado: ${d.pressao_v_min}–${d.pressao_v_max} V = ${d.pressao_bar_min}–${d.pressao_bar_max} bar`}>
+                              pressão
+                            </span>
+                          ) : (
+                            <span className="selo selo-moderado" title="Sem calibração: a pressão é gravada mas fica fora do score">
+                              pressão s/ calibrar
+                            </span>
+                          )}
+                        </div>
+                      </td>
                       <td className="px-3 py-2"><span className={`selo ${d.ativo ? "selo-baixo" : "selo-neutro"}`}>{d.ativo ? "ativo" : "inativo"}</span></td>
                       <td className="px-3 py-2 text-right">
                         <Botao
@@ -152,6 +197,10 @@ function Dispositivos() {
                     velocidade_kmh: e.velocidade_kmh, satelites: e.satelites, impacto_g: e.pico_impacto_g,
                     temperatura_motor_c: e.temperatura_motor_c, pressao_bar: e.pressao_bar,
                     inclinacao_graus: e.inclinacao_graus, vibracao_g: e.vibracao_g,
+                    perfil: e.perfil, alerta_dispositivo: e.alerta_dispositivo,
+                    ds18b20_ok: e.ds18b20_ok, dht22_ok: e.dht22_ok, mpu6050_ok: e.mpu6050_ok,
+                    pressao_adc: e.pressao_adc, pressao_entrada_v: e.pressao_entrada_v,
+                    accel_x_g: e.accel_x_g, accel_y_g: e.accel_y_g, accel_z_g: e.accel_z_g,
                     temperatura_ambiente_c: e.temperatura_ambiente_c, umidade_ar_pct: e.umidade_ar_pct,
                     rpm_motor: e.rpm_motor, carga_motor_pct: e.carga_motor_pct,
                     nivel_combustivel_pct: e.nivel_combustivel_pct, horas_motor: e.horas_motor,
@@ -184,7 +233,8 @@ function Dispositivos() {
                     <th className="px-3 py-2" title="Pressão hidráulica/óleo">Pressão</th>
                     <th className="px-3 py-2" title="Inclinação do chassi (MPU6050)">Inclin.</th>
                     <th className="px-3 py-2" title="Vibração do chassi (MPU6050)">Vibr.</th>
-                    <th className="px-3 py-2" title="Rotação do motor lida do barramento CAN">RPM</th>
+                    <th className="px-3 py-2" title="Saúde reportada pelo firmware: DS18B20 · DHT22 · MPU6050">Sensores</th>
+                    <th className="px-3 py-2" title="physical = campo · wokwi = bancada">Perfil</th>
                     <th className="px-3 py-2" title="Código de falha da ECU">DTC</th>
                     <th className="px-3 py-2" title="Score final · ambiental / mecânico">Score</th>
                   </tr>
@@ -209,7 +259,18 @@ function Dispositivos() {
                         {e.inclinacao_graus != null ? `${Number(e.inclinacao_graus).toFixed(0)}°` : "—"}
                       </td>
                       <td className="numero px-3 py-1.5 text-xs">{e.vibracao_g != null ? `${Number(e.vibracao_g).toFixed(2)} g` : "—"}</td>
-                      <td className="numero px-3 py-1.5 text-xs">{e.rpm_motor ?? "—"}</td>
+                      <td className="px-3 py-1.5 text-xs">
+                        <SaudeSensores ds={e.ds18b20_ok} dht={e.dht22_ok} imu={e.mpu6050_ok} />
+                      </td>
+                      <td className="px-3 py-1.5 text-xs">
+                        {e.perfil === "wokwi" ? (
+                          <span className="selo selo-simulado" title="Pacote de simulação de bancada — não é dado de campo">bancada</span>
+                        ) : e.perfil === "physical" ? (
+                          <span className="selo selo-baixo">campo</span>
+                        ) : (
+                          "—"
+                        )}
+                      </td>
                       <td className="numero px-3 py-1.5 text-xs">
                         {e.codigo_falha_can ? <span className="selo selo-critico">{e.codigo_falha_can}</span> : "—"}
                       </td>

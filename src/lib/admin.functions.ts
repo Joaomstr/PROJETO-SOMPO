@@ -234,6 +234,11 @@ export const provisionarDispositivo = createServerFn({ method: "POST" })
   .inputValidator((d: {
     deviceId: string; equipamentoId: string; fazendaId: string; apelido: string;
     firmware: string; intervaloReporteS: number;
+    /** Capacidades do hardware. A SAM-001 REV J não tem GPS e não lê a ECU. */
+    temGps?: boolean; temCan?: boolean;
+    /** Curva do sensor de pressão instalado. Sem ela, a pressão não entra no score. */
+    pressaoVMin?: number | null; pressaoVMax?: number | null;
+    pressaoBarMin?: number | null; pressaoBarMax?: number | null;
   }) => d)
   .handler(async ({ data, context }) => {
     await exigirAdmin(context);
@@ -247,6 +252,13 @@ export const provisionarDispositivo = createServerFn({ method: "POST" })
       apelido: data.apelido,
       firmware: data.firmware,
       intervalo_reporte_s: data.intervaloReporteS,
+      tem_gps: data.temGps ?? false,
+      tem_can: data.temCan ?? false,
+      tem_mecanica: true,
+      pressao_v_min: data.pressaoVMin ?? null,
+      pressao_v_max: data.pressaoVMax ?? null,
+      pressao_bar_min: data.pressaoBarMin ?? null,
+      pressao_bar_max: data.pressaoBarMax ?? null,
       token_hash: await hashToken(token),
       token_prefixo: token.slice(0, 12),
       ativo: true,
