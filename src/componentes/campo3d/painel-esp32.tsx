@@ -11,11 +11,27 @@ import { LIMIARES_FIRMWARE } from "@/dominio/campo3d/sensores";
  */
 
 const SENSORES: Array<{
-  id: IdSensor; rotulo: string; gpio: string; icone: typeof Cpu; cor: string;
+  id: IdSensor;
+  rotulo: string;
+  gpio: string;
+  icone: typeof Cpu;
+  cor: string;
 }> = [
-  { id: "ds18b20", rotulo: "DS18B20 · motor", gpio: "GPIO4 · J1", icone: Thermometer, cor: "#f97316" },
+  {
+    id: "ds18b20",
+    rotulo: "DS18B20 · motor",
+    gpio: "GPIO4 · J1",
+    icone: Thermometer,
+    cor: "#f97316",
+  },
   { id: "dht22", rotulo: "DHT22 · ambiente", gpio: "GPIO23 · J3", icone: Droplets, cor: "#38bdf8" },
-  { id: "mpu6050", rotulo: "MPU6050 · chassi", gpio: "GPIO21/22 · J2", icone: Move3d, cor: "#a78bfa" },
+  {
+    id: "mpu6050",
+    rotulo: "MPU6050 · chassi",
+    gpio: "GPIO21/22 · J2",
+    icone: Move3d,
+    cor: "#a78bfa",
+  },
   { id: "pressao", rotulo: "Pressão 0–10 bar", gpio: "GPIO34 · J5", icone: Gauge, cor: "#fbbf24" },
   { id: "wifi", rotulo: "Wi-Fi", gpio: "ESP32", icone: Wifi, cor: "#22d3ee" },
 ];
@@ -37,7 +53,12 @@ function Led({ ligado, cor, rotulo }: { ligado: boolean; cor: string; rotulo: st
 }
 
 export function PainelESP32({
-  sensores, ocorrencias, semWifi, alertaDispositivo, transmitindo, pacotesEnviados,
+  sensores,
+  ocorrencias,
+  semWifi,
+  alertaDispositivo,
+  transmitindo,
+  pacotesEnviados,
 }: {
   sensores: EstadoSensores;
   ocorrencias: Ocorrencia[];
@@ -108,17 +129,20 @@ export function PainelESP32({
           </div>
         </div>
         <p className="mt-1.5 text-[10px] text-muted-foreground">
-          Pacotes enviados nesta sessão: <span className="numero">{pacotesEnviados}</span> · limiares do{" "}
-          <code className="numero">config.h</code>: {LIMIARES_FIRMWARE.temperaturaC} °C ·{" "}
-          {LIMIARES_FIRMWARE.umidadePct} % · {LIMIARES_FIRMWARE.inclinacaoGraus}° · {LIMIARES_FIRMWARE.vibracaoG} g
+          Pacotes enviados nesta sessão: <span className="numero">{pacotesEnviados}</span> ·
+          limiares do <code className="numero">config.h</code>: {LIMIARES_FIRMWARE.temperaturaC} °C
+          · {LIMIARES_FIRMWARE.umidadePct} % · {LIMIARES_FIRMWARE.inclinacaoGraus}° ·{" "}
+          {LIMIARES_FIRMWARE.vibracaoG} g
         </p>
         {limiarBaixoDemais && (
           <p className="mt-1.5 rounded border border-risco-moderado/40 bg-risco-moderado-fraco px-2 py-1 text-[10px] text-risco-moderado">
-            <strong>Achado do simulador:</strong> o motor está a {sensores.temperaturaMotorC.toFixed(0)} °C, que é faixa
-            normal de trabalho para um diesel agrícola — mas acima de{" "}
-            <code className="numero">ALERT_TEMPERATURE_C = {LIMIARES_FIRMWARE.temperaturaC}</code> do{" "}
-            <code className="numero">config.h</code>. Com o DS18B20 no bloco do motor, esse limiar deixa o buzzer
-            tocando o turno inteiro e o condutor aprende a ignorá-lo. Provável ajuste: 95–105 °C.
+            <strong>Achado do simulador:</strong> o motor está a{" "}
+            {sensores.temperaturaMotorC.toFixed(0)} °C, que é faixa normal de trabalho para um
+            diesel agrícola — mas acima de{" "}
+            <code className="numero">ALERT_TEMPERATURE_C = {LIMIARES_FIRMWARE.temperaturaC}</code>{" "}
+            do <code className="numero">config.h</code>. Com o DS18B20 no bloco do motor, esse
+            limiar deixa o buzzer tocando o turno inteiro e o condutor aprende a ignorá-lo. Provável
+            ajuste: 95–105 °C.
           </p>
         )}
       </div>
@@ -141,13 +165,21 @@ export function PainelESP32({
                   boxShadow: ativo ? `0 0 0 1px ${s.cor}` : "none",
                 }}
               >
-                <Icone className="size-3.5" style={{ color: ativo ? s.cor : "var(--muted-foreground)" }} aria-hidden />
+                <Icone
+                  className="size-3.5"
+                  style={{ color: ativo ? s.cor : "var(--muted-foreground)" }}
+                  aria-hidden
+                />
               </span>
               <div className="min-w-0 flex-1">
                 <p className="truncate text-[11px] font-medium">{s.rotulo}</p>
                 <p className="numero text-[10px] text-muted-foreground">{s.gpio}</p>
               </div>
-              <span className={`numero text-xs ${v.alerta ? "text-risco-critico" : "text-foreground"}`}>{v.texto}</span>
+              <span
+                className={`numero text-xs ${v.alerta ? "text-risco-critico" : "text-foreground"}`}
+              >
+                {v.texto}
+              </span>
             </div>
           );
         })}
@@ -168,14 +200,20 @@ export function PainelESP32({
               <li key={i} className="flex items-start gap-1.5">
                 <span
                   className={`mt-0.5 selo ${
-                    o.severidade === "critico" ? "selo-critico" : o.severidade === "alto" ? "selo-alto" : "selo-moderado"
+                    o.severidade === "critico"
+                      ? "selo-critico"
+                      : o.severidade === "alto"
+                        ? "selo-alto"
+                        : "selo-moderado"
                   }`}
                 >
                   {o.severidade}
                 </span>
                 <span className="min-w-0 flex-1">
                   <span className="block text-[11px] font-medium leading-tight">{o.titulo}</span>
-                  <span className="block text-[10px] leading-tight text-muted-foreground">{o.detalhe}</span>
+                  <span className="block text-[10px] leading-tight text-muted-foreground">
+                    {o.detalhe}
+                  </span>
                 </span>
               </li>
             ))}

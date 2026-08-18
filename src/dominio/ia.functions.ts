@@ -52,10 +52,20 @@ async function custoHojeBRL(supabaseAdmin: SupabaseAdminLike): Promise<number> {
   );
 }
 
-async function registrarChamada(supabaseAdmin: SupabaseAdminLike, ator: string, custoEstimadoBRL: number, tipo: string) {
+async function registrarChamada(
+  supabaseAdmin: SupabaseAdminLike,
+  ator: string,
+  custoEstimadoBRL: number,
+  tipo: string,
+) {
   await supabaseAdmin.from("auditoria").insert({
-    ator, perfil: "ia", tipo: "acao_ia", entidade: "ia_chamada", entidade_id: tipo,
-    resumo: `Chamada real de IA (${tipo})`, saidas: { custoEstimadoBRL },
+    ator,
+    perfil: "ia",
+    tipo: "acao_ia",
+    entidade: "ia_chamada",
+    entidade_id: tipo,
+    resumo: `Chamada real de IA (${tipo})`,
+    saidas: { custoEstimadoBRL },
     chave: `ia-chamada-${tipo}-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
   });
 }
@@ -74,7 +84,10 @@ async function chamarProvedor(cfg: ConfigIA, sistema: string, usuario: string): 
         model: cfg.modelo || "gpt-4.1",
         temperature: temperatura,
         max_tokens: maxTokens,
-        messages: [{ role: "system", content: sistema }, { role: "user", content: usuario }],
+        messages: [
+          { role: "system", content: sistema },
+          { role: "user", content: usuario },
+        ],
       }),
     });
     if (!r.ok) throw new Error(`OpenAI respondeu ${r.status}: ${(await r.text()).slice(0, 240)}`);
@@ -83,10 +96,15 @@ async function chamarProvedor(cfg: ConfigIA, sistema: string, usuario: string): 
   }
 
   if (provedor === "anthropic") {
-    if (!cfg.chaveApi) throw new Error("Chave de API da Anthropic não cadastrada em /configuracoes.");
+    if (!cfg.chaveApi)
+      throw new Error("Chave de API da Anthropic não cadastrada em /configuracoes.");
     const r = await fetch("https://api.anthropic.com/v1/messages", {
       method: "POST",
-      headers: { "Content-Type": "application/json", "x-api-key": cfg.chaveApi, "anthropic-version": "2023-06-01" },
+      headers: {
+        "Content-Type": "application/json",
+        "x-api-key": cfg.chaveApi,
+        "anthropic-version": "2023-06-01",
+      },
       body: JSON.stringify({
         model: cfg.modelo || "claude-sonnet-5",
         max_tokens: maxTokens,
@@ -95,22 +113,34 @@ async function chamarProvedor(cfg: ConfigIA, sistema: string, usuario: string): 
         messages: [{ role: "user", content: usuario }],
       }),
     });
-    if (!r.ok) throw new Error(`Anthropic respondeu ${r.status}: ${(await r.text()).slice(0, 240)}`);
+    if (!r.ok)
+      throw new Error(`Anthropic respondeu ${r.status}: ${(await r.text()).slice(0, 240)}`);
     const j = (await r.json()) as { content?: Array<{ type: string; text?: string }> };
-    return (j.content ?? []).map((b) => b.text ?? "").join("").trim();
+    return (j.content ?? [])
+      .map((b) => b.text ?? "")
+      .join("")
+      .trim();
   }
 
   // Gateway gerenciado (Lovable AI) — mesmo caminho já validado em testarIntegracao.
   const chave = process.env["LOVABLE_API_KEY"];
-  if (!chave) throw new Error("Gateway de IA gerenciado indisponível neste ambiente (sem LOVABLE_API_KEY).");
+  if (!chave)
+    throw new Error("Gateway de IA gerenciado indisponível neste ambiente (sem LOVABLE_API_KEY).");
   const r = await fetch("https://ai.gateway.lovable.dev/v1/chat/completions", {
     method: "POST",
-    headers: { "Content-Type": "application/json", "Lovable-API-Key": chave, "X-Lovable-AIG-SDK": "fetch" },
+    headers: {
+      "Content-Type": "application/json",
+      "Lovable-API-Key": chave,
+      "X-Lovable-AIG-SDK": "fetch",
+    },
     body: JSON.stringify({
       model: cfg.modelo || "google/gemini-3.5-flash",
       temperature: temperatura,
       max_tokens: maxTokens,
-      messages: [{ role: "system", content: sistema }, { role: "user", content: usuario }],
+      messages: [
+        { role: "system", content: sistema },
+        { role: "user", content: usuario },
+      ],
     }),
   });
   if (!r.ok) throw new Error(`Gateway de IA respondeu ${r.status}`);
@@ -118,20 +148,34 @@ async function chamarProvedor(cfg: ConfigIA, sistema: string, usuario: string): 
   return (j.choices?.[0]?.message?.content ?? "").trim();
 }
 
-async function executar(sistema: string, usuario: string, tipo: string, userId: string): Promise<ResultadoIA> {
+async function executar(
+  sistema: string,
+  usuario: string,
+  tipo: string,
+  userId: string,
+): Promise<ResultadoIA> {
   const fallback = (motivoFallback: string): ResultadoIA => ({
-    texto: "", provedor: "determinístico", modelo: "lógica-determinística", real: false, motivoFallback,
+    texto: "",
+    provedor: "determinístico",
+    modelo: "lógica-determinística",
+    real: false,
+    motivoFallback,
   });
 
   const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
   const { data: linha } = await supabaseAdmin
-    .from("configuracao_integracoes").select("valor, ativo").eq("chave", "ia").maybeSingle();
+    .from("configuracao_integracoes")
+    .select("valor, ativo")
+    .eq("chave", "ia")
+    .maybeSingle();
   const cfg = (linha?.valor ?? {}) as ConfigIA;
   if (linha?.ativo === false) return fallback("Provedor de IA desativado em /configuracoes.");
 
   const provedor = cfg.provedor ?? "lovable";
   if ((provedor === "openai" || provedor === "anthropic") && !cfg.chaveApi) {
-    return fallback(`Nenhuma chave de API cadastrada para ${provedor}. Configure em /configuracoes → Provedores de IA.`);
+    return fallback(
+      `Nenhuma chave de API cadastrada para ${provedor}. Configure em /configuracoes → Provedores de IA.`,
+    );
   }
 
   const limite = cfg.limiteDiaBRL ?? 20;
@@ -148,9 +192,16 @@ async function executar(sistema: string, usuario: string, tipo: string, userId: 
     const texto = await chamarProvedor(cfg, sistema, usuario);
     if (!texto) return fallback("O provedor de IA respondeu vazio neste ciclo.");
     await registrarChamada(supabaseAdmin, userId, custoChamada, tipo);
-    return { texto, provedor: provedor as ResultadoIA["provedor"], modelo: cfg.modelo || "padrão do provedor", real: true };
+    return {
+      texto,
+      provedor: provedor as ResultadoIA["provedor"],
+      modelo: cfg.modelo || "padrão do provedor",
+      real: true,
+    };
   } catch (e) {
-    return fallback(e instanceof Error ? e.message : "Falha desconhecida ao chamar o provedor de IA.");
+    return fallback(
+      e instanceof Error ? e.message : "Falha desconhecida ao chamar o provedor de IA.",
+    );
   }
 }
 

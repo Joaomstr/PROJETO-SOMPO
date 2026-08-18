@@ -11,9 +11,16 @@ export const Route = createFileRoute("/relatorios")({
   head: () => ({
     meta: [
       { title: "Relatórios operacionais · Agro Risco" },
-      { name: "description", content: "Relatórios de exposição, alertas, desempenho da IA e conformidade da telemetria, prontos para exportação em CSV e impressão." },
+      {
+        name: "description",
+        content:
+          "Relatórios de exposição, alertas, desempenho da IA e conformidade da telemetria, prontos para exportação em CSV e impressão.",
+      },
       { property: "og:title", content: "Relatórios operacionais · Agro Risco" },
-      { property: "og:description", content: "Relatórios executivos e técnicos gerados a partir da trilha de auditoria." },
+      {
+        property: "og:description",
+        content: "Relatórios executivos e técnicos gerados a partir da trilha de auditoria.",
+      },
     ],
   }),
   component: Relatorios,
@@ -51,11 +58,15 @@ function Relatorios() {
   }, [estados]);
 
   const porSeveridade = (["critico", "alto", "atencao", "info"] as const).map((s) => ({
-    s, n: alertas.filter((a) => a.severidade === s).length,
+    s,
+    n: alertas.filter((a) => a.severidade === s).length,
   }));
   const falsosPositivos = alertas.filter((a) => a.classificacao === "falso_positivo").length;
   const procedentes = alertas.filter((a) => a.classificacao === "procedente").length;
-  const precisao = procedentes + falsosPositivos > 0 ? Math.round((procedentes / (procedentes + falsosPositivos)) * 100) : 0;
+  const precisao =
+    procedentes + falsosPositivos > 0
+      ? Math.round((procedentes / (procedentes + falsosPositivos)) * 100)
+      : 0;
   const degradados = estados.filter((e) => e.avaliacao.degradado).length;
 
   return (
@@ -67,7 +78,13 @@ function Relatorios() {
           <>
             <div className="flex gap-1">
               {(["24h", "7d", "tudo"] as Periodo[]).map((p) => (
-                <button key={p} onClick={() => setPeriodo(p)} className={`selo ${periodo === p ? "selo-ia" : "selo-neutro"}`}>{p}</button>
+                <button
+                  key={p}
+                  onClick={() => setPeriodo(p)}
+                  className={`selo ${periodo === p ? "selo-ia" : "selo-neutro"}`}
+                >
+                  {p}
+                </button>
               ))}
             </div>
             <Botao tamanho="sm" onClick={() => window.print()}>
@@ -78,10 +95,30 @@ function Relatorios() {
       />
 
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-        <KPI rotulo="Alertas no período" valor={alertas.length} icone={<FileText className="size-4 text-muted-foreground" />} />
-        <KPI rotulo="Precisão dos alertas" valor={precisao} sufixo="%" tom={precisao >= 70 ? "baixo" : "moderado"} detalhe={`${procedentes} procedentes · ${falsosPositivos} falsos positivos`} />
-        <KPI rotulo="Ações da IA" valor={acoes.length} tom="ia" detalhe={`${acoes.filter((a) => a.estado === "aceita").length} aceitas`} />
-        <KPI rotulo="Avaliações degradadas" valor={degradados} tom={degradados ? "moderado" : "baixo"} detalhe="Fonte ambiental indisponível ou expirada" />
+        <KPI
+          rotulo="Alertas no período"
+          valor={alertas.length}
+          icone={<FileText className="size-4 text-muted-foreground" />}
+        />
+        <KPI
+          rotulo="Precisão dos alertas"
+          valor={precisao}
+          sufixo="%"
+          tom={precisao >= 70 ? "baixo" : "moderado"}
+          detalhe={`${procedentes} procedentes · ${falsosPositivos} falsos positivos`}
+        />
+        <KPI
+          rotulo="Ações da IA"
+          valor={acoes.length}
+          tom="ia"
+          detalhe={`${acoes.filter((a) => a.estado === "aceita").length} aceitas`}
+        />
+        <KPI
+          rotulo="Avaliações degradadas"
+          valor={degradados}
+          tom={degradados ? "moderado" : "baixo"}
+          detalhe="Fonte ambiental indisponível ou expirada"
+        />
       </div>
 
       <div className="mt-4 grid grid-cols-1 gap-3 lg:grid-cols-3">
@@ -122,11 +159,15 @@ function Relatorios() {
                   `exposicao-${periodo}.csv`,
                   estados.map((e) => ({
                     equipamento: catalogo.EQUIPAMENTOS.find((x) => x.id === e.equipamentoId)?.nome,
-                    score: e.avaliacao.score, faixa: e.avaliacao.faixa, tendencia: e.tendencia,
-                    online: e.online, ultimo_contato: e.ultimoContato,
+                    score: e.avaliacao.score,
+                    faixa: e.avaliacao.faixa,
+                    tendencia: e.tendencia,
+                    online: e.online,
+                    ultimo_contato: e.ultimoContato,
                     driver_principal: e.avaliacao.drivers[0]?.rotulo ?? "",
                     recomendacao: e.avaliacao.recomendacao.acao,
-                    modelo: e.avaliacao.versaoModelo, degradado: e.avaliacao.degradado,
+                    modelo: e.avaliacao.versaoModelo,
+                    degradado: e.avaliacao.degradado,
                   })),
                 )
               }
@@ -138,9 +179,12 @@ function Relatorios() {
           <p className="text-xs text-muted-foreground">
             {estados.length} equipamento(s) no escopo. Score médio{" "}
             <span className="numero">
-              {estados.length ? (estados.reduce((a, e) => a + e.avaliacao.score, 0) / estados.length).toFixed(1) : "0"}
+              {estados.length
+                ? (estados.reduce((a, e) => a + e.avaliacao.score, 0) / estados.length).toFixed(1)
+                : "0"}
             </span>
-            , sendo {estados.filter((e) => e.avaliacao.faixa === "critico").length} em faixa crítica.
+            , sendo {estados.filter((e) => e.avaliacao.faixa === "critico").length} em faixa
+            crítica.
           </p>
         </Painel>
 
@@ -153,9 +197,16 @@ function Relatorios() {
                 baixarCSV(
                   `auditoria-${periodo}.csv`,
                   trilha.map((r) => ({
-                    em: r.em, tipo: r.tipo, ator: r.ator, perfil: r.perfil, entidade: r.entidade,
-                    entidade_id: r.entidadeId, resumo: r.resumo, origem: r.origem,
-                    dados_sinteticos: r.dadosSinteticos, chave: r.chave,
+                    em: r.em,
+                    tipo: r.tipo,
+                    ator: r.ator,
+                    perfil: r.perfil,
+                    entidade: r.entidade,
+                    entidade_id: r.entidadeId,
+                    resumo: r.resumo,
+                    origem: r.origem,
+                    dados_sinteticos: r.dadosSinteticos,
+                    chave: r.chave,
                   })),
                 )
               }
@@ -166,15 +217,15 @@ function Relatorios() {
         >
           <p className="text-xs text-muted-foreground">
             {trilha.length} registro(s) de auditoria no período, dos quais{" "}
-            {trilha.filter((r) => r.dadosSinteticos).length} marcados como originados de dados sintéticos.
-            Último registro em {trilha[0] ? dataHora(trilha[0].em) : "—"}.
+            {trilha.filter((r) => r.dadosSinteticos).length} marcados como originados de dados
+            sintéticos. Último registro em {trilha[0] ? dataHora(trilha[0].em) : "—"}.
           </p>
         </Painel>
       </div>
 
       <p className="mt-4 text-[11px] text-muted-foreground">
-        Documento gerado em {dataHora(new Date().toISOString())} · protótipo acadêmico · não constitui laudo técnico nem
-        estimativa atuarial.
+        Documento gerado em {dataHora(new Date().toISOString())} · protótipo acadêmico · não
+        constitui laudo técnico nem estimativa atuarial.
       </p>
     </Shell>
   );

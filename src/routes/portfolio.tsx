@@ -11,15 +11,24 @@ export const Route = createFileRoute("/portfolio")({
   head: () => ({
     meta: [
       { title: "Portfólio segurado · Agro Risco" },
-      { name: "description", content: "Visão Sompo do portfólio: exposição agregada por cliente e fazenda, valor segurado sob risco elevado e potencial de redução de sinistralidade." },
+      {
+        name: "description",
+        content:
+          "Visão Sompo do portfólio: exposição agregada por cliente e fazenda, valor segurado sob risco elevado e potencial de redução de sinistralidade.",
+      },
       { property: "og:title", content: "Portfólio segurado · Agro Risco" },
-      { property: "og:description", content: "Exposição financeira e operacional consolidada da carteira de equipamentos agrícolas." },
+      {
+        property: "og:description",
+        content:
+          "Exposição financeira e operacional consolidada da carteira de equipamentos agrícolas.",
+      },
     ],
   }),
   component: Portfolio,
 });
 
-const brl = (v: number) => v.toLocaleString("pt-BR", { style: "currency", currency: "BRL", maximumFractionDigits: 0 });
+const brl = (v: number) =>
+  v.toLocaleString("pt-BR", { style: "currency", currency: "BRL", maximumFractionDigits: 0 });
 
 function Portfolio() {
   const estado = useEstado();
@@ -27,8 +36,12 @@ function Portfolio() {
   const linhas = useMemo(() => {
     return catalogo.CLIENTES.map((c) => {
       const fazendas = catalogo.FAZENDAS.filter((f) => f.clienteId === c.id);
-      const equipamentos = catalogo.EQUIPAMENTOS.filter((e) => fazendas.some((f) => f.id === e.fazendaId));
-      const estados = estado.estados.filter((s) => equipamentos.some((e) => e.id === s.equipamentoId));
+      const equipamentos = catalogo.EQUIPAMENTOS.filter((e) =>
+        fazendas.some((f) => f.id === e.fazendaId),
+      );
+      const estados = estado.estados.filter((s) =>
+        equipamentos.some((e) => e.id === s.equipamentoId),
+      );
       const valor = equipamentos.reduce((a, e) => a + e.valorSeguradoBRL, 0);
       const emRisco = equipamentos
         .filter((e) => {
@@ -36,8 +49,19 @@ function Portfolio() {
           return s && (s.avaliacao.faixa === "alto" || s.avaliacao.faixa === "critico");
         })
         .reduce((a, e) => a + e.valorSeguradoBRL, 0);
-      const media = estados.length ? estados.reduce((a, s) => a + s.avaliacao.score, 0) / estados.length : 0;
-      return { cliente: c, fazendas, equipamentos, estados, valor, emRisco, media, areaHa: fazendas.reduce((a, f) => a + f.areaHa, 0) };
+      const media = estados.length
+        ? estados.reduce((a, s) => a + s.avaliacao.score, 0) / estados.length
+        : 0;
+      return {
+        cliente: c,
+        fazendas,
+        equipamentos,
+        estados,
+        valor,
+        emRisco,
+        media,
+        areaHa: fazendas.reduce((a, f) => a + f.areaHa, 0),
+      };
     });
   }, [estado.estados]);
 
@@ -58,9 +82,15 @@ function Portfolio() {
               baixarCSV(
                 "portfolio.csv",
                 linhas.map((l) => ({
-                  cliente: l.cliente.nome, apolice: l.cliente.apolice, segmento: l.cliente.segmento,
-                  fazendas: l.fazendas.length, equipamentos: l.equipamentos.length, area_ha: l.areaHa,
-                  valor_segurado_brl: l.valor, valor_em_risco_brl: l.emRisco, score_medio: l.media.toFixed(1),
+                  cliente: l.cliente.nome,
+                  apolice: l.cliente.apolice,
+                  segmento: l.cliente.segmento,
+                  fazendas: l.fazendas.length,
+                  equipamentos: l.equipamentos.length,
+                  area_ha: l.areaHa,
+                  valor_segurado_brl: l.valor,
+                  valor_em_risco_brl: l.emRisco,
+                  score_medio: l.media.toFixed(1),
                 })),
               )
             }
@@ -71,10 +101,31 @@ function Portfolio() {
       />
 
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-        <KPI rotulo="Valor segurado" valor={brl(totalSegurado)} icone={<ShieldCheck className="size-4 text-primary" />} detalhe={`${catalogo.EQUIPAMENTOS.length} equipamentos`} />
-        <KPI rotulo="Exposto agora" valor={brl(totalRisco)} tom={totalRisco > 0 ? "alto" : "baixo"} detalhe="Máquinas em risco alto ou crítico" />
-        <KPI rotulo="Alertas resolvidos" valor={alertasResolvidos} tom="baixo" icone={<TrendingDown className="size-4 text-risco-baixo" />} detalhe="Intervenções concluídas no período" />
-        <KPI rotulo="Ações da IA aceitas" valor={acoesAceitas} tom="ia" detalhe="Recomendações incorporadas pela operação" />
+        <KPI
+          rotulo="Valor segurado"
+          valor={brl(totalSegurado)}
+          icone={<ShieldCheck className="size-4 text-primary" />}
+          detalhe={`${catalogo.EQUIPAMENTOS.length} equipamentos`}
+        />
+        <KPI
+          rotulo="Exposto agora"
+          valor={brl(totalRisco)}
+          tom={totalRisco > 0 ? "alto" : "baixo"}
+          detalhe="Máquinas em risco alto ou crítico"
+        />
+        <KPI
+          rotulo="Alertas resolvidos"
+          valor={alertasResolvidos}
+          tom="baixo"
+          icone={<TrendingDown className="size-4 text-risco-baixo" />}
+          detalhe="Intervenções concluídas no período"
+        />
+        <KPI
+          rotulo="Ações da IA aceitas"
+          valor={acoesAceitas}
+          tom="ia"
+          detalhe="Recomendações incorporadas pela operação"
+        />
       </div>
 
       <div className="mt-4 space-y-3">
@@ -86,27 +137,49 @@ function Portfolio() {
                 <Building2 className="size-4 text-muted-foreground" aria-hidden />
                 {l.cliente.nome}
                 <span className="selo selo-neutro">{l.cliente.segmento}</span>
-                <span className="numero text-[11px] text-muted-foreground">apólice {l.cliente.apolice}</span>
+                <span className="numero text-[11px] text-muted-foreground">
+                  apólice {l.cliente.apolice}
+                </span>
               </span>
             }
-            acoes={<span className="numero text-xs text-muted-foreground">score médio {l.media.toFixed(1)}</span>}
+            acoes={
+              <span className="numero text-xs text-muted-foreground">
+                score médio {l.media.toFixed(1)}
+              </span>
+            }
           >
             <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
               <div>
-                <p className="text-[11px] uppercase tracking-wide text-muted-foreground">Valor segurado</p>
+                <p className="text-[11px] uppercase tracking-wide text-muted-foreground">
+                  Valor segurado
+                </p>
                 <p className="numero text-sm font-semibold">{brl(l.valor)}</p>
               </div>
               <div>
-                <p className="text-[11px] uppercase tracking-wide text-muted-foreground">Exposto agora</p>
-                <p className={`numero text-sm font-semibold ${l.emRisco > 0 ? "text-risco-alto" : "text-risco-baixo"}`}>{brl(l.emRisco)}</p>
+                <p className="text-[11px] uppercase tracking-wide text-muted-foreground">
+                  Exposto agora
+                </p>
+                <p
+                  className={`numero text-sm font-semibold ${l.emRisco > 0 ? "text-risco-alto" : "text-risco-baixo"}`}
+                >
+                  {brl(l.emRisco)}
+                </p>
               </div>
               <div>
-                <p className="text-[11px] uppercase tracking-wide text-muted-foreground">Área monitorada</p>
-                <p className="numero text-sm font-semibold">{l.areaHa.toLocaleString("pt-BR")} ha</p>
+                <p className="text-[11px] uppercase tracking-wide text-muted-foreground">
+                  Área monitorada
+                </p>
+                <p className="numero text-sm font-semibold">
+                  {l.areaHa.toLocaleString("pt-BR")} ha
+                </p>
               </div>
               <div>
-                <p className="text-[11px] uppercase tracking-wide text-muted-foreground">Unidades</p>
-                <p className="numero text-sm font-semibold">{l.fazendas.length} fazenda(s) · {l.equipamentos.length} máquina(s)</p>
+                <p className="text-[11px] uppercase tracking-wide text-muted-foreground">
+                  Unidades
+                </p>
+                <p className="numero text-sm font-semibold">
+                  {l.fazendas.length} fazenda(s) · {l.equipamentos.length} máquina(s)
+                </p>
               </div>
             </div>
 
@@ -126,13 +199,25 @@ function Portfolio() {
                     return (
                       <tr key={e.id}>
                         <td className="py-1.5 pr-3">
-                          <Link to="/equipamentos/$id" params={{ id: e.id }} className="hover:underline">{e.nome}</Link>
+                          <Link
+                            to="/equipamentos/$id"
+                            params={{ id: e.id }}
+                            className="hover:underline"
+                          >
+                            {e.nome}
+                          </Link>
                         </td>
                         <td className="py-1.5 pr-3 text-xs text-muted-foreground">
                           {catalogo.FAZENDAS.find((f) => f.id === e.fazendaId)?.nome}
                         </td>
                         <td className="numero py-1.5 pr-3 text-xs">{brl(e.valorSeguradoBRL)}</td>
-                        <td className="py-1.5 pr-3">{s ? <SeloRisco faixa={s.avaliacao.faixa} score={s.avaliacao.score} /> : <span className="selo selo-neutro">sem dado</span>}</td>
+                        <td className="py-1.5 pr-3">
+                          {s ? (
+                            <SeloRisco faixa={s.avaliacao.faixa} score={s.avaliacao.score} />
+                          ) : (
+                            <span className="selo selo-neutro">sem dado</span>
+                          )}
+                        </td>
                       </tr>
                     );
                   })}

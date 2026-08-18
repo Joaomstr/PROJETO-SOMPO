@@ -59,6 +59,7 @@ Senha : AgroRisco#2026!VqTz
    **Se a criação do usuário em `auth.users` falhar** (mensagem de erro na migração de
    superadmin — pode variar com a versão do GoTrue): crie o usuário manualmente em Supabase →
    Authentication → Users com o e-mail acima, depois rode só este bloco:
+
    ```sql
    INSERT INTO public.papeis_usuario (user_id, role)
    SELECT id, 'superadmin' FROM auth.users WHERE email = 'superadmin@farmguardian.ai'

@@ -10,7 +10,6 @@ import {
 import { useEffect, type ReactNode } from "react";
 
 import appCss from "../styles.css?url";
-import { reportLovableError } from "../lib/lovable-error-reporting";
 import { ProvedorEstado } from "@/app/estado";
 import { Toaster } from "@/components/ui/sonner";
 
@@ -21,7 +20,8 @@ function NotFoundComponent() {
         <h1 className="numero text-7xl font-bold text-foreground">404</h1>
         <h2 className="mt-4 text-xl font-semibold text-foreground">Página não encontrada</h2>
         <p className="mt-2 text-sm text-muted-foreground">
-          O endereço acessado não existe nesta plataforma ou foi movido. Verifique o link ou volte ao painel operacional.
+          O endereço acessado não existe nesta plataforma ou foi movido. Verifique o link ou volte
+          ao painel operacional.
         </p>
         <div className="mt-6 flex justify-center gap-2">
           <Link
@@ -37,19 +37,20 @@ function NotFoundComponent() {
 }
 
 function ErrorComponent({ error, reset }: { error: Error; reset: () => void }) {
-  console.error(error);
-  const router = useRouter();
   useEffect(() => {
-    reportLovableError(error, { boundary: "tanstack_root_error_component" });
+    console.error(error);
   }, [error]);
+  const router = useRouter();
 
   return (
     <div className="flex min-h-screen items-center justify-center bg-background px-4">
       <div className="max-w-md text-center">
-        <h1 className="text-xl font-semibold tracking-tight text-foreground">Esta página não carregou</h1>
+        <h1 className="text-xl font-semibold tracking-tight text-foreground">
+          Esta página não carregou
+        </h1>
         <p className="mt-2 text-sm text-muted-foreground">
-          Ocorreu uma falha no carregamento. Nenhum dado operacional foi perdido: o motor de risco continua processando os
-          ciclos em segundo plano.
+          Ocorreu uma falha no carregamento. Nenhum dado operacional foi perdido: o motor de risco
+          continua processando os ciclos em segundo plano.
         </p>
         <p className="mt-2 break-words text-xs text-muted-foreground">{error.message}</p>
         <div className="mt-6 flex flex-wrap justify-center gap-2">

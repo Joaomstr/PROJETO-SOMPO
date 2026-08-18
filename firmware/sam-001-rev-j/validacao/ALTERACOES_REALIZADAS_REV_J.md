@@ -25,4 +25,3 @@
 - perfis Wokwi/placa física sem duplicação da lógica de controle;
 - relatórios técnico e de custos, planilha, diagramas e arquivos de fontes;
 - validação final automatizada com zero erros no pacote.
-

@@ -34,55 +34,55 @@ homologada. Ligação real no trator depende dos ensaios listados na seção 8.
 `GPIO23` e `GPIO32` substituem `GPIO16`/`GPIO17` porque estes **não são expostos** no
 módulo ESP32-DEVKITM-1 oficial de 34 pinos.
 
-| GPIO | Net | Destino | Direção |
-|---|---|---|---|
-| 4 | `TEMP_DATA` | J1.2 / DS18B20 | Entrada 1-Wire |
-| 23 | `DHT_DATA` | J3.2 / DHT22 | Entrada |
-| 21 | `I2C_SDA` | J2.3 e J6.3 | Bidirecional |
-| 22 | `I2C_SCL` | J2.4 e J6.4 | Saída |
-| 34 | `PRESS_ADC` | R11/R12/C5 | Entrada ADC |
-| 19 | `CAN_TX` | U4.1 | Saída TWAI |
-| 18 | `CAN_RX` | U4.4 | Entrada TWAI |
-| 25 | `BUZZER_CTRL` | R7/Q1 | Saída |
-| 13 | `LED_ESP32_CTRL` | R3/LED2 | Saída |
-| 14 | `LED_SENSOR_CTRL` | R4/LED3 | Saída |
-| 26 | `LED_COMM_CTRL` | R5/LED4 | Saída |
-| 33 | `LED_ALERT_CTRL` | R6/LED5 | Saída |
-| 32 | `UART_TX` | J4.3 | Saída |
-| 27 | `UART_RX` | J4.4 | Entrada |
+| GPIO | Net               | Destino        | Direção        |
+| ---- | ----------------- | -------------- | -------------- |
+| 4    | `TEMP_DATA`       | J1.2 / DS18B20 | Entrada 1-Wire |
+| 23   | `DHT_DATA`        | J3.2 / DHT22   | Entrada        |
+| 21   | `I2C_SDA`         | J2.3 e J6.3    | Bidirecional   |
+| 22   | `I2C_SCL`         | J2.4 e J6.4    | Saída          |
+| 34   | `PRESS_ADC`       | R11/R12/C5     | Entrada ADC    |
+| 19   | `CAN_TX`          | U4.1           | Saída TWAI     |
+| 18   | `CAN_RX`          | U4.4           | Entrada TWAI   |
+| 25   | `BUZZER_CTRL`     | R7/Q1          | Saída          |
+| 13   | `LED_ESP32_CTRL`  | R3/LED2        | Saída          |
+| 14   | `LED_SENSOR_CTRL` | R4/LED3        | Saída          |
+| 26   | `LED_COMM_CTRL`   | R5/LED4        | Saída          |
+| 33   | `LED_ALERT_CTRL`  | R6/LED5        | Saída          |
+| 32   | `UART_TX`         | J4.3           | Saída          |
+| 27   | `UART_RX`         | J4.4           | Entrada        |
 
 ### Conectores J1–J7
 
-| Conector | Pino 1 | Pino 2 | Pino 3 | Pino 4 | Função |
-|---|---|---|---|---|---|
-| J1 TEMP | 3V3 | GPIO4 / TEMP_DATA | GND | NC | DS18B20; pull-up 4,7 kΩ |
-| J2 IMU | 3V3 | GND | GPIO21 / SDA | GPIO22 / SCL | MPU6050 externo |
-| J3 AMBIENTE | 3V3 | GPIO23 / DHT_DATA | GND | NC | DHT22; pull-up 10 kΩ |
-| J4 UART EXP | +5V | GND | GPIO32 / TX | GPIO27 / RX | **Expansão futura** |
-| J5 PRESSÃO | +5V | GND | PRESS_RAW | NC | Divisor 10k/10k + 100 nF |
-| J6 I2C EXP | 3V3 | GND | GPIO21 / SDA | GPIO22 / SCL | Expansão I²C |
-| J7 CAN | CANH | CANL | GND | — | Borne 3 vias |
+| Conector    | Pino 1 | Pino 2            | Pino 3       | Pino 4       | Função                   |
+| ----------- | ------ | ----------------- | ------------ | ------------ | ------------------------ |
+| J1 TEMP     | 3V3    | GPIO4 / TEMP_DATA | GND          | NC           | DS18B20; pull-up 4,7 kΩ  |
+| J2 IMU      | 3V3    | GND               | GPIO21 / SDA | GPIO22 / SCL | MPU6050 externo          |
+| J3 AMBIENTE | 3V3    | GPIO23 / DHT_DATA | GND          | NC           | DHT22; pull-up 10 kΩ     |
+| J4 UART EXP | +5V    | GND               | GPIO32 / TX  | GPIO27 / RX  | **Expansão futura**      |
+| J5 PRESSÃO  | +5V    | GND               | PRESS_RAW    | NC           | Divisor 10k/10k + 100 nF |
+| J6 I2C EXP  | 3V3    | GND               | GPIO21 / SDA | GPIO22 / SCL | Expansão I²C             |
+| J7 CAN      | CANH   | CANL              | GND          | —            | Borne 3 vias             |
 
 ## 2.1 Custo (BOM REV J, consulta de 14/08/2026 · câmbio 5,23 BRL/USD)
 
-| Categoria | Custo |
-|---|---|
-| Eletrônica da PCB | R$ 182,63 |
-| Sensores externos | R$ 86,90 |
-| PCB + logística (lote de 5) | R$ 31,38 |
-| **Total estimado** | **R$ 300,91** |
-| Meta do projeto | R$ 250,00 |
+| Categoria                   | Custo         |
+| --------------------------- | ------------- |
+| Eletrônica da PCB           | R$ 182,63     |
+| Sensores externos           | R$ 86,90      |
+| PCB + logística (lote de 5) | R$ 31,38      |
+| **Total estimado**          | **R$ 300,91** |
+| Meta do projeto             | R$ 250,00     |
 
 **O BOM está 20,4 % acima da meta (R$ 50,91).** Onde o dinheiro se concentra:
 
-| Item | Custo | Observação |
-|---|---|---|
-| U2 ESP32-DEVKITM-1 | R$ 41,84 | maior item isolado |
-| S3 DHT22 | R$ 45,00 | sensor mais caro do conjunto |
-| L1 Würth 7447065 | R$ 30,75 | indutor 330 µH/3,1 A |
-| S2 MPU6050/GY-521 | R$ 28,10 | **marcado como esgotado na fonte** |
-| D1 SM8S30AHM3/I | R$ 26,67 | TVS automotivo AEC-Q101 |
-| U1 TL2575HV-05QKTTRQ1 | R$ 26,73 | buck AEC-Q100 |
+| Item                  | Custo    | Observação                         |
+| --------------------- | -------- | ---------------------------------- |
+| U2 ESP32-DEVKITM-1    | R$ 41,84 | maior item isolado                 |
+| S3 DHT22              | R$ 45,00 | sensor mais caro do conjunto       |
+| L1 Würth 7447065      | R$ 30,75 | indutor 330 µH/3,1 A               |
+| S2 MPU6050/GY-521     | R$ 28,10 | **marcado como esgotado na fonte** |
+| D1 SM8S30AHM3/I       | R$ 26,67 | TVS automotivo AEC-Q101            |
+| U1 TL2575HV-05QKTTRQ1 | R$ 26,73 | buck AEC-Q100                      |
 
 Dois pontos de atenção que a planilha já sinaliza: itens genéricos são **estimativa de
 lote** e precisam ser recotados antes da compra; e o MPU6050 está **esgotado** na fonte
@@ -138,11 +138,13 @@ Payload **JSON**, via `POST` com `Content-Type: application/json`, a cada 10 s
   "sensors": { "ds18b20_ok": true, "dht22_ok": true, "mpu6050_ok": true },
   "temperature": { "ds18b20_c": 41.2, "dht22_c": 31.0 },
   "humidity_percent": 55.0,
-  "imu": { "ax_g": 0.01, "ay_g": 0.02, "az_g": 0.99,
-           "tilt_deg": 1.7, "vibration_g": 0.012 },
-  "pressure": { "adc": 2048, "gpio34_v": 1.65,
-                "sensor_input_v_est": 3.30,
-                "engineering_unit": "REQUIRES_SENSOR_CALIBRATION" }
+  "imu": { "ax_g": 0.01, "ay_g": 0.02, "az_g": 0.99, "tilt_deg": 1.7, "vibration_g": 0.012 },
+  "pressure": {
+    "adc": 2048,
+    "gpio34_v": 1.65,
+    "sensor_input_v_est": 3.3,
+    "engineering_unit": "REQUIRES_SENSOR_CALIBRATION"
+  }
 }
 ```
 
@@ -168,33 +170,33 @@ só aparece em bancada. Então o servidor aprendeu a falar o formato do disposit
 O tradutor vive em `src/dominio/rev-j.ts` e é reconhecido automaticamente pelo
 formato do corpo, sem flag nem cabeçalho extra.
 
-| # | Assunto | Como ficou |
-|---|---|---|
-| 1 | Formato | O endpoint detecta o JSON aninhado e o traduz para o contrato interno. Zero mudança no firmware. |
-| 2 | Autenticação | O token vai na **querystring do `BACKEND_URL`** gravado no `config.h`. O firmware faz `http.begin(BACKEND_URL)` e a query é preservada — autentica sem alterar código. |
-| 3 | GPS | Sem `lat`/`lon`, a posição usa a sede da fazenda do dispositivo, com `posicao_fallback` e avaliação degradada, com motivo explícito. |
-| 4 | Pressão | Gravada como veio (ADC, tensão no GPIO, tensão estimada no sensor). Vira bar **só** com a calibração cadastrada no dispositivo; sem ela, fica fora do score. |
-| 5 | CAN | Sem RPM/carga/DTC: essas features usam o neutro documentado. Provisionar com `tem_can = false` deixa isso explícito na tela. |
-| 6 | Identidade | `device` do corpo serve como `id` quando a query não traz. |
-| 7 | TLS | **Ponto aberto** — ver abaixo. |
+| #   | Assunto      | Como ficou                                                                                                                                                             |
+| --- | ------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 1   | Formato      | O endpoint detecta o JSON aninhado e o traduz para o contrato interno. Zero mudança no firmware.                                                                       |
+| 2   | Autenticação | O token vai na **querystring do `BACKEND_URL`** gravado no `config.h`. O firmware faz `http.begin(BACKEND_URL)` e a query é preservada — autentica sem alterar código. |
+| 3   | GPS          | Sem `lat`/`lon`, a posição usa a sede da fazenda do dispositivo, com `posicao_fallback` e avaliação degradada, com motivo explícito.                                   |
+| 4   | Pressão      | Gravada como veio (ADC, tensão no GPIO, tensão estimada no sensor). Vira bar **só** com a calibração cadastrada no dispositivo; sem ela, fica fora do score.           |
+| 5   | CAN          | Sem RPM/carga/DTC: essas features usam o neutro documentado. Provisionar com `tem_can = false` deixa isso explícito na tela.                                           |
+| 6   | Identidade   | `device` do corpo serve como `id` quando a query não traz.                                                                                                             |
+| 7   | TLS          | **Ponto aberto** — ver abaixo.                                                                                                                                         |
 
 ### Mapeamento de campos
 
-| REV J | Contrato interno | Coluna no banco |
-|---|---|---|
-| `device` | `id` | `device_id` |
-| `temperature.ds18b20_c` | `tmotor` | `temperatura_motor_c` |
-| `temperature.dht22_c` | `tamb` | `temperatura_ambiente_c` |
-| `humidity_percent` | `umid` | `umidade_ar_pct` |
-| `imu.tilt_deg` | `incl` | `inclinacao_graus` |
-| `imu.vibration_g` | `vibg` | `vibracao_g` |
-| `imu.ax_g/ay_g/az_g` | — | `accel_x_g/y_g/z_g` |
-| `wifi_rssi_dbm` | `rssi` | `rssi_wifi` |
-| `pressure.*` | `pressao` (só com calibração) | `pressao_adc`, `pressao_gpio_v`, `pressao_entrada_v`, `pressao_unidade` |
-| `sensors.*_ok` | — | `ds18b20_ok`, `dht22_ok`, `mpu6050_ok` |
-| `alert` | — | `alerta_dispositivo` |
-| `profile` | — | `perfil` |
-| `uptime_ms` | — | `uptime_ms` |
+| REV J                   | Contrato interno              | Coluna no banco                                                         |
+| ----------------------- | ----------------------------- | ----------------------------------------------------------------------- |
+| `device`                | `id`                          | `device_id`                                                             |
+| `temperature.ds18b20_c` | `tmotor`                      | `temperatura_motor_c`                                                   |
+| `temperature.dht22_c`   | `tamb`                        | `temperatura_ambiente_c`                                                |
+| `humidity_percent`      | `umid`                        | `umidade_ar_pct`                                                        |
+| `imu.tilt_deg`          | `incl`                        | `inclinacao_graus`                                                      |
+| `imu.vibration_g`       | `vibg`                        | `vibracao_g`                                                            |
+| `imu.ax_g/ay_g/az_g`    | —                             | `accel_x_g/y_g/z_g`                                                     |
+| `wifi_rssi_dbm`         | `rssi`                        | `rssi_wifi`                                                             |
+| `pressure.*`            | `pressao` (só com calibração) | `pressao_adc`, `pressao_gpio_v`, `pressao_entrada_v`, `pressao_unidade` |
+| `sensors.*_ok`          | —                             | `ds18b20_ok`, `dht22_ok`, `mpu6050_ok`                                  |
+| `alert`                 | —                             | `alerta_dispositivo`                                                    |
+| `profile`               | —                             | `perfil`                                                                |
+| `uptime_ms`             | —                             | `uptime_ms`                                                             |
 
 ### Três regras de honestidade embutidas na tradução
 
@@ -268,7 +270,7 @@ motivoDegradacao }`.
 
 - **Dois eixos combinados por noisy-or**: ambiental (água, chuva, solo, declive) e
   embarcado (inclinação, motor, pressão, vibração, CAN). Um trator pode se perder
-  atolando na margem *ou* fundindo o motor — um risco nunca cancela o outro.
+  atolando na margem _ou_ fundindo o motor — um risco nunca cancela o outro.
 - **Inclinação tem a maior severidade (95)**: tombamento é o sinistro de maior perda
   em máquina agrícola e o único que também é risco de vida.
 - **O eixo embarcado agrega por noisy-or, não por média.** Numa média, um motor a
@@ -296,17 +298,17 @@ motivoDegradacao }`.
 
 ### Plano de primeiro teste (relatório técnico, seção 12)
 
-| Etapa | Critério |
-|---|---|
-| Inspeção | polaridade e orientação de D1–D4, U1, U4, Q1 e capacitores |
-| Continuidade | sem curto entre VIN/GND, 5V/GND e 3V3/GND |
-| Energização | fonte de bancada limitada, começar em 12 V **sem o ESP32** |
-| Saída | confirmar +5 V, medir ripple, verificar aquecimento |
-| Módulo | instalar o ESP32 desligado; conferir 3V3 e consumo |
-| Sensores | conectar **um chicote por vez** |
-| CAN | testar com analisador ou nó conhecido, terminação correta |
-| 24 V | só depois de 12 V estável; repetir temperatura e ripple |
-| Transientes | laboratório e engenheiro responsável, ISO 7637-2 e ISO 16750-2 |
+| Etapa        | Critério                                                       |
+| ------------ | -------------------------------------------------------------- |
+| Inspeção     | polaridade e orientação de D1–D4, U1, U4, Q1 e capacitores     |
+| Continuidade | sem curto entre VIN/GND, 5V/GND e 3V3/GND                      |
+| Energização  | fonte de bancada limitada, começar em 12 V **sem o ESP32**     |
+| Saída        | confirmar +5 V, medir ripple, verificar aquecimento            |
+| Módulo       | instalar o ESP32 desligado; conferir 3V3 e consumo             |
+| Sensores     | conectar **um chicote por vez**                                |
+| CAN          | testar com analisador ou nó conhecido, terminação correta      |
+| 24 V         | só depois de 12 V estável; repetir temperatura e ripple        |
+| Transientes  | laboratório e engenheiro responsável, ISO 7637-2 e ISO 16750-2 |
 
 A ordem importa: energizar sem o ESP32 evita levar o módulo junto se o buck estiver
 com defeito de montagem, e um chicote por vez isola qual sensor derruba o barramento.

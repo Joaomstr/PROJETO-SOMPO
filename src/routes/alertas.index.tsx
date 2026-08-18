@@ -25,9 +25,16 @@ export const Route = createFileRoute("/alertas/")({
   head: () => ({
     meta: [
       { title: "Centro de alertas · Agro Risco" },
-      { name: "description", content: "Triagem de alertas de risco agrícola com severidade, contexto, recomendação, reconhecimento e trilha temporal." },
+      {
+        name: "description",
+        content:
+          "Triagem de alertas de risco agrícola com severidade, contexto, recomendação, reconhecimento e trilha temporal.",
+      },
       { property: "og:title", content: "Centro de alertas · Agro Risco" },
-      { property: "og:description", content: "Reconheça, classifique e investigue alertas de risco da frota agrícola." },
+      {
+        property: "og:description",
+        content: "Reconheça, classifique e investigue alertas de risco da frota agrícola.",
+      },
     ],
   }),
   component: Alertas,
@@ -62,7 +69,11 @@ function Alertas() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  const marcarAlertaReal = async (id: string, estadoNovo: string, classificacao?: string | null) => {
+  const marcarAlertaReal = async (
+    id: string,
+    estadoNovo: string,
+    classificacao?: string | null,
+  ) => {
     setAtualizandoReal(id);
     try {
       await atualizarAlertaReal({ data: { id, estado: estadoNovo, classificacao } });
@@ -75,7 +86,10 @@ function Alertas() {
   };
 
   const permitidas = estado.sessao?.usuario.fazendasPermitidas ?? [];
-  const escopo = useMemo(() => catalogo.EQUIPAMENTOS.filter((e) => permitidas.includes(e.fazendaId)), [permitidas]);
+  const escopo = useMemo(
+    () => catalogo.EQUIPAMENTOS.filter((e) => permitidas.includes(e.fazendaId)),
+    [permitidas],
+  );
   const ids = new Set(escopo.map((e) => e.id));
 
   const lista = estado.alertas
@@ -86,7 +100,9 @@ function Alertas() {
     .filter((a) => {
       if (!filtros.q) return true;
       const eq = catalogo.EQUIPAMENTOS.find((e) => e.id === a.equipamentoId);
-      return `${a.titulo} ${a.contexto} ${eq?.nome ?? ""}`.toLowerCase().includes(filtros.q.toLowerCase());
+      return `${a.titulo} ${a.contexto} ${eq?.nome ?? ""}`
+        .toLowerCase()
+        .includes(filtros.q.toLowerCase());
     });
 
   const atualizar = (patch: Partial<z.infer<typeof busca>>) =>
@@ -112,9 +128,16 @@ function Alertas() {
               baixarCSV(
                 "alertas.csv",
                 lista.map((a) => ({
-                  id: a.id, equipamento: catalogo.EQUIPAMENTOS.find((e) => e.id === a.equipamentoId)?.nome,
-                  severidade: a.severidade, estado: a.estado, criado_em: a.criadoEm, titulo: a.titulo,
-                  contexto: a.contexto, recomendacao: a.recomendacao, origem: a.origem, degradado: a.degradado,
+                  id: a.id,
+                  equipamento: catalogo.EQUIPAMENTOS.find((e) => e.id === a.equipamentoId)?.nome,
+                  severidade: a.severidade,
+                  estado: a.estado,
+                  criado_em: a.criadoEm,
+                  titulo: a.titulo,
+                  contexto: a.contexto,
+                  recomendacao: a.recomendacao,
+                  origem: a.origem,
+                  degradado: a.degradado,
                 })),
               )
             }
@@ -165,7 +188,9 @@ function Alertas() {
         >
           <option value="">Todas as unidades</option>
           {catalogo.FAZENDAS.filter((f) => permitidas.includes(f.id)).map((f) => (
-            <option key={f.id} value={f.id}>{f.nome}</option>
+            <option key={f.id} value={f.id}>
+              {f.nome}
+            </option>
           ))}
         </select>
         <span className="numero selo selo-neutro">{lista.length} alerta(s)</span>
@@ -192,15 +217,25 @@ function Alertas() {
           <Vazio
             titulo="Nenhum alerta corresponde aos filtros"
             descricao="Ajuste a busca ou limpe os filtros. Se nenhum alerta existir, a operação está dentro dos limiares configurados."
-            acao={<Botao tamanho="sm" onClick={() => void navigate({ search: {} })}>Limpar filtros</Botao>}
+            acao={
+              <Botao tamanho="sm" onClick={() => void navigate({ search: {} })}>
+                Limpar filtros
+              </Botao>
+            }
           />
         ) : (
           <div className="overflow-x-auto">
             <table className="tabela">
               <thead>
                 <tr>
-                  <th>Severidade</th><th>Alerta</th><th>Equipamento</th><th>Contexto</th>
-                  <th>Recomendação</th><th>Criado</th><th>Estado</th><th>Ações</th>
+                  <th>Severidade</th>
+                  <th>Alerta</th>
+                  <th>Equipamento</th>
+                  <th>Contexto</th>
+                  <th>Recomendação</th>
+                  <th>Criado</th>
+                  <th>Estado</th>
+                  <th>Ações</th>
                 </tr>
               </thead>
               <tbody>
@@ -208,29 +243,66 @@ function Alertas() {
                   const eq = catalogo.EQUIPAMENTOS.find((e) => e.id === a.equipamentoId);
                   return (
                     <tr key={a.id} className={a.degradado ? "faixa-simulada" : undefined}>
-                      <td><SeloSeveridade s={a.severidade} /></td>
+                      <td>
+                        <SeloSeveridade s={a.severidade} />
+                      </td>
                       <td className="max-w-[260px]">
-                        <Link to="/alertas/$id" params={{ id: a.id }} className="text-primary underline-offset-4 hover:underline">
+                        <Link
+                          to="/alertas/$id"
+                          params={{ id: a.id }}
+                          className="text-primary underline-offset-4 hover:underline"
+                        >
                           {a.titulo}
                         </Link>
-                        {a.degradado && <div className="mt-1"><SeloDegradado /></div>}
+                        {a.degradado && (
+                          <div className="mt-1">
+                            <SeloDegradado />
+                          </div>
+                        )}
                       </td>
                       <td>{eq?.nome}</td>
-                      <td className="max-w-[320px] truncate text-muted-foreground" title={a.contexto}>{a.contexto}</td>
+                      <td
+                        className="max-w-[320px] truncate text-muted-foreground"
+                        title={a.contexto}
+                      >
+                        {a.contexto}
+                      </td>
                       <td className="max-w-[220px] truncate">{a.recomendacao}</td>
-                      <td className="whitespace-nowrap text-muted-foreground" title={dataHora(a.criadoEm)}>{tempoRelativo(a.criadoEm)}</td>
-                      <td><span className="selo selo-neutro">{a.estado}</span></td>
+                      <td
+                        className="whitespace-nowrap text-muted-foreground"
+                        title={dataHora(a.criadoEm)}
+                      >
+                        {tempoRelativo(a.criadoEm)}
+                      </td>
+                      <td>
+                        <span className="selo selo-neutro">{a.estado}</span>
+                      </td>
                       <td>
                         <div className="flex gap-1">
                           {a.estado === "novo" && (
-                            <Botao tamanho="sm" onClick={() => motor?.atualizarAlerta(a.id, { estado: "reconhecido" }, "Alerta reconhecido")}>
+                            <Botao
+                              tamanho="sm"
+                              onClick={() =>
+                                motor?.atualizarAlerta(
+                                  a.id,
+                                  { estado: "reconhecido" },
+                                  "Alerta reconhecido",
+                                )
+                              }
+                            >
                               Reconhecer
                             </Botao>
                           )}
                           <Botao
                             tamanho="sm"
                             variante="fantasma"
-                            onClick={() => motor?.atualizarAlerta(a.id, { estado: "descartado", classificacao: "falso_positivo" }, "Classificado como falso positivo")}
+                            onClick={() =>
+                              motor?.atualizarAlerta(
+                                a.id,
+                                { estado: "descartado", classificacao: "falso_positivo" },
+                                "Classificado como falso positivo",
+                              )
+                            }
                           >
                             Falso positivo
                           </Botao>
@@ -249,10 +321,16 @@ function Alertas() {
         <Painel
           titulo="Alertas reais recebidos de campo"
           semCorpo
-          acoes={carregandoReais ? undefined : <span className="numero selo selo-baixo">{alertasReais.length}</span>}
+          acoes={
+            carregandoReais ? undefined : (
+              <span className="numero selo selo-baixo">{alertasReais.length}</span>
+            )
+          }
         >
           {erroReais && (
-            <p className="m-3 rounded-md border border-risco-critico/40 bg-risco-critico-fraco px-3 py-2 text-xs text-risco-critico">{erroReais}</p>
+            <p className="m-3 rounded-md border border-risco-critico/40 bg-risco-critico-fraco px-3 py-2 text-xs text-risco-critico">
+              {erroReais}
+            </p>
           )}
           {carregandoReais ? (
             <p className="p-4 text-sm text-muted-foreground">Carregando…</p>
@@ -266,30 +344,62 @@ function Alertas() {
               <table className="tabela">
                 <thead>
                   <tr>
-                    <th>Severidade</th><th>Título</th><th>Dispositivo</th><th>Contexto</th>
-                    <th>Criado</th><th>Origem</th><th>Estado</th><th>Ações</th>
+                    <th>Severidade</th>
+                    <th>Título</th>
+                    <th>Dispositivo</th>
+                    <th>Contexto</th>
+                    <th>Criado</th>
+                    <th>Origem</th>
+                    <th>Estado</th>
+                    <th>Ações</th>
                   </tr>
                 </thead>
                 <tbody>
                   {alertasReais.map((a) => (
                     <tr key={a.id} className={a.degradado ? "faixa-simulada" : undefined}>
-                      <td><SeloSeveridade s={a.severidade as Alerta["severidade"]} /></td>
-                      <td className="max-w-[220px] truncate" title={a.titulo}>{a.titulo}</td>
+                      <td>
+                        <SeloSeveridade s={a.severidade as Alerta["severidade"]} />
+                      </td>
+                      <td className="max-w-[220px] truncate" title={a.titulo}>
+                        {a.titulo}
+                      </td>
                       <td className="numero">{a.device_id}</td>
-                      <td className="max-w-[280px] truncate text-muted-foreground" title={a.contexto}>{a.contexto}</td>
-                      <td className="whitespace-nowrap text-muted-foreground" title={dataHora(a.criado_em)}>{tempoRelativo(a.criado_em)}</td>
-                      <td><SeloOrigem origem="real" /></td>
-                      <td><span className="selo selo-neutro">{a.estado}</span></td>
+                      <td
+                        className="max-w-[280px] truncate text-muted-foreground"
+                        title={a.contexto}
+                      >
+                        {a.contexto}
+                      </td>
+                      <td
+                        className="whitespace-nowrap text-muted-foreground"
+                        title={dataHora(a.criado_em)}
+                      >
+                        {tempoRelativo(a.criado_em)}
+                      </td>
+                      <td>
+                        <SeloOrigem origem="real" />
+                      </td>
+                      <td>
+                        <span className="selo selo-neutro">{a.estado}</span>
+                      </td>
                       <td>
                         <div className="flex gap-1">
                           {a.estado === "novo" && (
-                            <Botao tamanho="sm" disabled={atualizandoReal === a.id} onClick={() => void marcarAlertaReal(a.id, "reconhecido")}>
+                            <Botao
+                              tamanho="sm"
+                              disabled={atualizandoReal === a.id}
+                              onClick={() => void marcarAlertaReal(a.id, "reconhecido")}
+                            >
                               Reconhecer
                             </Botao>
                           )}
                           <Botao
-                            tamanho="sm" variante="fantasma" disabled={atualizandoReal === a.id}
-                            onClick={() => void marcarAlertaReal(a.id, "descartado", "falso_positivo")}
+                            tamanho="sm"
+                            variante="fantasma"
+                            disabled={atualizandoReal === a.id}
+                            onClick={() =>
+                              void marcarAlertaReal(a.id, "descartado", "falso_positivo")
+                            }
                           >
                             Falso positivo
                           </Botao>

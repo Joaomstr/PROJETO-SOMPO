@@ -63,7 +63,15 @@ export interface RespostaRota {
 
 export const obterRota = createServerFn({ method: "GET" })
   .middleware([requireSupabaseAuth])
-  .inputValidator((d: { origemLat: number; origemLon: number; destinoLat: number; destinoLon: number; base?: string }) => d)
+  .inputValidator(
+    (d: {
+      origemLat: number;
+      origemLon: number;
+      destinoLat: number;
+      destinoLon: number;
+      base?: string;
+    }) => d,
+  )
   .handler(async ({ data }): Promise<RespostaRota> => {
     const base = (data.base || OSRM_PADRAO).replace(/\/$/, "");
     const url =
@@ -72,7 +80,11 @@ export const obterRota = createServerFn({ method: "GET" })
     try {
       const r = await comTempo(url, 10000);
       const j = (await r.json()) as {
-        routes?: Array<{ distance: number; duration: number; geometry: { coordinates: [number, number][] } }>;
+        routes?: Array<{
+          distance: number;
+          duration: number;
+          geometry: { coordinates: [number, number][] };
+        }>;
       };
       const rota = j.routes?.[0];
       if (!rota) throw new Error("OSRM não retornou rota entre os pontos informados.");
@@ -86,8 +98,11 @@ export const obterRota = createServerFn({ method: "GET" })
       };
     } catch (e) {
       return {
-        distanciaM: 0, duracaoS: 0, geometria: [],
-        fonte: "OSRM indisponível", degradado: true,
+        distanciaM: 0,
+        duracaoS: 0,
+        geometria: [],
+        fonte: "OSRM indisponível",
+        degradado: true,
         detalhe: e instanceof Error ? e.message : "erro desconhecido",
       };
     }
@@ -110,24 +125,38 @@ export const listarGeofences = createServerFn({ method: "GET" })
 
 export const salvarGeofence = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
-  .inputValidator((d: {
-    fazendaId: string; nome: string; tipo: string; pontos: Array<[number, number]>; fonte: "overpass" | "manual";
-  }) => d)
+  .inputValidator(
+    (d: {
+      fazendaId: string;
+      nome: string;
+      tipo: string;
+      pontos: Array<[number, number]>;
+      fonte: "overpass" | "manual";
+    }) => d,
+  )
   .handler(async ({ data, context }) => {
     await exigirAdmin(context);
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
     const { data: linha, error } = await supabaseAdmin
       .from("geofences")
       .insert({
-        fazenda_id: data.fazendaId, nome: data.nome, tipo: data.tipo,
-        pontos: data.pontos as never, fonte: data.fonte, criado_por: context.userId,
+        fazenda_id: data.fazendaId,
+        nome: data.nome,
+        tipo: data.tipo,
+        pontos: data.pontos as never,
+        fonte: data.fonte,
+        criado_por: context.userId,
       })
       .select("*")
       .single();
     if (error) throw new Error(error.message);
     await supabaseAdmin.from("auditoria").insert({
-      ator: context.userId, perfil: "admin", tipo: "config", entidade: "geofences",
-      entidade_id: linha.id, resumo: `Geofence "${data.nome}" criada para ${data.fazendaId} (fonte: ${data.fonte})`,
+      ator: context.userId,
+      perfil: "admin",
+      tipo: "config",
+      entidade: "geofences",
+      entidade_id: linha.id,
+      resumo: `Geofence "${data.nome}" criada para ${data.fazendaId} (fonte: ${data.fonte})`,
       chave: `geo-${linha.id}-${Date.now()}`,
     });
     return linha;
@@ -139,11 +168,18 @@ export const removerGeofence = createServerFn({ method: "POST" })
   .handler(async ({ data, context }) => {
     await exigirAdmin(context);
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
-    const { error } = await supabaseAdmin.from("geofences").update({ ativo: false }).eq("id", data.id);
+    const { error } = await supabaseAdmin
+      .from("geofences")
+      .update({ ativo: false })
+      .eq("id", data.id);
     if (error) throw new Error(error.message);
     await supabaseAdmin.from("auditoria").insert({
-      ator: context.userId, perfil: "admin", tipo: "config", entidade: "geofences",
-      entidade_id: data.id, resumo: "Geofence desativada",
+      ator: context.userId,
+      perfil: "admin",
+      tipo: "config",
+      entidade: "geofences",
+      entidade_id: data.id,
+      resumo: "Geofence desativada",
       chave: `geo-rm-${data.id}-${Date.now()}`,
     });
     return { ok: true as const };

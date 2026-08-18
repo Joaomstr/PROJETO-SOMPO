@@ -23,7 +23,9 @@ export interface ItemPrioridade {
   degradado: boolean;
 }
 
-export function tendenciaDe(hist: Array<{ em: string; score: number }>): "piorando" | "estavel" | "melhorando" {
+export function tendenciaDe(
+  hist: Array<{ em: string; score: number }>,
+): "piorando" | "estavel" | "melhorando" {
   if (hist.length < 4) return "estavel";
   const ult = hist.slice(-4).map((h) => h.score);
   const delta = ult[ult.length - 1]! - ult[0]!;
@@ -41,13 +43,21 @@ export function priorizar(
   return estados
     .map((e) => {
       const eq = equipamentos.find((x) => x.id === e.equipamentoId)!;
-      const abertos = alertas.filter((a) => a.equipamentoId === e.equipamentoId && a.estado === "novo");
-      const bonusAlerta = abertos.reduce((a, x) => a + (x.severidade === "critico" ? 12 : x.severidade === "alto" ? 7 : 2), 0);
-      const bonusTendencia = e.tendencia === "piorando" ? 10 : e.tendencia === "melhorando" ? -5 : 0;
+      const abertos = alertas.filter(
+        (a) => a.equipamentoId === e.equipamentoId && a.estado === "novo",
+      );
+      const bonusAlerta = abertos.reduce(
+        (a, x) => a + (x.severidade === "critico" ? 12 : x.severidade === "alto" ? 7 : 2),
+        0,
+      );
+      const bonusTendencia =
+        e.tendencia === "piorando" ? 10 : e.tendencia === "melhorando" ? -5 : 0;
       const bonusValor = Math.min(6, eq.valorSeguradoBRL / 100000);
       const penalidadeOffline = e.online ? 0 : 4;
       const prioridade = Number(
-        (e.avaliacao.score + bonusAlerta + bonusTendencia + bonusValor + penalidadeOffline).toFixed(1),
+        (e.avaliacao.score + bonusAlerta + bonusTendencia + bonusValor + penalidadeOffline).toFixed(
+          1,
+        ),
       );
       const motivos: string[] = [`score ${e.avaliacao.score}`];
       if (e.tendencia === "piorando") motivos.push("tendência de piora nos últimos ciclos");
@@ -55,16 +65,23 @@ export function priorizar(
       if (!e.online) motivos.push("dispositivo sem contato");
       if (e.avaliacao.degradado) motivos.push("avaliação com dado degradado");
       return {
-        equipamentoId: e.equipamentoId, prioridade,
-        motivo: motivos.join(" · "), tendencia: e.tendencia,
-        confianca: e.avaliacao.confianca, degradado: e.avaliacao.degradado,
+        equipamentoId: e.equipamentoId,
+        prioridade,
+        motivo: motivos.join(" · "),
+        tendencia: e.tendencia,
+        confianca: e.avaliacao.confianca,
+        degradado: e.avaliacao.degradado,
       };
     })
     .sort((a, b) => b.prioridade - a.prioridade);
 }
 
 /** Detecta deterioração antes do limiar crítico (US-I2). */
-export function detectarDeterioracao(estados: EstadoEquipamento[], equipamentos: Equipamento[], p: Politicas): AcaoIA[] {
+export function detectarDeterioracao(
+  estados: EstadoEquipamento[],
+  equipamentos: Equipamento[],
+  p: Politicas,
+): AcaoIA[] {
   const saida: AcaoIA[] = [];
   for (const e of estados) {
     if (e.tendencia !== "piorando" || e.avaliacao.score >= p.limiarCritico) continue;
@@ -72,7 +89,9 @@ export function detectarDeterioracao(estados: EstadoEquipamento[], equipamentos:
     const hist = e.historicoScore.slice(-4);
     const delta = Number((hist[hist.length - 1]!.score - hist[0]!.score).toFixed(1));
     saida.push({
-      id: id("ia"), criadoEm: new Date().toISOString(), equipamentoId: e.equipamentoId,
+      id: id("ia"),
+      criadoEm: new Date().toISOString(),
+      equipamentoId: e.equipamentoId,
       tipo: "deterioracao",
       titulo: `${eq.nome} piorando (+${delta} pontos em ${hist.length} ciclos)`,
       justificativa:
@@ -80,7 +99,10 @@ export function detectarDeterioracao(estados: EstadoEquipamento[], equipamentos:
         `Driver dominante atual: ${e.avaliacao.drivers[0]!.rotulo} (${e.avaliacao.drivers[0]!.valor} ${e.avaliacao.drivers[0]!.unidade}).`,
       insumos: [
         `histórico de score: ${hist.map((h) => h.score).join(" → ")}`,
-        `features: ${e.avaliacao.drivers.slice(0, 3).map((d) => `${d.rotulo}=${d.valor}${d.unidade}`).join("; ")}`,
+        `features: ${e.avaliacao.drivers
+          .slice(0, 3)
+          .map((d) => `${d.rotulo}=${d.valor}${d.unidade}`)
+          .join("; ")}`,
         `origem dos dados: ${e.avaliacao.origem}`,
       ],
       confianca: Number((e.avaliacao.confianca * 0.9).toFixed(2)),
@@ -108,14 +130,16 @@ export function agruparAlertas(alertas: Alerta[], estados: EstadoEquipamento[]):
     if (lista.length < 3) continue;
     const [, driver] = chave.split("::");
     saida.push({
-      id: id("ia"), criadoEm: new Date().toISOString(),
+      id: id("ia"),
+      criadoEm: new Date().toISOString(),
       tipo: "agrupamento",
       titulo: `${lista.length} alertas correlatos: ${driver}`,
       justificativa: `Os alertas compartilham a mesma fazenda e o mesmo driver dominante, indicando causa ambiental comum e não falhas isoladas.`,
       insumos: lista.map((a) => `${a.id} · ${a.titulo}`),
       confianca: 0.78,
       versaoLogica: VERSAO_LOGICA_IA,
-      acaoSugerida: "Tratar como um único incidente de fazenda e emitir uma orientação coletiva, reduzindo fadiga de notificação.",
+      acaoSugerida:
+        "Tratar como um único incidente de fazenda e emitir uma orientação coletiva, reduzindo fadiga de notificação.",
       estado: "pendente",
       degradado: lista.some((a) => a.degradado),
     });
@@ -124,26 +148,38 @@ export function agruparAlertas(alertas: Alerta[], estados: EstadoEquipamento[]):
 }
 
 /** Sinaliza prováveis falsos positivos e baixa confiabilidade (US-I5). */
-export function sinalizarBaixaConfianca(estados: EstadoEquipamento[], equipamentos: Equipamento[]): AcaoIA[] {
+export function sinalizarBaixaConfianca(
+  estados: EstadoEquipamento[],
+  equipamentos: Equipamento[],
+): AcaoIA[] {
   return estados
-    .filter((e) => e.avaliacao.degradado || e.avaliacao.confianca < 0.6 || e.telemetria.posicaoFallback)
+    .filter(
+      (e) => e.avaliacao.degradado || e.avaliacao.confianca < 0.6 || e.telemetria.posicaoFallback,
+    )
     .filter((e) => e.avaliacao.score >= 55)
     .map((e) => {
       const eq = equipamentos.find((x) => x.id === e.equipamentoId)!;
       const motivos = [
         e.telemetria.posicaoFallback ? "posição em fallback (última válida reutilizada)" : null,
-        e.avaliacao.degradado ? `dado ambiental degradado: ${e.avaliacao.motivoDegradacao ?? "fonte indisponível"}` : null,
-        e.avaliacao.confianca < 0.6 ? `confiança do modelo em ${(e.avaliacao.confianca * 100).toFixed(0)}%` : null,
+        e.avaliacao.degradado
+          ? `dado ambiental degradado: ${e.avaliacao.motivoDegradacao ?? "fonte indisponível"}`
+          : null,
+        e.avaliacao.confianca < 0.6
+          ? `confiança do modelo em ${(e.avaliacao.confianca * 100).toFixed(0)}%`
+          : null,
       ].filter(Boolean) as string[];
       return {
-        id: id("ia"), criadoEm: new Date().toISOString(), equipamentoId: e.equipamentoId,
+        id: id("ia"),
+        criadoEm: new Date().toISOString(),
+        equipamentoId: e.equipamentoId,
         tipo: "falso_positivo",
         titulo: `Confiabilidade reduzida em ${eq.nome}`,
         justificativa: `O score ${e.avaliacao.score} pode estar superestimado. Motivos: ${motivos.join("; ")}. A IA não afirma ausência de risco — apenas sinaliza que a evidência é insuficiente para conclusão firme.`,
         insumos: motivos,
         confianca: 0.55,
         versaoLogica: VERSAO_LOGICA_IA,
-        acaoSugerida: "Confirmar a posição com o condutor antes de escalar o alerta; considerar diagnóstico do dispositivo.",
+        acaoSugerida:
+          "Confirmar a posição com o condutor antes de escalar o alerta; considerar diagnóstico do dispositivo.",
         estado: "pendente",
         degradado: true,
       } satisfies AcaoIA;
@@ -191,7 +227,10 @@ export function resumirOperacao(
     executivo:
       `Score médio da frota em ${media}. ` +
       (criticos.length
-        ? `Exposição imediata concentrada em ${criticos.slice(0, 3).map((e) => nome(e.equipamentoId)).join(", ")}, majoritariamente por proximidade de corpos d'água com solo saturado. `
+        ? `Exposição imediata concentrada em ${criticos
+            .slice(0, 3)
+            .map((e) => nome(e.equipamentoId))
+            .join(", ")}, majoritariamente por proximidade de corpos d'água com solo saturado. `
         : "Nenhuma exposição crítica ativa. ") +
       `${naoReconhecidos.length} alerta(s) aguardando reconhecimento e ${offline.length} dispositivo(s) sem contato. ` +
       `Avaliação produzida por modelo treinado com dados sintéticos — não constitui estimativa atuarial.`,
@@ -200,15 +239,30 @@ export function resumirOperacao(
         ? `Priorize ${nome(criticos[0]!.equipamentoId)}: ${criticos[0]!.avaliacao.recomendacao.acao.toLowerCase()}. `
         : "") +
       (piorando.length
-        ? `${piorando.length} equipamento(s) em deterioração antes do limiar crítico (${p.limiarCritico}): ${piorando.slice(0, 3).map((e) => nome(e.equipamentoId)).join(", ")}. `
+        ? `${piorando.length} equipamento(s) em deterioração antes do limiar crítico (${p.limiarCritico}): ${piorando
+            .slice(0, 3)
+            .map((e) => nome(e.equipamentoId))
+            .join(", ")}. `
         : "Nenhuma tendência de piora relevante. ") +
-      (offline.length ? `Verificar conectividade de ${offline.slice(0, 3).map((e) => nome(e.equipamentoId)).join(", ")}.` : ""),
+      (offline.length
+        ? `Verificar conectividade de ${offline
+            .slice(0, 3)
+            .map((e) => nome(e.equipamentoId))
+            .join(", ")}.`
+        : ""),
     tecnico:
       `Limiar moderado/alto/crítico = ${p.limiarModerado}/${p.limiarAlto}/${p.limiarCritico}. ` +
       `${degradados.length} avaliação(ões) com fonte ambiental degradada ou cache expirado. ` +
-      `Drivers dominantes agregados: ${contarDrivers(estados).slice(0, 3).map(([d, n]) => `${d} (${n})`).join(", ") || "n/d"}.`,
+      `Drivers dominantes agregados: ${
+        contarDrivers(estados)
+          .slice(0, 3)
+          .map(([d, n]) => `${d} (${n})`)
+          .join(", ") || "n/d"
+      }.`,
     destaques: [
-      ...criticos.slice(0, 4).map((e) => `CRÍTICO · ${nome(e.equipamentoId)} · ${e.avaliacao.drivers[0]!.rotulo}`),
+      ...criticos
+        .slice(0, 4)
+        .map((e) => `CRÍTICO · ${nome(e.equipamentoId)} · ${e.avaliacao.drivers[0]!.rotulo}`),
       ...piorando.slice(0, 3).map((e) => `PIORANDO · ${nome(e.equipamentoId)}`),
       ...offline.slice(0, 2).map((e) => `SEM CONTATO · ${nome(e.equipamentoId)}`),
     ],
@@ -237,14 +291,20 @@ export function gerarAcoesProativas(
   p: Politicas,
 ): AcaoIA[] {
   const acoes: AcaoIA[] = [];
-  for (const e of estados.filter((x) => x.avaliacao.faixa === "critico" || x.avaliacao.faixa === "alto")) {
+  for (const e of estados.filter(
+    (x) => x.avaliacao.faixa === "critico" || x.avaliacao.faixa === "alto",
+  )) {
     const eq = equipamentos.find((x) => x.id === e.equipamentoId)!;
     acoes.push({
-      id: id("ia"), criadoEm: new Date().toISOString(), equipamentoId: e.equipamentoId,
+      id: id("ia"),
+      criadoEm: new Date().toISOString(),
+      equipamentoId: e.equipamentoId,
       tipo: "recomendacao",
       titulo: `${eq.nome}: ${e.avaliacao.recomendacao.acao}`,
       justificativa: e.avaliacao.recomendacao.detalheOperacional,
-      insumos: e.avaliacao.drivers.slice(0, 3).map((d) => `${d.rotulo} = ${d.valor} ${d.unidade} (contribuição ${d.contribuicao})`),
+      insumos: e.avaliacao.drivers
+        .slice(0, 3)
+        .map((d) => `${d.rotulo} = ${d.valor} ${d.unidade} (contribuição ${d.contribuicao})`),
       confianca: e.avaliacao.confianca,
       versaoLogica: VERSAO_LOGICA_IA,
       acaoSugerida: `Notificar ${eq.condutor} e registrar check-in de execução.`,

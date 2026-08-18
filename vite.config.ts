@@ -1,10 +1,8 @@
-// @lovable.dev/vite-tanstack-config already includes the following — do NOT add them manually
-// or the app will break with duplicate plugins:
-//   - TanStack devtools (dev-only, first), tanstackStart, viteReact, tailwindcss, tsConfigPaths,
-//     nitro (build-only using cloudflare as a default target), VITE_* env injection, @ path alias,
-//     React/TanStack dedupe, error logger plugins, and sandbox detection (port/host/strictPort).
-// You can pass additional config via defineConfig({ vite: { ... }, etc... }) if needed.
-import { defineConfig } from "@lovable.dev/vite-tanstack-config";
+import { defineConfig, type PluginOption } from "vite";
+import { tanstackStart } from "@tanstack/react-start/plugin/vite";
+import viteReact from "@vitejs/plugin-react";
+import tailwindcss from "@tailwindcss/vite";
+import tsConfigPaths from "vite-tsconfig-paths";
 
 /**
  * Alinha o Supabase do navegador com o do servidor.
@@ -48,19 +46,54 @@ function definesDoSupabase(): Record<string, string> {
   return define;
 }
 
-export default defineConfig({
-  tanstackStart: {
-    // Redirect TanStack Start's bundled server entry to src/server.ts (our SSR error wrapper).
-    // nitro/vite builds from this
-    server: { entry: "server" },
-  },
-  vite: {
+export default defineConfig(async ({ command }) => {
+  const plugins: PluginOption[] = [
+    tailwindcss(),
+    tsConfigPaths({ projects: ["./tsconfig.json"] }),
+    // Redireciona a entrada de servidor do TanStack Start para src/server.ts
+    // (nosso invólucro de erro de SSR) — o nitro compila a partir dela.
+    tanstackStart({ server: { entry: "server" } }),
+  ];
+
+  if (command === "build") {
+    // O nitro escolhe o alvo sozinho: na Vercel (env VERCEL) gera o Build
+    // Output API; localmente gera node-server para `vite preview`/self-host.
+    const { nitro } = await import("nitro/vite");
+    plugins.push(nitro());
+  }
+
+  plugins.push(viteReact());
+
+  return {
     define: definesDoSupabase(),
-    // O @react-three/fiber mantém o próprio reconciler e, sem isto, acaba
-    // resolvendo uma segunda cópia do React — o que derruba o Canvas com
-    // "Invalid hook call" assim que ele monta. Deduplicar resolve na raiz;
-    // pré-empacotar evita que o import dinâmico da cena crie outro grafo.
-    resolve: { dedupe: ["react", "react-dom", "three", "@react-three/fiber"] },
-    optimizeDeps: { include: ["three", "@react-three/fiber", "react", "react-dom"] },
-  },
+    resolve: {
+      alias: { "@": `${process.cwd()}/src` },
+      // O @react-three/fiber mantém o próprio reconciler e, sem isto, acaba
+      // resolvendo uma segunda cópia do React — o que derruba o Canvas com
+      // "Invalid hook call" assim que ele monta. Deduplicar resolve na raiz.
+      dedupe: [
+        "react",
+        "react-dom",
+        "react/jsx-runtime",
+        "react/jsx-dev-runtime",
+        "@tanstack/react-query",
+        "@tanstack/query-core",
+        "three",
+        "@react-three/fiber",
+      ],
+    },
+    optimizeDeps: {
+      include: [
+        "react",
+        "react-dom",
+        "react-dom/client",
+        "react/jsx-runtime",
+        "react/jsx-dev-runtime",
+        "three",
+        "@react-three/fiber",
+      ],
+    },
+    server: { host: "::", port: 8080 },
+    plugins,
+  };
 });

@@ -13,16 +13,29 @@ export const Route = createFileRoute("/")({
   head: () => ({
     meta: [
       { title: "Entrar · Agro Risco | Farm Guardian AI" },
-      { name: "description", content: "Acesso administrativo único da plataforma de gestão de risco de equipamentos agrícolas segurados." },
+      {
+        name: "description",
+        content:
+          "Acesso administrativo único da plataforma de gestão de risco de equipamentos agrícolas segurados.",
+      },
       { property: "og:title", content: "Entrar · Agro Risco | Farm Guardian AI" },
-      { property: "og:description", content: "Plataforma AI-first de risco para equipamentos agrícolas: telemetria, score explicável, alertas e auditoria." },
+      {
+        property: "og:description",
+        content:
+          "Plataforma AI-first de risco para equipamentos agrícolas: telemetria, score explicável, alertas e auditoria.",
+      },
     ],
   }),
   component: Login,
 });
 
 const ROLE_PARA_PERFIL: Record<string, Perfil> = {
-  superadmin: "admin", admin: "admin", gestor: "gestor", analista: "analista", tecnico: "tecnico", condutor: "condutor",
+  superadmin: "admin",
+  admin: "admin",
+  gestor: "gestor",
+  analista: "analista",
+  tecnico: "tecnico",
+  condutor: "condutor",
 };
 
 function Login() {
@@ -93,7 +106,9 @@ function Login() {
         return;
       }
       if (!meu.papeis.length) {
-        setErro("Este usuário não tem nenhum papel atribuído na plataforma. Peça a um superadmin para liberar acesso em /usuarios.");
+        setErro(
+          "Este usuário não tem nenhum papel atribuído na plataforma. Peça a um superadmin para liberar acesso em /usuarios.",
+        );
         await supabase.auth.signOut();
         return;
       }
@@ -104,12 +119,11 @@ function Login() {
           : meu.papeis[0]!;
       const perfilView = ROLE_PARA_PERFIL[papelPrincipal] ?? "gestor";
       const ehGestaoAmpla = papelPrincipal === "superadmin" || papelPrincipal === "admin";
-      const fazendasPermitidas =
-        meu.perfil?.fazendas_permitidas?.length
-          ? meu.perfil.fazendas_permitidas
-          : ehGestaoAmpla
-            ? catalogo.FAZENDAS.map((f) => f.id)
-            : [];
+      const fazendasPermitidas = meu.perfil?.fazendas_permitidas?.length
+        ? meu.perfil.fazendas_permitidas
+        : ehGestaoAmpla
+          ? catalogo.FAZENDAS.map((f) => f.id)
+          : [];
 
       const usuario: Usuario = {
         id: data.session.user.id,
@@ -137,13 +151,15 @@ function Login() {
         </div>
         <div className="max-w-lg">
           <h1 className="text-3xl font-semibold leading-tight">
-            Prevenção de perdas em equipamentos agrícolas segurados, com telemetria de baixo custo e IA explicável.
+            Prevenção de perdas em equipamentos agrícolas segurados, com telemetria de baixo custo e
+            IA explicável.
           </h1>
           <p className="mt-4 text-sm text-muted-foreground">
-            Tratores antigos sem telemetria nativa recebem um módulo ESP32 com GNSS e IMU alimentado pela bateria de 12 V.
-            A telemetria chega ao endpoint de ingestão real, é enriquecida com dados ambientais abertos (Open-Meteo,
-            Overpass, Nominatim) e transformada em score de risco explicável, alerta e recomendação acionável — com ou
-            sem IA generativa configurada.
+            Tratores antigos sem telemetria nativa recebem um módulo ESP32 com GNSS e IMU alimentado
+            pela bateria de 12 V. A telemetria chega ao endpoint de ingestão real, é enriquecida com
+            dados ambientais abertos (Open-Meteo, Overpass, Nominatim) e transformada em score de
+            risco explicável, alerta e recomendação acionável — com ou sem IA generativa
+            configurada.
           </p>
           <ul className="mt-6 space-y-2 text-sm text-muted-foreground">
             <li>• Eixo do MVP: proximidade de água e terreno crítico</li>
@@ -152,8 +168,8 @@ function Login() {
           </ul>
         </div>
         <p className="flex items-center gap-2 text-xs text-muted-foreground">
-          <FlaskConical className="size-4 text-simulado" aria-hidden />
-          O modelo de score foi calibrado com dados sintéticos e não constitui estimativa atuarial.
+          <FlaskConical className="size-4 text-simulado" aria-hidden />O modelo de score foi
+          calibrado com dados sintéticos e não constitui estimativa atuarial.
         </p>
       </section>
 
@@ -161,8 +177,8 @@ function Login() {
         <div className="w-full max-w-md">
           <h2 className="text-xl font-semibold">Acesso administrativo</h2>
           <p className="mt-1 text-xs text-muted-foreground">
-            Login único, real, autenticado via Supabase Auth. Não há cadastro público — credenciais são emitidas pelo
-            superadmin.
+            Login único, real, autenticado via Supabase Auth. Não há cadastro público — credenciais
+            são emitidas pelo superadmin.
           </p>
 
           <form className="mt-5 space-y-3" onSubmit={(e) => void entrar(e)}>
@@ -190,19 +206,28 @@ function Login() {
               />
             </label>
             {erro && (
-              <p role="alert" className="rounded-md border border-risco-critico/40 bg-risco-critico-fraco px-3 py-2 text-xs text-risco-critico">
+              <p
+                role="alert"
+                className="rounded-md border border-risco-critico/40 bg-risco-critico-fraco px-3 py-2 text-xs text-risco-critico"
+              >
                 {erro}
               </p>
             )}
             <Botao type="submit" variante="primario" className="w-full" disabled={carregando}>
-              {carregando ? <Loader2 className="size-4 animate-spin" aria-hidden /> : <>Entrar <ArrowRight className="size-4" aria-hidden /></>}
+              {carregando ? (
+                <Loader2 className="size-4 animate-spin" aria-hidden />
+              ) : (
+                <>
+                  Entrar <ArrowRight className="size-4" aria-hidden />
+                </>
+              )}
             </Botao>
           </form>
 
           {padraoEmUso && (
             <div className="mt-4 rounded-md border border-risco-moderado/40 bg-risco-moderado-fraco px-3 py-2 text-[11px] text-risco-moderado">
-              <strong>Acesso local com credencial de fábrica.</strong> Ela viaja no código público do site — enquanto
-              não for trocada em{" "}
+              <strong>Acesso local com credencial de fábrica.</strong> Ela viaja no código público
+              do site — enquanto não for trocada em{" "}
               <Link to="/acesso-local" className="underline underline-offset-2">
                 /acesso-local
               </Link>
@@ -211,10 +236,16 @@ function Login() {
           )}
 
           <div className="mt-6 flex items-center justify-between text-xs">
-            <Link to="/recuperar-acesso" className="text-primary underline-offset-4 hover:underline">
+            <Link
+              to="/recuperar-acesso"
+              className="text-primary underline-offset-4 hover:underline"
+            >
               Esqueci minha senha
             </Link>
-            <Link to="/documentacao" className="text-muted-foreground underline-offset-4 hover:underline">
+            <Link
+              to="/documentacao"
+              className="text-muted-foreground underline-offset-4 hover:underline"
+            >
               Documentação do projeto
             </Link>
           </div>

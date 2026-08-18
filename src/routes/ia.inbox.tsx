@@ -12,9 +12,17 @@ export const Route = createFileRoute("/ia/inbox")({
   head: () => ({
     meta: [
       { title: "Inbox de ações da IA · Agro Risco" },
-      { name: "description", content: "Fila de recomendações da IA para aceitar, rejeitar ou ignorar, com justificativa, insumos, confiança e registro em auditoria." },
+      {
+        name: "description",
+        content:
+          "Fila de recomendações da IA para aceitar, rejeitar ou ignorar, com justificativa, insumos, confiança e registro em auditoria.",
+      },
       { property: "og:title", content: "Inbox de ações da IA · Agro Risco" },
-      { property: "og:description", content: "Decisões humanas sobre recomendações automáticas, sempre reversíveis e rastreáveis." },
+      {
+        property: "og:description",
+        content:
+          "Decisões humanas sobre recomendações automáticas, sempre reversíveis e rastreáveis.",
+      },
     ],
   }),
   component: Inbox,
@@ -51,10 +59,17 @@ function Inbox() {
               baixarCSV(
                 "acoes-ia.csv",
                 lista.map((a) => ({
-                  id: a.id, criado_em: a.criadoEm, tipo: a.tipo, titulo: a.titulo,
-                  equipamento: catalogo.EQUIPAMENTOS.find((e) => e.id === a.equipamentoId)?.nome ?? "-",
-                  confianca: a.confianca, estado: a.estado, justificativa: a.justificativa,
-                  acao_sugerida: a.acaoSugerida, versao: a.versaoLogica,
+                  id: a.id,
+                  criado_em: a.criadoEm,
+                  tipo: a.tipo,
+                  titulo: a.titulo,
+                  equipamento:
+                    catalogo.EQUIPAMENTOS.find((e) => e.id === a.equipamentoId)?.nome ?? "-",
+                  confianca: a.confianca,
+                  estado: a.estado,
+                  justificativa: a.justificativa,
+                  acao_sugerida: a.acaoSugerida,
+                  versao: a.versaoLogica,
                 })),
               )
             }
@@ -73,7 +88,9 @@ function Inbox() {
           >
             {f.rotulo}
             <span className="numero ml-1">
-              {f.id === "todas" ? estado.acoesIA.length : estado.acoesIA.filter((a) => a.estado === f.id).length}
+              {f.id === "todas"
+                ? estado.acoesIA.length
+                : estado.acoesIA.filter((a) => a.estado === f.id).length}
             </span>
           </button>
         ))}
@@ -96,7 +113,9 @@ function Inbox() {
                   <div className="min-w-0 flex-1">
                     <div className="flex flex-wrap items-center gap-2">
                       <SeloIA texto={a.tipo.replace("_", " ")} />
-                      <span className="selo selo-neutro">confiança {Math.round(a.confianca * 100)}%</span>
+                      <span className="selo selo-neutro">
+                        confiança {Math.round(a.confianca * 100)}%
+                      </span>
                       {a.degradado && <span className="selo selo-degradado">dado degradado</span>}
                       <span
                         className={`selo ${a.estado === "aceita" ? "selo-baixo" : a.estado === "rejeitada" ? "selo-critico" : a.estado === "ignorada" ? "selo-neutro" : "selo-moderado"}`}
@@ -110,7 +129,11 @@ function Inbox() {
                       <span className="font-medium">Ação sugerida:</span> {a.acaoSugerida}
                     </p>
                     {eq && (
-                      <Link to="/equipamentos/$id" params={{ id: eq.id }} className="mt-1 inline-block text-xs text-primary hover:underline">
+                      <Link
+                        to="/equipamentos/$id"
+                        params={{ id: eq.id }}
+                        className="mt-1 inline-block text-xs text-primary hover:underline"
+                      >
                         {eq.nome}
                       </Link>
                     )}
@@ -119,21 +142,38 @@ function Inbox() {
                         Insumos considerados ({a.insumos.length})
                       </summary>
                       <ul className="mt-1 space-y-0.5 text-[11px] text-muted-foreground">
-                        {a.insumos.map((i, k) => <li key={k}>• {i}</li>)}
+                        {a.insumos.map((i, k) => (
+                          <li key={k}>• {i}</li>
+                        ))}
                       </ul>
                     </details>
                     <p className="mt-2 flex items-center gap-1 text-[11px] text-muted-foreground">
-                      <Clock className="size-3" aria-hidden /> {dataHora(a.criadoEm)} · lógica {a.versaoLogica}
+                      <Clock className="size-3" aria-hidden /> {dataHora(a.criadoEm)} · lógica{" "}
+                      {a.versaoLogica}
                     </p>
                   </div>
                   <div className="flex shrink-0 flex-col gap-1.5">
-                    <Botao tamanho="sm" variante="primario" onClick={() => motor?.decidirAcaoIA(a.id, "aceita")} disabled={a.estado === "aceita"}>
+                    <Botao
+                      tamanho="sm"
+                      variante="primario"
+                      onClick={() => motor?.decidirAcaoIA(a.id, "aceita")}
+                      disabled={a.estado === "aceita"}
+                    >
                       <Check className="size-3.5" aria-hidden /> Aceitar
                     </Botao>
-                    <Botao tamanho="sm" variante="perigo" onClick={() => motor?.decidirAcaoIA(a.id, "rejeitada")} disabled={a.estado === "rejeitada"}>
+                    <Botao
+                      tamanho="sm"
+                      variante="perigo"
+                      onClick={() => motor?.decidirAcaoIA(a.id, "rejeitada")}
+                      disabled={a.estado === "rejeitada"}
+                    >
                       <X className="size-3.5" aria-hidden /> Rejeitar
                     </Botao>
-                    <Botao tamanho="sm" variante="fantasma" onClick={() => motor?.decidirAcaoIA(a.id, "ignorada")}>
+                    <Botao
+                      tamanho="sm"
+                      variante="fantasma"
+                      onClick={() => motor?.decidirAcaoIA(a.id, "ignorada")}
+                    >
                       Ignorar
                     </Botao>
                   </div>

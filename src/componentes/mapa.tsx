@@ -40,8 +40,15 @@ function escolherZoom(minLon: number, maxLon: number, alvoTiles = 6) {
  * risco, trilha recente e — quando fornecida — uma rota OSRM sobrepostos.
  */
 export function MapaOperacional({
-  fazendas, equipamentos, estados, selecionado, aoSelecionar, altura = 460,
-  tileUrl, atribuicao, rota,
+  fazendas,
+  equipamentos,
+  estados,
+  selecionado,
+  aoSelecionar,
+  altura = 460,
+  tileUrl,
+  atribuicao,
+  rota,
 }: {
   fazendas: Fazenda[];
   equipamentos: Equipamento[];
@@ -74,8 +81,10 @@ export function MapaOperacional({
   const margem = 0.006;
   const lats = pontos.length ? pontos.map((p) => p[0]) : [0];
   const lons = pontos.length ? pontos.map((p) => p[1]) : [0];
-  const minLat = Math.min(...lats) - margem, maxLat = Math.max(...lats) + margem;
-  const minLon = Math.min(...lons) - margem, maxLon = Math.max(...lons) + margem;
+  const minLat = Math.min(...lats) - margem,
+    maxLat = Math.max(...lats) + margem;
+  const minLon = Math.min(...lons) - margem,
+    maxLon = Math.max(...lons) + margem;
   const L = 1000;
   const A = Math.round((L * (maxLat - minLat)) / Math.max(0.0001, maxLon - minLon)) || 600;
 
@@ -91,16 +100,25 @@ export function MapaOperacional({
     const txMax = Math.floor(lon2frac(maxLon) * n);
     const tyMin = Math.floor(lat2frac(maxLat) * n);
     const tyMax = Math.floor(lat2frac(minLat) * n);
-    const saida: Array<{ chave: string; url: string; x: number; y: number; w: number; h: number }> = [];
+    const saida: Array<{ chave: string; url: string; x: number; y: number; w: number; h: number }> =
+      [];
     for (let tx = txMin; tx <= txMax; tx++) {
       for (let ty = tyMin; ty <= tyMax; ty++) {
         if (saida.length >= 120) break; // trava de segurança — nunca dispara uma avalanche de requisições
-        const x1 = px(tile2lon(tx, z)), x2 = px(tile2lon(tx + 1, z));
-        const y1 = py(tile2lat(ty, z)), y2 = py(tile2lat(ty + 1, z));
+        const x1 = px(tile2lon(tx, z)),
+          x2 = px(tile2lon(tx + 1, z));
+        const y1 = py(tile2lat(ty, z)),
+          y2 = py(tile2lat(ty + 1, z));
         saida.push({
           chave: `${z}/${tx}/${ty}`,
-          url: template.replace("{z}", String(z)).replace("{x}", String(tx)).replace("{y}", String(ty)),
-          x: Math.min(x1, x2), y: Math.min(y1, y2), w: Math.abs(x2 - x1), h: Math.abs(y2 - y1),
+          url: template
+            .replace("{z}", String(z))
+            .replace("{x}", String(tx))
+            .replace("{y}", String(ty)),
+          x: Math.min(x1, x2),
+          y: Math.min(y1, y2),
+          w: Math.abs(x2 - x1),
+          h: Math.abs(y2 - y1),
         });
       }
     }
@@ -109,29 +127,61 @@ export function MapaOperacional({
   }, [minLon, maxLon, minLat, maxLat, template, pontos.length]);
 
   if (!pontos.length) {
-    return <div className="flex h-64 items-center justify-center text-sm text-muted-foreground">Sem posições para exibir.</div>;
+    return (
+      <div className="flex h-64 items-center justify-center text-sm text-muted-foreground">
+        Sem posições para exibir.
+      </div>
+    );
   }
 
   return (
-    <div className="relative w-full overflow-hidden rounded-lg border border-linha bg-[oklch(0.21_0.016_250)]" style={{ height: altura }}>
-      <svg viewBox={`0 0 ${L} ${A}`} className="h-full w-full" role="img" aria-label="Mapa operacional da frota com corpos d'água e risco por equipamento">
+    <div
+      className="relative w-full overflow-hidden rounded-lg border border-linha bg-[oklch(0.21_0.016_250)]"
+      style={{ height: altura }}
+    >
+      <svg
+        viewBox={`0 0 ${L} ${A}`}
+        className="h-full w-full"
+        role="img"
+        aria-label="Mapa operacional da frota com corpos d'água e risco por equipamento"
+      >
         <defs>
           <pattern id="grade" width="50" height="50" patternUnits="userSpaceOnUse">
-            <path d="M 50 0 L 0 0 0 50" fill="none" stroke="var(--linha)" strokeWidth="0.6" opacity="0.5" />
+            <path
+              d="M 50 0 L 0 0 0 50"
+              fill="none"
+              stroke="var(--linha)"
+              strokeWidth="0.6"
+              opacity="0.5"
+            />
           </pattern>
         </defs>
         <rect width={L} height={A} fill="url(#grade)" />
         {!tilesComFalha && (
           <g opacity={0.85}>
             {tiles.map((t) => (
-              <image key={t.chave} href={t.url} x={t.x} y={t.y} width={t.w} height={t.h} preserveAspectRatio="none" onError={() => setTilesComFalha(true)} />
+              <image
+                key={t.chave}
+                href={t.url}
+                x={t.x}
+                y={t.y}
+                width={t.w}
+                height={t.h}
+                preserveAspectRatio="none"
+                onError={() => setTilesComFalha(true)}
+              />
             ))}
           </g>
         )}
         {rota && rota.length > 1 && (
           <polyline
             points={rota.map(([lat, lon]) => `${px(lon)},${py(lat)}`).join(" ")}
-            fill="none" stroke="var(--ia)" strokeWidth={3} strokeDasharray="7 5" strokeLinecap="round" opacity={0.9}
+            fill="none"
+            stroke="var(--ia)"
+            strokeWidth={3}
+            strokeDasharray="7 5"
+            strokeLinecap="round"
+            opacity={0.9}
           />
         )}
 
@@ -140,8 +190,21 @@ export function MapaOperacional({
           const cor = g.tipo === "declive" ? "var(--risco-moderado)" : "var(--agua)";
           return (
             <g key={g.id}>
-              <polygon points={d} fill={cor} fillOpacity={g.tipo === "declive" ? 0.14 : 0.28} stroke={cor} strokeWidth={2} strokeOpacity={0.8} />
-              <text x={px(g.pontos[0]![1])} y={py(g.pontos[0]![0]) - 6} fill={cor} fontSize={13} fontFamily="var(--font-mono)">
+              <polygon
+                points={d}
+                fill={cor}
+                fillOpacity={g.tipo === "declive" ? 0.14 : 0.28}
+                stroke={cor}
+                strokeWidth={2}
+                strokeOpacity={0.8}
+              />
+              <text
+                x={px(g.pontos[0]![1])}
+                y={py(g.pontos[0]![0]) - 6}
+                fill={cor}
+                fontSize={13}
+                fontFamily="var(--font-mono)"
+              >
                 {g.nome}
               </text>
             </g>
@@ -150,15 +213,24 @@ export function MapaOperacional({
 
         {fazendas.map((f) => (
           <g key={f.id}>
-            <rect x={px(f.lon) - 5} y={py(f.lat) - 5} width={10} height={10} fill="var(--muted-foreground)" />
-            <text x={px(f.lon) + 10} y={py(f.lat) + 4} fill="var(--muted-foreground)" fontSize={13}>{f.nome}</text>
+            <rect
+              x={px(f.lon) - 5}
+              y={py(f.lat) - 5}
+              width={10}
+              height={10}
+              fill="var(--muted-foreground)"
+            />
+            <text x={px(f.lon) + 10} y={py(f.lat) + 4} fill="var(--muted-foreground)" fontSize={13}>
+              {f.nome}
+            </text>
           </g>
         ))}
 
         {estados.map((e) => {
           const eq = equipamentos.find((x) => x.id === e.equipamentoId);
           if (!eq) return null;
-          const x = px(e.telemetria.lon), y = py(e.telemetria.lat);
+          const x = px(e.telemetria.lon),
+            y = py(e.telemetria.lat);
           const ativo = selecionado === e.equipamentoId || foco === e.equipamentoId;
           const cor = COR[e.avaliacao.faixa];
           return (
@@ -169,15 +241,48 @@ export function MapaOperacional({
               onClick={() => aoSelecionar?.(e.equipamentoId)}
               style={{ cursor: aoSelecionar ? "pointer" : "default" }}
             >
-              {e.avaliacao.faixa === "critico" && <circle cx={x} cy={y} r={18} fill={cor} fillOpacity={0.18} />}
-              <circle cx={x} cy={y} r={ativo ? 11 : 8} fill={cor} stroke="var(--background)" strokeWidth={2} />
+              {e.avaliacao.faixa === "critico" && (
+                <circle cx={x} cy={y} r={18} fill={cor} fillOpacity={0.18} />
+              )}
+              <circle
+                cx={x}
+                cy={y}
+                r={ativo ? 11 : 8}
+                fill={cor}
+                stroke="var(--background)"
+                strokeWidth={2}
+              />
               {/* Cor nunca é o único portador: forma indica estado de conexão */}
-              {!e.online && <rect x={x - 3} y={y - 3} width={6} height={6} fill="var(--background)" />}
-              {e.telemetria.posicaoFallback && <path d={`M ${x - 14} ${y - 14} L ${x + 14} ${y + 14}`} stroke="var(--degradado)" strokeWidth={2} />}
+              {!e.online && (
+                <rect x={x - 3} y={y - 3} width={6} height={6} fill="var(--background)" />
+              )}
+              {e.telemetria.posicaoFallback && (
+                <path
+                  d={`M ${x - 14} ${y - 14} L ${x + 14} ${y + 14}`}
+                  stroke="var(--degradado)"
+                  strokeWidth={2}
+                />
+              )}
               {ativo && (
                 <g>
-                  <rect x={x + 14} y={y - 26} width={230} height={46} rx={6} fill="var(--popover)" stroke="var(--linha)" />
-                  <text x={x + 24} y={y - 8} fill="var(--foreground)" fontSize={14} fontWeight={600}>{eq.nome}</text>
+                  <rect
+                    x={x + 14}
+                    y={y - 26}
+                    width={230}
+                    height={46}
+                    rx={6}
+                    fill="var(--popover)"
+                    stroke="var(--linha)"
+                  />
+                  <text
+                    x={x + 24}
+                    y={y - 8}
+                    fill="var(--foreground)"
+                    fontSize={14}
+                    fontWeight={600}
+                  >
+                    {eq.nome}
+                  </text>
                   <text x={x + 24} y={y + 10} fill="var(--muted-foreground)" fontSize={13}>
                     Score {e.avaliacao.score} · água {e.avaliacao.features.distanciaAguaM} m
                   </text>
@@ -196,12 +301,17 @@ export function MapaOperacional({
           </span>
         ))}
         <span className="flex items-center gap-1 text-muted-foreground">
-          <span className="inline-block size-2.5" style={{ background: "var(--agua)" }} /> corpo d&apos;água
+          <span className="inline-block size-2.5" style={{ background: "var(--agua)" }} /> corpo
+          d&apos;água
         </span>
-        <span className="text-muted-foreground">■ quadrado interno = sem contato · ╲ = posição em fallback</span>
+        <span className="text-muted-foreground">
+          ■ quadrado interno = sem contato · ╲ = posição em fallback
+        </span>
       </div>
       <div className="pointer-events-none absolute bottom-2 right-2 rounded bg-painel/80 px-1.5 py-0.5 text-[10px] text-muted-foreground">
-        {tilesComFalha ? "tiles indisponíveis — exibindo grade" : (atribuicao || "© OpenStreetMap contributors")}
+        {tilesComFalha
+          ? "tiles indisponíveis — exibindo grade"
+          : atribuicao || "© OpenStreetMap contributors"}
       </div>
     </div>
   );

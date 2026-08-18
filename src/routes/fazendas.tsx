@@ -13,9 +13,16 @@ export const Route = createFileRoute("/fazendas")({
   head: () => ({
     meta: [
       { title: "Fazendas e unidades · Agro Risco" },
-      { name: "description", content: "Unidades monitoradas e geofences reais de corpos d'água, populadas via Overpass API a partir da posição de cada fazenda." },
+      {
+        name: "description",
+        content:
+          "Unidades monitoradas e geofences reais de corpos d'água, populadas via Overpass API a partir da posição de cada fazenda.",
+      },
       { property: "og:title", content: "Fazendas e unidades · Agro Risco" },
-      { property: "og:description", content: "Gestão de unidades e geofences reais da plataforma Agro Risco." },
+      {
+        property: "og:description",
+        content: "Gestão de unidades e geofences reais da plataforma Agro Risco.",
+      },
     ],
   }),
   component: Fazendas,
@@ -27,7 +34,10 @@ function pontoComoPoligono(lat: number, lon: number, meiosM = 70): Array<[number
   const dLat = meiosM / 111320;
   const dLon = meiosM / (111320 * Math.cos((lat * Math.PI) / 180));
   return [
-    [lat - dLat, lon - dLon], [lat - dLat, lon + dLon], [lat + dLat, lon + dLon], [lat + dLat, lon - dLon],
+    [lat - dLat, lon - dLon],
+    [lat - dLat, lon + dLon],
+    [lat + dLat, lon + dLon],
+    [lat + dLat, lon - dLon],
   ];
 }
 
@@ -51,7 +61,9 @@ function CartaoFazenda({ fazenda }: { fazenda: (typeof catalogo.FAZENDAS)[number
 
   useEffect(() => {
     void carregarReais();
-    void obterRegiao({ data: { lat: fazenda.lat, lon: fazenda.lon } }).then((r) => setRegiao(r.regiao)).catch(() => setRegiao(null));
+    void obterRegiao({ data: { lat: fazenda.lat, lon: fazenda.lon } })
+      .then((r) => setRegiao(r.regiao))
+      .catch(() => setRegiao(null));
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [fazenda.id]);
 
@@ -59,7 +71,9 @@ function CartaoFazenda({ fazenda }: { fazenda: (typeof catalogo.FAZENDAS)[number
     setBuscando(true);
     setErro(null);
     try {
-      const r = await obterCorposDeAgua({ data: { lat: fazenda.lat, lon: fazenda.lon, raioM: 5000 } });
+      const r = await obterCorposDeAgua({
+        data: { lat: fazenda.lat, lon: fazenda.lon, raioM: 5000 },
+      });
       setCandidatos(r.corpos);
       if (r.degradado) setErro(`Overpass respondeu com degradação: ${r.fonte}`);
     } catch (e) {
@@ -72,8 +86,17 @@ function CartaoFazenda({ fazenda }: { fazenda: (typeof catalogo.FAZENDAS)[number
   const salvarCandidato = async (c: CorpoAguaOSM, i: number) => {
     setSalvandoIdx(i);
     try {
-      const pontos = c.geometria && c.geometria.length >= 3 ? c.geometria : pontoComoPoligono(c.lat, c.lon);
-      await salvarGeofence({ data: { fazendaId: fazenda.id, nome: c.nome, tipo: c.tipo === "water" ? "corpo_agua" : c.tipo, pontos, fonte: "overpass" } });
+      const pontos =
+        c.geometria && c.geometria.length >= 3 ? c.geometria : pontoComoPoligono(c.lat, c.lon);
+      await salvarGeofence({
+        data: {
+          fazendaId: fazenda.id,
+          nome: c.nome,
+          tipo: c.tipo === "water" ? "corpo_agua" : c.tipo,
+          pontos,
+          fonte: "overpass",
+        },
+      });
       await carregarReais();
     } catch (e) {
       setErro(e instanceof Error ? e.message : "Falha ao salvar geofence.");
@@ -96,7 +119,9 @@ function CartaoFazenda({ fazenda }: { fazenda: (typeof catalogo.FAZENDAS)[number
       titulo={
         <span className="flex items-center gap-2">
           <Building2 className="size-4 text-muted-foreground" aria-hidden /> {fazenda.nome}
-          <span className="selo selo-neutro">{fazenda.municipio}/{fazenda.uf}</span>
+          <span className="selo selo-neutro">
+            {fazenda.municipio}/{fazenda.uf}
+          </span>
         </span>
       }
       acoes={<span className="numero text-xs text-muted-foreground">{fazenda.areaHa} ha</span>}
@@ -108,7 +133,9 @@ function CartaoFazenda({ fazenda }: { fazenda: (typeof catalogo.FAZENDAS)[number
 
       <div className="mt-3 grid grid-cols-1 gap-3 md:grid-cols-2">
         <div>
-          <p className="mb-1.5 text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">Geofences de demonstração (seed)</p>
+          <p className="mb-1.5 text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">
+            Geofences de demonstração (seed)
+          </p>
           {seed.length === 0 ? (
             <p className="text-xs text-muted-foreground">Nenhuma.</p>
           ) : (
@@ -122,15 +149,25 @@ function CartaoFazenda({ fazenda }: { fazenda: (typeof catalogo.FAZENDAS)[number
           )}
         </div>
         <div>
-          <p className="mb-1.5 text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">Geofences reais (usadas na ingestão física)</p>
+          <p className="mb-1.5 text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">
+            Geofences reais (usadas na ingestão física)
+          </p>
           {reais.length === 0 ? (
-            <p className="text-xs text-muted-foreground">Nenhuma cadastrada ainda — busque na Overpass abaixo.</p>
+            <p className="text-xs text-muted-foreground">
+              Nenhuma cadastrada ainda — busque na Overpass abaixo.
+            </p>
           ) : (
             <ul className="space-y-1">
               {reais.map((g) => (
                 <li key={g.id} className="flex items-center justify-between gap-1.5 text-xs">
-                  <span className="flex items-center gap-1.5"><span className="selo selo-baixo">real</span> {g.nome}</span>
-                  <button onClick={() => void remover(g.id)} className="text-muted-foreground hover:text-risco-critico" title="Desativar geofence">
+                  <span className="flex items-center gap-1.5">
+                    <span className="selo selo-baixo">real</span> {g.nome}
+                  </span>
+                  <button
+                    onClick={() => void remover(g.id)}
+                    className="text-muted-foreground hover:text-risco-critico"
+                    title="Desativar geofence"
+                  >
                     <Trash2 className="size-3.5" aria-hidden />
                   </button>
                 </li>
@@ -140,33 +177,52 @@ function CartaoFazenda({ fazenda }: { fazenda: (typeof catalogo.FAZENDAS)[number
         </div>
       </div>
 
-      {erro && <p className="mt-3 rounded-md border border-risco-critico/40 bg-risco-critico-fraco px-3 py-2 text-xs text-risco-critico">{erro}</p>}
+      {erro && (
+        <p className="mt-3 rounded-md border border-risco-critico/40 bg-risco-critico-fraco px-3 py-2 text-xs text-risco-critico">
+          {erro}
+        </p>
+      )}
 
       <div className="mt-3 border-t border-linha pt-3">
         <Botao tamanho="sm" onClick={() => void buscarNoOverpass()} disabled={buscando}>
-          <Droplets className="size-3.5" aria-hidden /> {buscando ? "Consultando Overpass…" : "Buscar corpos d'água reais (Overpass)"}
+          <Droplets className="size-3.5" aria-hidden />{" "}
+          {buscando ? "Consultando Overpass…" : "Buscar corpos d'água reais (Overpass)"}
           {!buscando && <RefreshCw className="size-3" aria-hidden />}
         </Botao>
 
-        {candidatos && (
-          candidatos.length === 0 ? (
-            <p className="mt-2 text-xs text-muted-foreground">Nenhum corpo d'água encontrado num raio de 5 km desta fazenda.</p>
+        {candidatos &&
+          (candidatos.length === 0 ? (
+            <p className="mt-2 text-xs text-muted-foreground">
+              Nenhum corpo d'água encontrado num raio de 5 km desta fazenda.
+            </p>
           ) : (
             <ul className="mt-2 max-h-48 space-y-1.5 overflow-auto">
               {candidatos.map((c, i) => (
-                <li key={i} className="flex items-center justify-between gap-2 rounded border border-linha bg-superficie px-2 py-1.5 text-xs">
+                <li
+                  key={i}
+                  className="flex items-center justify-between gap-2 rounded border border-linha bg-superficie px-2 py-1.5 text-xs"
+                >
                   <span className="min-w-0 truncate">
-                    {c.nome} <span className="text-muted-foreground">· {c.tipo} · {Math.round(distanciaMetros([fazenda.lat, fazenda.lon], [c.lat, c.lon]))} m do centro</span>
+                    {c.nome}{" "}
+                    <span className="text-muted-foreground">
+                      · {c.tipo} ·{" "}
+                      {Math.round(distanciaMetros([fazenda.lat, fazenda.lon], [c.lat, c.lon]))} m do
+                      centro
+                    </span>
                     {c.geometria && <span className="ml-1 selo selo-baixo">polígono real</span>}
                   </span>
-                  <Botao tamanho="sm" onClick={() => void salvarCandidato(c, i)} disabled={salvandoIdx === i}>
-                    <Plus className="size-3" aria-hidden /> {salvandoIdx === i ? "Salvando…" : "Salvar"}
+                  <Botao
+                    tamanho="sm"
+                    onClick={() => void salvarCandidato(c, i)}
+                    disabled={salvandoIdx === i}
+                  >
+                    <Plus className="size-3" aria-hidden />{" "}
+                    {salvandoIdx === i ? "Salvando…" : "Salvar"}
                   </Botao>
                 </li>
               ))}
             </ul>
-          )
-        )}
+          ))}
       </div>
     </Painel>
   );
@@ -190,7 +246,9 @@ function Fazendas() {
               <Vazio titulo="Sem unidades" descricao="Este cliente não tem fazendas cadastradas." />
             ) : (
               <div className="grid grid-cols-1 gap-3 xl:grid-cols-2">
-                {fazendas.map((f) => <CartaoFazenda key={f.id} fazenda={f} />)}
+                {fazendas.map((f) => (
+                  <CartaoFazenda key={f.id} fazenda={f} />
+                ))}
               </div>
             )}
           </div>

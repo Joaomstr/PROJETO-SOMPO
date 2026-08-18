@@ -10,9 +10,16 @@ export const Route = createFileRoute("/comparar")({
   head: () => ({
     meta: [
       { title: "Comparação de equipamentos · Agro Risco" },
-      { name: "description", content: "Compare até quatro equipamentos lado a lado: score, drivers dominantes, telemetria e evolução do risco ao longo dos ciclos." },
+      {
+        name: "description",
+        content:
+          "Compare até quatro equipamentos lado a lado: score, drivers dominantes, telemetria e evolução do risco ao longo dos ciclos.",
+      },
       { property: "og:title", content: "Comparação de equipamentos · Agro Risco" },
-      { property: "og:description", content: "Análise comparativa de risco entre máquinas da frota segurada." },
+      {
+        property: "og:description",
+        content: "Análise comparativa de risco entre máquinas da frota segurada.",
+      },
     ],
   }),
   component: Comparar,
@@ -61,7 +68,9 @@ function Comparar() {
                   "comparacao.csv",
                   escolhidos.map((e) => ({
                     equipamento: equipamentos.find((x) => x.id === e.equipamentoId)?.nome,
-                    score: e.avaliacao.score, faixa: e.avaliacao.faixa, tendencia: e.tendencia,
+                    score: e.avaliacao.score,
+                    faixa: e.avaliacao.faixa,
+                    tendencia: e.tendencia,
                     distancia_agua_m: e.avaliacao.features.distanciaAguaM,
                     chuva_1h_mm: e.avaliacao.features.precipitacao1hMm,
                     umidade_solo_pct: e.avaliacao.features.umidadeSoloPct,
@@ -96,7 +105,10 @@ function Comparar() {
       {escolhidos.length < 2 ? (
         <div className="mt-4">
           <Painel semCorpo>
-            <Vazio titulo="Escolha ao menos dois equipamentos" descricao="A comparação exige pelo menos duas máquinas do seu escopo." />
+            <Vazio
+              titulo="Escolha ao menos dois equipamentos"
+              descricao="A comparação exige pelo menos duas máquinas do seu escopo."
+            />
           </Painel>
         </div>
       ) : (
@@ -112,19 +124,40 @@ function Comparar() {
               const eq = equipamentos.find((x) => x.id === e.equipamentoId);
               return (
                 <Painel key={e.equipamentoId} titulo={eq?.nome ?? e.equipamentoId}>
-                  <div className="mb-3"><SeloRisco faixa={e.avaliacao.faixa} score={e.avaliacao.score} /></div>
+                  <div className="mb-3">
+                    <SeloRisco faixa={e.avaliacao.faixa} score={e.avaliacao.score} />
+                  </div>
                   <dl className="grid grid-cols-2 gap-2">
                     <Campo rotulo="Tendência" valor={e.tendencia} />
-                    <Campo rotulo="Confiança" valor={`${Math.round(e.avaliacao.confianca * 100)}%`} mono />
-                    <Campo rotulo="Água" valor={`${Math.round(e.avaliacao.features.distanciaAguaM)} m`} mono />
-                    <Campo rotulo="Chuva 1 h" valor={`${e.avaliacao.features.precipitacao1hMm} mm`} mono />
+                    <Campo
+                      rotulo="Confiança"
+                      valor={`${Math.round(e.avaliacao.confianca * 100)}%`}
+                      mono
+                    />
+                    <Campo
+                      rotulo="Água"
+                      valor={`${Math.round(e.avaliacao.features.distanciaAguaM)} m`}
+                      mono
+                    />
+                    <Campo
+                      rotulo="Chuva 1 h"
+                      valor={`${e.avaliacao.features.precipitacao1hMm} mm`}
+                      mono
+                    />
                     <Campo rotulo="Solo" valor={`${e.avaliacao.features.umidadeSoloPct}%`} mono />
-                    <Campo rotulo="Declive" valor={`${e.avaliacao.features.declividadePct}%`} mono />
+                    <Campo
+                      rotulo="Declive"
+                      valor={`${e.avaliacao.features.declividadePct}%`}
+                      mono
+                    />
                   </dl>
                   <p className="mt-3 border-t border-linha pt-2 text-xs text-muted-foreground">
-                    <span className="font-medium text-foreground">Driver dominante:</span> {e.avaliacao.drivers[0]?.rotulo ?? "n/d"}
+                    <span className="font-medium text-foreground">Driver dominante:</span>{" "}
+                    {e.avaliacao.drivers[0]?.rotulo ?? "n/d"}
                   </p>
-                  <p className="mt-1 text-xs text-muted-foreground">{e.avaliacao.recomendacao.acao}</p>
+                  <p className="mt-1 text-xs text-muted-foreground">
+                    {e.avaliacao.recomendacao.acao}
+                  </p>
                 </Painel>
               );
             })}

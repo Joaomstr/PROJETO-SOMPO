@@ -63,4 +63,3 @@ real no trator depende dos testes físicos descritos no relatório técnico.
 - cotar os Gerbers com endereço/frete reais;
 - testar primeiro com fonte de bancada limitada em corrente;
 - realizar ensaios de transientes/temperatura antes de ligação veicular.
-

@@ -33,7 +33,12 @@ export interface PacoteRevJ {
   temperature?: { ds18b20_c?: number; dht22_c?: number };
   humidity_percent?: number;
   imu?: { ax_g?: number; ay_g?: number; az_g?: number; tilt_deg?: number; vibration_g?: number };
-  pressure?: { adc?: number; gpio34_v?: number; sensor_input_v_est?: number; engineering_unit?: string };
+  pressure?: {
+    adc?: number;
+    gpio34_v?: number;
+    sensor_input_v_est?: number;
+    engineering_unit?: string;
+  };
 }
 
 /** Calibração do sensor de pressão instalado, por dispositivo. Sem ela, pressão não vira bar. */
@@ -81,7 +86,8 @@ export function ehPacoteRevJ(corpo: unknown): corpo is PacoteRevJ {
   );
 }
 
-const finito = (v: unknown): number | null => (typeof v === "number" && Number.isFinite(v) ? v : null);
+const finito = (v: unknown): number | null =>
+  typeof v === "number" && Number.isFinite(v) ? v : null;
 const booleano = (v: unknown): boolean | null => (typeof v === "boolean" ? v : null);
 
 /**
@@ -121,7 +127,8 @@ export function normalizarRevJ(pacote: PacoteRevJ, cal: CalibracaoPressao): Norm
   const dht22Ok = booleano(s.dht22_ok);
   const mpu6050Ok = booleano(s.mpu6050_ok);
 
-  if (typeof pacote.device === "string" && pacote.device.trim()) contrato["id"] = pacote.device.trim();
+  if (typeof pacote.device === "string" && pacote.device.trim())
+    contrato["id"] = pacote.device.trim();
 
   // Temperatura do motor (DS18B20) e da cabine (DHT22).
   por("tmotor", finito(pacote.temperature?.ds18b20_c));
@@ -171,14 +178,19 @@ export function normalizarRevJ(pacote: PacoteRevJ, cal: CalibracaoPressao): Norm
       uptimeMs: finito(pacote.uptime_ms),
       perfil,
       alertaDispositivo: booleano(pacote.alert),
-      ds18b20Ok, dht22Ok, mpu6050Ok,
+      ds18b20Ok,
+      dht22Ok,
+      mpu6050Ok,
       accelXg: finito(pacote.imu?.ax_g),
       accelYg: finito(pacote.imu?.ay_g),
       accelZg: finito(pacote.imu?.az_g),
       pressaoAdc: finito(pacote.pressure?.adc),
       pressaoGpioV: finito(pacote.pressure?.gpio34_v),
       pressaoEntradaV,
-      pressaoUnidade: typeof pacote.pressure?.engineering_unit === "string" ? pacote.pressure.engineering_unit : null,
+      pressaoUnidade:
+        typeof pacote.pressure?.engineering_unit === "string"
+          ? pacote.pressure.engineering_unit
+          : null,
     },
     simulado,
     avisos,

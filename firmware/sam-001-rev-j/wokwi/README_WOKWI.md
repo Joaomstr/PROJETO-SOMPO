@@ -20,4 +20,3 @@ não são simulados eletricamente pelo Wokwi.
 O código não converte a entrada de pressão em bar ou MPa porque o sensor ainda não
 foi definido. Fazer essa conversão sem a curva do fabricante produziria medições
 incorretas. O firmware publica ADC, tensão no GPIO e tensão estimada do sensor.
-

@@ -43,7 +43,8 @@ const ITERACOES = 150000;
  * VITE_ACESSO_LOCAL_HASH na Vercel resolve isso de verdade.
  */
 const EMAIL_PADRAO = "admin@agrorisco.local";
-const HASH_PADRAO = "pbkdf2$150000$k8mBeXsPAfe5OFHaZCtTnA==$DHmV41Ifxucr7WEIrSI6BmtHJqUselmvco8RSap9fNc=";
+const HASH_PADRAO =
+  "pbkdf2$150000$k8mBeXsPAfe5OFHaZCtTnA==$DHmV41Ifxucr7WEIrSI6BmtHJqUselmvco8RSap9fNc=";
 
 export interface CredencialLocal {
   email: string;
@@ -72,10 +73,21 @@ function deBase64(txt: string): Uint8Array {
 }
 
 async function derivar(senha: string, salt: Uint8Array, iteracoes: number): Promise<Uint8Array> {
-  const chave = await crypto.subtle.importKey("raw", new TextEncoder().encode(senha), "PBKDF2", false, ["deriveBits"]);
+  const chave = await crypto.subtle.importKey(
+    "raw",
+    new TextEncoder().encode(senha),
+    "PBKDF2",
+    false,
+    ["deriveBits"],
+  );
   const bits = await crypto.subtle.deriveBits(
     // `salt` precisa ser um ArrayBuffer "puro" para o tipo do WebCrypto.
-    { name: "PBKDF2", salt: salt.slice().buffer as ArrayBuffer, iterations: iteracoes, hash: "SHA-256" },
+    {
+      name: "PBKDF2",
+      salt: salt.slice().buffer as ArrayBuffer,
+      iterations: iteracoes,
+      hash: "SHA-256",
+    },
     chave,
     256,
   );

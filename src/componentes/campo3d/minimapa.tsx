@@ -1,6 +1,14 @@
 import { useEffect, useRef } from "react";
 import {
-  CORREGO, ENCOSTA, LADO, LAGO, METADE, PEDREGULHO, SEDE, encharcamentoEm, zonaEm,
+  CORREGO,
+  ENCOSTA,
+  LADO,
+  LAGO,
+  METADE,
+  PEDREGULHO,
+  SEDE,
+  encharcamentoEm,
+  zonaEm,
 } from "@/dominio/campo3d/terreno";
 
 /**
@@ -32,12 +40,17 @@ export function Minimapa({ x, z, rumo }: { x: number; z: number; rumo: number })
         const zona = zonaEm(mx, mz);
         const molhado = encharcamentoEm(mx, mz);
         ctx.fillStyle =
-          zona === "agua" ? "#1e4c6b"
-          : zona === "sede" ? "#7a7264"
-          : zona === "pedregulho" ? "#6b6559"
-          : zona === "declive" ? "#8a7a3f"
-          : molhado > 0.15 ? "#3d4a33"
-          : "#4a5d2f";
+          zona === "agua"
+            ? "#1e4c6b"
+            : zona === "sede"
+              ? "#7a7264"
+              : zona === "pedregulho"
+                ? "#6b6559"
+                : zona === "declive"
+                  ? "#8a7a3f"
+                  : molhado > 0.15
+                    ? "#3d4a33"
+                    : "#4a5d2f";
         ctx.fillRect(px, py, 1, 1);
       }
     }
@@ -91,7 +104,10 @@ export function Minimapa({ x, z, rumo }: { x: number; z: number; rumo: number })
         { pos: ENCOSTA, texto: "encosta" },
         { pos: PEDREGULHO, texto: "pedras" },
         { pos: SEDE, texto: "sede" },
-        { pos: { x: (CORREGO.x1 + CORREGO.x2) / 2, z: (CORREGO.z1 + CORREGO.z2) / 2 }, texto: "córrego" },
+        {
+          pos: { x: (CORREGO.x1 + CORREGO.x2) / 2, z: (CORREGO.z1 + CORREGO.z2) / 2 },
+          texto: "córrego",
+        },
       ].map((m) => (
         <span
           key={m.texto}

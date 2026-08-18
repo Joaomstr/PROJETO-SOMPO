@@ -10,7 +10,12 @@
  * nenhum acesso a `window`. É o que permite testar a física sem abrir o 3D.
  */
 import {
-  distanciaAguaM, encharcamentoEm, inclinacaoGrausEm, rugosidadeEm, zonaEm, type Zona,
+  distanciaAguaM,
+  encharcamentoEm,
+  inclinacaoGrausEm,
+  rugosidadeEm,
+  zonaEm,
+  type Zona,
 } from "./terreno";
 import type { PacoteRevJ } from "../rev-j";
 
@@ -116,7 +121,8 @@ export function avancarSensores(
   const tempoEquilibrio = 70 + carga * 48 + (tempAmbiente - 30) * 0.5;
   const alvoMotor = falha === "superaquecimento" ? Math.max(tempoEquilibrio, 126) : tempoEquilibrio;
   const taxa = alvoMotor > anterior.temperaturaMotorC ? 0.09 : 0.05;
-  const temperaturaMotorC = anterior.temperaturaMotorC + (alvoMotor - anterior.temperaturaMotorC) * taxa * passo * 4;
+  const temperaturaMotorC =
+    anterior.temperaturaMotorC + (alvoMotor - anterior.temperaturaMotorC) * taxa * passo * 4;
 
   /* Pressão hidráulica: sobe com a carga; vazamento a derruba para perto de zero. */
   const pressaoAlvo = falha === "vazamento_hidraulico" ? 0.7 : 3.4 + carga * 2.6;
@@ -127,7 +133,8 @@ export function avancarSensores(
 
   /* Inclinação: a máquina acompanha o terreno com atraso — suspensão e inércia. */
   const inclinacaoGraus =
-    anterior.inclinacaoGraus + (inclinacaoTerreno - anterior.inclinacaoGraus) * Math.min(1, passo * 3);
+    anterior.inclinacaoGraus +
+    (inclinacaoTerreno - anterior.inclinacaoGraus) * Math.min(1, passo * 3);
 
   /* Vibração: aspereza do piso × velocidade. Parado não vibra, e é isso que
      separa "terreno ruim" de "máquina com folga". */
@@ -193,27 +200,32 @@ export function diagnosticar(
   if (falha !== "sensor_mpu6050") {
     if (s.inclinacaoGraus >= LIMIARES_FIRMWARE.inclinacaoGraus) {
       ocorrencias.push({
-        sensor: "mpu6050", severidade: "critico",
+        sensor: "mpu6050",
+        severidade: "critico",
         titulo: `Inclinação de ${s.inclinacaoGraus.toFixed(0)}°`,
-        detalhe: "Acima do limiar de tombamento do firmware. Reduzir sem esterçar e descer para o plano.",
+        detalhe:
+          "Acima do limiar de tombamento do firmware. Reduzir sem esterçar e descer para o plano.",
       });
     } else if (s.inclinacaoGraus >= 18) {
       ocorrencias.push({
-        sensor: "mpu6050", severidade: "alto",
+        sensor: "mpu6050",
+        severidade: "alto",
         titulo: `Encosta a ${s.inclinacaoGraus.toFixed(0)}°`,
         detalhe: "Faixa de atenção para trator de pneus: evitar curva com implemento elevado.",
       });
     }
     if (s.vibracaoG >= LIMIARES_FIRMWARE.vibracaoG) {
       ocorrencias.push({
-        sensor: "mpu6050", severidade: "alto",
+        sensor: "mpu6050",
+        severidade: "alto",
         titulo: `Vibração de ${s.vibracaoG.toFixed(2)} g`,
         detalhe: "Piso agressivo ou folga mecânica sob esforço. Reduzir a velocidade.",
       });
     }
   } else {
     ocorrencias.push({
-      sensor: "mpu6050", severidade: "atencao",
+      sensor: "mpu6050",
+      severidade: "atencao",
       titulo: "MPU6050 sem resposta",
       detalhe: "Inclinação e vibração indisponíveis: a avaliação sai degradada, não otimista.",
     });
@@ -222,20 +234,23 @@ export function diagnosticar(
   if (falha !== "sensor_ds18b20") {
     if (s.temperaturaMotorC >= 110) {
       ocorrencias.push({
-        sensor: "ds18b20", severidade: "critico",
+        sensor: "ds18b20",
+        severidade: "critico",
         titulo: `Motor a ${s.temperaturaMotorC.toFixed(0)} °C`,
         detalhe: "Risco de dano ao cabeçote. Parar em local seguro e deixar esfriar.",
       });
     } else if (s.temperaturaMotorC >= 95) {
       ocorrencias.push({
-        sensor: "ds18b20", severidade: "alto",
+        sensor: "ds18b20",
+        severidade: "alto",
         titulo: `Motor a ${s.temperaturaMotorC.toFixed(0)} °C`,
         detalhe: "Acima da faixa de trabalho. Aliviar a carga e monitorar.",
       });
     }
   } else {
     ocorrencias.push({
-      sensor: "ds18b20", severidade: "atencao",
+      sensor: "ds18b20",
+      severidade: "atencao",
       titulo: "DS18B20 sem resposta",
       detalhe: "Temperatura do motor indisponível — não é o mesmo que motor frio.",
     });
@@ -243,13 +258,15 @@ export function diagnosticar(
 
   if (s.pressaoEntradaV <= LIMIARES_FIRMWARE.pressaoVMin) {
     ocorrencias.push({
-      sensor: "pressao", severidade: "critico",
+      sensor: "pressao",
+      severidade: "critico",
       titulo: "Pressão fora da faixa elétrica",
       detalhe: `${s.pressaoEntradaV.toFixed(2)} V na entrada: fio partido ou sensor em curto, não pressão baixa.`,
     });
   } else if (s.pressaoBar < 2.5) {
     ocorrencias.push({
-      sensor: "pressao", severidade: "critico",
+      sensor: "pressao",
+      severidade: "critico",
       titulo: `Pressão hidráulica em ${s.pressaoBar.toFixed(1)} bar`,
       detalhe: "Abaixo da faixa segura: lubrificação comprometida. Desligar o motor.",
     });
@@ -257,13 +274,15 @@ export function diagnosticar(
 
   if (falha === "sensor_dht22") {
     ocorrencias.push({
-      sensor: "dht22", severidade: "atencao",
+      sensor: "dht22",
+      severidade: "atencao",
       titulo: "DHT22 sem resposta",
       detalhe: "Condição ambiente indisponível neste ciclo.",
     });
   } else if (s.umidadePct >= LIMIARES_FIRMWARE.umidadePct) {
     ocorrencias.push({
-      sensor: "dht22", severidade: "atencao",
+      sensor: "dht22",
+      severidade: "atencao",
       titulo: `Umidade em ${s.umidadePct.toFixed(0)} %`,
       detalhe: "Ar saturado: dissipação de calor prejudicada e chuva iminente.",
     });
@@ -271,7 +290,8 @@ export function diagnosticar(
 
   if (falha === "perda_wifi") {
     ocorrencias.push({
-      sensor: "wifi", severidade: "atencao",
+      sensor: "wifi",
+      severidade: "atencao",
       titulo: "Sem Wi-Fi",
       detalhe: "A placa continua medindo e alertando localmente, mas nada chega ao servidor.",
     });
@@ -279,13 +299,15 @@ export function diagnosticar(
 
   if (zona === "agua") {
     ocorrencias.push({
-      sensor: "mpu6050", severidade: "critico",
+      sensor: "mpu6050",
+      severidade: "critico",
       titulo: "Máquina dentro da água",
       detalhe: "Perda total provável. É o sinistro que o projeto existe para evitar.",
     });
   } else if (dAgua < 25) {
     ocorrencias.push({
-      sensor: "mpu6050", severidade: "alto",
+      sensor: "mpu6050",
+      severidade: "alto",
       titulo: `A ${dAgua.toFixed(0)} m da água`,
       detalhe: "Margem encharcada: afastar-se antes que o solo ceda.",
     });
@@ -297,7 +319,8 @@ export function diagnosticar(
     (falha !== "sensor_ds18b20" && s.temperaturaMotorC >= LIMIARES_FIRMWARE.temperaturaC) ||
     (falha !== "sensor_dht22" && s.umidadePct >= LIMIARES_FIRMWARE.umidadePct) ||
     (falha !== "sensor_mpu6050" &&
-      (s.inclinacaoGraus >= LIMIARES_FIRMWARE.inclinacaoGraus || s.vibracaoG >= LIMIARES_FIRMWARE.vibracaoG));
+      (s.inclinacaoGraus >= LIMIARES_FIRMWARE.inclinacaoGraus ||
+        s.vibracaoG >= LIMIARES_FIRMWARE.vibracaoG));
 
   return { ocorrencias, zona, distanciaAguaM: dAgua, alertaDispositivo };
 }
@@ -347,7 +370,15 @@ export function montarPacoteRevJ(
     },
     ...(dhtOk ? { humidity_percent: s.umidadePct } : {}),
     ...(imuOk
-      ? { imu: { ax_g: axG!, ay_g: ayG!, az_g: azG!, tilt_deg: s.inclinacaoGraus, vibration_g: s.vibracaoG } }
+      ? {
+          imu: {
+            ax_g: axG!,
+            ay_g: ayG!,
+            az_g: azG!,
+            tilt_deg: s.inclinacaoGraus,
+            vibration_g: s.vibracaoG,
+          },
+        }
       : {}),
     pressure: {
       adc: Math.round((s.pressaoEntradaV / 2 / 3.3) * 4095),

@@ -27,10 +27,14 @@ function suavizar(t: number): number {
 }
 
 function ruido(x: number, z: number): number {
-  const xi = Math.floor(x), zi = Math.floor(z);
-  const xf = suavizar(x - xi), zf = suavizar(z - zi);
-  const a = hash2(xi, zi), b = hash2(xi + 1, zi);
-  const c = hash2(xi, zi + 1), d = hash2(xi + 1, zi + 1);
+  const xi = Math.floor(x),
+    zi = Math.floor(z);
+  const xf = suavizar(x - xi),
+    zf = suavizar(z - zi);
+  const a = hash2(xi, zi),
+    b = hash2(xi + 1, zi);
+  const c = hash2(xi, zi + 1),
+    d = hash2(xi + 1, zi + 1);
   return (a * (1 - xf) + b * xf) * (1 - zf) + (c * (1 - xf) + d * xf) * zf;
 }
 
@@ -55,7 +59,8 @@ function distancia(ax: number, az: number, bx: number, bz: number) {
 
 /** Distância de um ponto ao segmento do córrego (eixo central). */
 function distanciaCorrego(x: number, z: number) {
-  const dx = CORREGO.x2 - CORREGO.x1, dz = CORREGO.z2 - CORREGO.z1;
+  const dx = CORREGO.x2 - CORREGO.x1,
+    dz = CORREGO.z2 - CORREGO.z1;
   const comp2 = dx * dx + dz * dz;
   const t = Math.max(0, Math.min(1, ((x - CORREGO.x1) * dx + (z - CORREGO.z1) * dz) / comp2));
   return Math.hypot(x - (CORREGO.x1 + t * dx), z - (CORREGO.z1 + t * dz));

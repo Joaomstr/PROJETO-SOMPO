@@ -1,4 +1,12 @@
-import { createContext, useContext, useEffect, useMemo, useRef, useSyncExternalStore, type ReactNode } from "react";
+import {
+  createContext,
+  useContext,
+  useEffect,
+  useMemo,
+  useRef,
+  useSyncExternalStore,
+  type ReactNode,
+} from "react";
 import { useNavigate } from "@tanstack/react-router";
 import { toast } from "sonner";
 import { Motor, catalogo, type EstadoApp } from "@/dominio/motor";
@@ -16,11 +24,37 @@ function obterMotor() {
 }
 
 const ESTADO_SSR: EstadoApp = {
-  pronto: false, modo: "simulado", rodando: false, tick: 0, sessao: null,
-  politicas: { limiarModerado: 35, limiarAlto: 60, limiarCritico: 80, distanciaAguaCriticaM: 60, precipitacaoAlertaMm: 12, impactoAlertaG: 3.5, minutosOffline: 15, agruparAlertas: true, silenciarDegradado: false },
-  ambientes: {}, estados: [], alertas: [], acoesIA: [], auditoria: [], telemetriaRecente: [],
-  resumoIA: null, checkins: [], integracoes: [], cenariosAtivos: [],
-  configMapa: { tileUrl: "https://tile.openstreetmap.org/{z}/{x}/{y}.png", atribuicao: "© OpenStreetMap contributors", osrmUrl: "https://router.project-osrm.org" },
+  pronto: false,
+  modo: "simulado",
+  rodando: false,
+  tick: 0,
+  sessao: null,
+  politicas: {
+    limiarModerado: 35,
+    limiarAlto: 60,
+    limiarCritico: 80,
+    distanciaAguaCriticaM: 60,
+    precipitacaoAlertaMm: 12,
+    impactoAlertaG: 3.5,
+    minutosOffline: 15,
+    agruparAlertas: true,
+    silenciarDegradado: false,
+  },
+  ambientes: {},
+  estados: [],
+  alertas: [],
+  acoesIA: [],
+  auditoria: [],
+  telemetriaRecente: [],
+  resumoIA: null,
+  checkins: [],
+  integracoes: [],
+  cenariosAtivos: [],
+  configMapa: {
+    tileUrl: "https://tile.openstreetmap.org/{z}/{x}/{y}.png",
+    atribuicao: "© OpenStreetMap contributors",
+    osrmUrl: "https://router.project-osrm.org",
+  },
 };
 
 export function ProvedorEstado({ children }: { children: ReactNode }) {
@@ -92,7 +126,12 @@ export function ProvedorEstado({ children }: { children: ReactNode }) {
           };
           const permitidas = motor.estado.sessao?.usuario.fazendasPermitidas ?? [];
           if (permitidas.length && !permitidas.includes(linha.fazenda_id)) return;
-          const disparar = linha.severidade === "critico" ? toast.error : linha.severidade === "alto" ? toast.warning : toast;
+          const disparar =
+            linha.severidade === "critico"
+              ? toast.error
+              : linha.severidade === "alto"
+                ? toast.warning
+                : toast;
           disparar(linha.titulo, {
             description: linha.contexto,
             action: { label: "Ver alertas", onClick: () => void navigate({ to: "/alertas" }) },
@@ -121,7 +160,13 @@ export function ProvedorEstado({ children }: { children: ReactNode }) {
             umidadeSoloPct: c.umidadeSoloPct,
             ventoKmh: c.ventoKmh,
             temperaturaC: c.temperaturaC,
-            fonte: { fonte: c.fonte, coletadoEm: c.coletadoEm, idadeSegundos: c.idadeSegundos, cache: c.cache, celula: c.celula },
+            fonte: {
+              fonte: c.fonte,
+              coletadoEm: c.coletadoEm,
+              idadeSegundos: c.idadeSegundos,
+              cache: c.cache,
+              celula: c.celula,
+            },
             degradado: c.degradado,
           });
         } catch {

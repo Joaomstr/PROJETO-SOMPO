@@ -225,12 +225,7 @@ export interface AcaoIA {
   criadoEm: string;
   equipamentoId?: string;
   tipo:
-    | "priorizacao"
-    | "deterioracao"
-    | "agrupamento"
-    | "recomendacao"
-    | "falso_positivo"
-    | "resumo";
+    "priorizacao" | "deterioracao" | "agrupamento" | "recomendacao" | "falso_positivo" | "resumo";
   titulo: string;
   justificativa: string;
   insumos: string[];
@@ -246,14 +241,7 @@ export interface RegistroAuditoria {
   em: string;
   ator: string;
   perfil: Perfil | "sistema" | "ia";
-  tipo:
-    | "inferencia"
-    | "alerta"
-    | "acao_ia"
-    | "acao_usuario"
-    | "config"
-    | "simulacao"
-    | "ingestao";
+  tipo: "inferencia" | "alerta" | "acao_ia" | "acao_usuario" | "config" | "simulacao" | "ingestao";
   entidade: string;
   entidadeId: string;
   resumo: string;

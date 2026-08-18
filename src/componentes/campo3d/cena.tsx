@@ -2,12 +2,27 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { Canvas, useFrame, useThree } from "@react-three/fiber";
 import * as THREE from "three";
 import {
-  CORREGO, ENCOSTA, LADO, LAGO, PEDREGULHO, SEDE, alturaEm, distanciaAguaM,
-  encharcamentoEm, limitarAoCampo, rugosidadeEm,
+  CORREGO,
+  ENCOSTA,
+  LADO,
+  LAGO,
+  PEDREGULHO,
+  SEDE,
+  alturaEm,
+  distanciaAguaM,
+  encharcamentoEm,
+  limitarAoCampo,
+  rugosidadeEm,
 } from "@/dominio/campo3d/terreno";
 import {
-  SENSORES_INICIAIS, avancarSensores, diagnosticar,
-  type Clima, type EstadoSensores, type EstadoTrator, type FalhaInjetada, type IdSensor,
+  SENSORES_INICIAIS,
+  avancarSensores,
+  diagnosticar,
+  type Clima,
+  type EstadoSensores,
+  type EstadoTrator,
+  type FalhaInjetada,
+  type IdSensor,
 } from "@/dominio/campo3d/sensores";
 
 export interface AmostraCampo {
@@ -52,9 +67,11 @@ function Terreno() {
       const molhado = encharcamentoEm(x, z);
 
       if (dSede < SEDE.raio) cor.copy(COR_SEDE);
-      else if (dPedra < PEDREGULHO.raio) cor.copy(COR_PEDRA).lerp(COR_TALHAO, dPedra / PEDREGULHO.raio);
+      else if (dPedra < PEDREGULHO.raio)
+        cor.copy(COR_PEDRA).lerp(COR_TALHAO, dPedra / PEDREGULHO.raio);
       else if (molhado > 0.15) cor.copy(COR_TALHAO).lerp(COR_VARZEA, molhado);
-      else if (dEncosta < ENCOSTA.raio) cor.copy(COR_TALHAO).lerp(COR_ENCOSTA, 1 - dEncosta / ENCOSTA.raio);
+      else if (dEncosta < ENCOSTA.raio)
+        cor.copy(COR_TALHAO).lerp(COR_ENCOSTA, 1 - dEncosta / ENCOSTA.raio);
       else {
         // Faixas de plantio: dão escala e deixam o movimento perceptível.
         const linha = (Math.sin(x * 0.35) + 1) / 2;
@@ -84,14 +101,26 @@ function Agua() {
     <group>
       <mesh position={[LAGO.x, -2.6, LAGO.z]} rotation={[-Math.PI / 2, 0, 0]}>
         <circleGeometry args={[LAGO.raio, 64]} />
-        <meshStandardMaterial color="#1e4c6b" transparent opacity={0.86} roughness={0.15} metalness={0.5} />
+        <meshStandardMaterial
+          color="#1e4c6b"
+          transparent
+          opacity={0.86}
+          roughness={0.15}
+          metalness={0.5}
+        />
       </mesh>
       <mesh
         position={[(CORREGO.x1 + CORREGO.x2) / 2, -2.6, (CORREGO.z1 + CORREGO.z2) / 2]}
         rotation={[-Math.PI / 2, 0, -anguloCorrego]}
       >
         <planeGeometry args={[compCorrego, CORREGO.largura]} />
-        <meshStandardMaterial color="#1e4c6b" transparent opacity={0.86} roughness={0.15} metalness={0.5} />
+        <meshStandardMaterial
+          color="#1e4c6b"
+          transparent
+          opacity={0.86}
+          roughness={0.15}
+          metalness={0.5}
+        />
       </mesh>
     </group>
   );
@@ -119,7 +148,11 @@ function Sede() {
 /* ------------------------------------------------------------------ */
 
 const CORES_LED = {
-  power: "#22c55e", esp32: "#22c55e", sensores: "#22c55e", com: "#22c55e", alerta: "#ef4444",
+  power: "#22c55e",
+  esp32: "#22c55e",
+  sensores: "#22c55e",
+  com: "#22c55e",
+  alerta: "#ef4444",
 } as const;
 
 /**
@@ -128,8 +161,16 @@ const CORES_LED = {
  * Cada LED corresponde ao mesmo GPIO da REV J (13, 14, 26, 33).
  */
 function PlacaSAM001({
-  sensoresAtivos, alerta, transmitindo, semWifi,
-}: { sensoresAtivos: Set<IdSensor>; alerta: boolean; transmitindo: boolean; semWifi: boolean }) {
+  sensoresAtivos,
+  alerta,
+  transmitindo,
+  semWifi,
+}: {
+  sensoresAtivos: Set<IdSensor>;
+  alerta: boolean;
+  transmitindo: boolean;
+  semWifi: boolean;
+}) {
   const pulso = useRef<THREE.Mesh>(null);
   const relogio = useRef(0);
 
@@ -195,28 +236,48 @@ function PlacaSAM001({
       {/* Onda de transmissão */}
       <mesh ref={pulso} rotation={[-Math.PI / 2, 0, 0]} position={[0, 0.3, 0]}>
         <ringGeometry args={[0.9, 1.15, 32]} />
-        <meshBasicMaterial color="#38bdf8" transparent opacity={0} side={THREE.DoubleSide} toneMapped={false} />
+        <meshBasicMaterial
+          color="#38bdf8"
+          transparent
+          opacity={0}
+          side={THREE.DoubleSide}
+          toneMapped={false}
+        />
       </mesh>
     </group>
   );
 }
 
 /** Halo que marca qual sensor disparou, ancorado no ponto do trator onde ele fica. */
-function MarcadorSensor({ posicao, cor, ativo }: { posicao: [number, number, number]; cor: string; ativo: boolean }) {
+function MarcadorSensor({
+  posicao,
+  cor,
+  ativo,
+}: {
+  posicao: [number, number, number];
+  cor: string;
+  ativo: boolean;
+}) {
   const anel = useRef<THREE.Mesh>(null);
   const t = useRef(0);
   useFrame((_, dt) => {
     t.current += dt;
     if (!anel.current) return;
     anel.current.visible = ativo;
-    const f = (t.current % 1) ;
+    const f = t.current % 1;
     anel.current.scale.setScalar(0.5 + f * 1.4);
     (anel.current.material as THREE.MeshBasicMaterial).opacity = ativo ? (1 - f) * 0.9 : 0;
   });
   return (
     <mesh ref={anel} position={posicao} rotation={[-Math.PI / 2, 0, 0]}>
       <ringGeometry args={[0.45, 0.62, 24]} />
-      <meshBasicMaterial color={cor} transparent opacity={0} side={THREE.DoubleSide} toneMapped={false} />
+      <meshBasicMaterial
+        color={cor}
+        transparent
+        opacity={0}
+        side={THREE.DoubleSide}
+        toneMapped={false}
+      />
     </mesh>
   );
 }
@@ -226,8 +287,16 @@ function MarcadorSensor({ posicao, cor, ativo }: { posicao: [number, number, num
 /* ------------------------------------------------------------------ */
 
 function Trator({
-  sensoresAtivos, alerta, transmitindo, semWifi,
-}: { sensoresAtivos: Set<IdSensor>; alerta: boolean; transmitindo: boolean; semWifi: boolean }) {
+  sensoresAtivos,
+  alerta,
+  transmitindo,
+  semWifi,
+}: {
+  sensoresAtivos: Set<IdSensor>;
+  alerta: boolean;
+  transmitindo: boolean;
+  semWifi: boolean;
+}) {
   return (
     <group>
       {/* Chassi */}
@@ -243,7 +312,13 @@ function Trator({
       {/* Cabine */}
       <mesh position={[0, 2.7, -0.9]} castShadow>
         <boxGeometry args={[2.0, 1.7, 1.9]} />
-        <meshStandardMaterial color="#1f2937" roughness={0.3} metalness={0.4} transparent opacity={0.72} />
+        <meshStandardMaterial
+          color="#1f2937"
+          roughness={0.3}
+          metalness={0.4}
+          transparent
+          opacity={0.72}
+        />
       </mesh>
       {/* Escapamento */}
       <mesh position={[0.75, 2.6, 1.9]} castShadow>
@@ -252,8 +327,10 @@ function Trator({
       </mesh>
       {/* Rodas traseiras (grandes) e dianteiras */}
       {[
-        [-1.35, 0.95, -1.5, 0.95], [1.35, 0.95, -1.5, 0.95],
-        [-1.15, 0.62, 1.65, 0.62], [1.15, 0.62, 1.65, 0.62],
+        [-1.35, 0.95, -1.5, 0.95],
+        [1.35, 0.95, -1.5, 0.95],
+        [-1.15, 0.62, 1.65, 0.62],
+        [1.15, 0.62, 1.65, 0.62],
       ].map(([x, r, z], i) => (
         <mesh key={i} position={[x!, r!, z!]} rotation={[0, 0, Math.PI / 2]} castShadow>
           <cylinderGeometry args={[r!, r!, 0.5, 18]} />
@@ -261,13 +338,26 @@ function Trator({
         </mesh>
       ))}
 
-      <PlacaSAM001 sensoresAtivos={sensoresAtivos} alerta={alerta} transmitindo={transmitindo} semWifi={semWifi} />
+      <PlacaSAM001
+        sensoresAtivos={sensoresAtivos}
+        alerta={alerta}
+        transmitindo={transmitindo}
+        semWifi={semWifi}
+      />
 
       {/* Onde cada sensor está fisicamente instalado no trator */}
       <MarcadorSensor posicao={[0, 1.9, 2.3]} cor="#f97316" ativo={sensoresAtivos.has("ds18b20")} />
       <MarcadorSensor posicao={[0, 3.6, -0.9]} cor="#38bdf8" ativo={sensoresAtivos.has("dht22")} />
-      <MarcadorSensor posicao={[0, 0.9, -0.2]} cor="#a78bfa" ativo={sensoresAtivos.has("mpu6050")} />
-      <MarcadorSensor posicao={[-1.2, 1.1, 0.6]} cor="#fbbf24" ativo={sensoresAtivos.has("pressao")} />
+      <MarcadorSensor
+        posicao={[0, 0.9, -0.2]}
+        cor="#a78bfa"
+        ativo={sensoresAtivos.has("mpu6050")}
+      />
+      <MarcadorSensor
+        posicao={[-1.2, 1.1, 0.6]}
+        cor="#fbbf24"
+        ativo={sensoresAtivos.has("pressao")}
+      />
     </group>
   );
 }
@@ -285,11 +375,21 @@ export interface ComandosCampo {
 }
 
 const CORES_SENSOR: Record<IdSensor, string> = {
-  ds18b20: "#f97316", dht22: "#38bdf8", mpu6050: "#a78bfa", pressao: "#fbbf24", wifi: "#22d3ee",
+  ds18b20: "#f97316",
+  dht22: "#38bdf8",
+  mpu6050: "#a78bfa",
+  pressao: "#fbbf24",
+  wifi: "#22d3ee",
 };
 
 function Mundo({
-  comandos, clima, falha, transmitindo, aoAmostrar, orbita, reiniciarEm,
+  comandos,
+  clima,
+  falha,
+  transmitindo,
+  aoAmostrar,
+  orbita,
+  reiniciarEm,
 }: {
   comandos: React.RefObject<ComandosCampo>;
   clima: Clima;
@@ -320,7 +420,8 @@ function Mundo({
 
     /* --- direção --- */
     const encharcado = encharcamentoEm(t.x, t.z);
-    const inclinacao = alturaEm(t.x + Math.sin(t.rumo) * 3, t.z + Math.cos(t.rumo) * 3) - alturaEm(t.x, t.z);
+    const inclinacao =
+      alturaEm(t.x + Math.sin(t.rumo) * 3, t.z + Math.cos(t.rumo) * 3) - alturaEm(t.x, t.z);
     // Subir custa velocidade; solo mole também. É o que liga a direção à física.
     const resistencia = 1 - Math.min(0.72, Math.max(0, inclinacao) * 0.22 + encharcado * 0.45);
     const aceleracao = (c.frente ? 13 : 0) - (c.re ? 8 : 0);
@@ -333,7 +434,12 @@ function Mundo({
 
     // Esterço proporcional à velocidade: parado o trator não gira sozinho.
     const fatorGiro = Math.min(1, Math.abs(t.velocidadeKmh) / 9);
-    const giro = ((c.esquerda ? 1 : 0) - (c.direita ? 1 : 0)) * 1.5 * fatorGiro * dt * Math.sign(t.velocidadeKmh || 1);
+    const giro =
+      ((c.esquerda ? 1 : 0) - (c.direita ? 1 : 0)) *
+      1.5 *
+      fatorGiro *
+      dt *
+      Math.sign(t.velocidadeKmh || 1);
     t.rumo += giro;
 
     const passoM = (t.velocidadeKmh / 3.6) * dt;
@@ -377,7 +483,9 @@ function Mundo({
       desdeAmostra.current = 0;
       const diag = diagnosticar(sensores.current, t, falha);
       const novos = new Set(diag.ocorrencias.map((o2) => o2.sensor));
-      setAtivos((prev) => (prev.size === novos.size && [...novos].every((s) => prev.has(s)) ? prev : novos));
+      setAtivos((prev) =>
+        prev.size === novos.size && [...novos].every((s) => prev.has(s)) ? prev : novos,
+      );
       aoAmostrar({ trator: { ...t }, sensores: { ...sensores.current }, diagnostico: diag });
     }
   });
@@ -388,7 +496,9 @@ function Mundo({
     <>
       <hemisphereLight args={["#bcd9ff", "#3c3524", 1.15]} />
       <directionalLight
-        position={[90, 120, 60]} intensity={clima.chuva > 0.5 ? 1.0 : 2.1} castShadow
+        position={[90, 120, 60]}
+        intensity={clima.chuva > 0.5 ? 1.0 : 2.1}
+        castShadow
         shadow-mapSize={[1024, 1024]}
       />
       <fog attach="fog" args={[clima.chuva > 0.5 ? "#6b7280" : "#9db8cc", 190, 460]} />
@@ -462,7 +572,11 @@ export function CampoCanvas(props: {
         o.elevacao = Math.max(0.06, Math.min(1.35, o.elevacao + dy * 0.004));
       }}
     >
-      <Canvas shadows camera={{ fov: 55, near: 0.5, far: 900, position: [0, 20, 40] }} dpr={[1, 1.8]}>
+      <Canvas
+        shadows
+        camera={{ fov: 55, near: 0.5, far: 900, position: [0, 20, 40] }}
+        dpr={[1, 1.8]}
+      >
         <Mundo {...props} orbita={orbita} />
       </Canvas>
     </div>

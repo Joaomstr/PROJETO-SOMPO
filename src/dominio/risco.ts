@@ -18,8 +18,16 @@
  * produzida por este módulo carrega `dadosSinteticos: true`.
  */
 import type {
-  Avaliacao, Driver, FaixaRisco, Features, FeaturesMecanicas, FonteAmbiental,
-  NomeFeature, NomeFeatureMecanica, Politicas, Recomendacao,
+  Avaliacao,
+  Driver,
+  FaixaRisco,
+  Features,
+  FeaturesMecanicas,
+  FonteAmbiental,
+  NomeFeature,
+  NomeFeatureMecanica,
+  Politicas,
+  Recomendacao,
 } from "./tipos";
 import { VERSAO_MODELO } from "./seed";
 
@@ -35,55 +43,73 @@ interface Def {
 
 export const DEFINICOES: Record<NomeFeature, Def> = {
   distanciaAguaM: {
-    rotulo: "Distância ao corpo d'água", unidade: "m", peso: 30,
+    rotulo: "Distância ao corpo d'água",
+    unidade: "m",
+    peso: 30,
     norm: (v) => clamp(1 - v / 300, 0, 1) ** 1.4,
     explicaAlto: "Equipamento operando muito próximo de corpo d'água ou área alagável.",
     explicaBaixo: "Distância segura de corpos d'água mapeados.",
   },
   precipitacao24hMm: {
-    rotulo: "Chuva acumulada 24 h", unidade: "mm", peso: 16,
+    rotulo: "Chuva acumulada 24 h",
+    unidade: "mm",
+    peso: 16,
     norm: (v) => clamp(v / 60, 0, 1),
     explicaAlto: "Chuva acumulada elevada aumenta encharcamento e risco de atolamento.",
     explicaBaixo: "Acumulado de chuva sem impacto relevante no solo.",
   },
   precipitacao1hMm: {
-    rotulo: "Chuva na última hora", unidade: "mm", peso: 10,
+    rotulo: "Chuva na última hora",
+    unidade: "mm",
+    peso: 10,
     norm: (v) => clamp(v / 15, 0, 1),
     explicaAlto: "Chuva intensa em curso reduz aderência e visibilidade.",
     explicaBaixo: "Sem chuva significativa na última hora.",
   },
   umidadeSoloPct: {
-    rotulo: "Umidade do solo", unidade: "%", peso: 14,
+    rotulo: "Umidade do solo",
+    unidade: "%",
+    peso: 14,
     norm: (v) => clamp((v - 25) / 45, 0, 1),
     explicaAlto: "Solo saturado eleva chance de atolamento e tombamento lateral.",
     explicaBaixo: "Solo com capacidade de suporte adequada.",
   },
   declividadePct: {
-    rotulo: "Declividade do talhão", unidade: "%", peso: 12,
+    rotulo: "Declividade do talhão",
+    unidade: "%",
+    peso: 12,
     norm: (v) => clamp(v / 25, 0, 1),
     explicaAlto: "Terreno inclinado combinado a solo úmido eleva risco de capotamento.",
     explicaBaixo: "Terreno praticamente plano.",
   },
   picoImpactoG: {
-    rotulo: "Pico de impacto (IMU)", unidade: "g", peso: 12,
+    rotulo: "Pico de impacto (IMU)",
+    unidade: "g",
+    peso: 12,
     norm: (v) => clamp((v - 1.2) / 5, 0, 1),
     explicaAlto: "Aceleração anômala registrada pelo acelerômetro no ciclo.",
     explicaBaixo: "Sem impacto anômalo registrado.",
   },
   velocidadeKmh: {
-    rotulo: "Velocidade", unidade: "km/h", peso: 8,
+    rotulo: "Velocidade",
+    unidade: "km/h",
+    peso: 8,
     norm: (v) => clamp((v - 8) / 25, 0, 1),
     explicaAlto: "Velocidade acima da faixa segura para as condições atuais.",
     explicaBaixo: "Velocidade compatível com a operação.",
   },
   ventoKmh: {
-    rotulo: "Vento", unidade: "km/h", peso: 5,
+    rotulo: "Vento",
+    unidade: "km/h",
+    peso: 5,
     norm: (v) => clamp((v - 20) / 40, 0, 1),
     explicaAlto: "Rajadas elevadas afetam estabilidade e pulverização.",
     explicaBaixo: "Vento dentro do normal.",
   },
   horasOperacaoContinua: {
-    rotulo: "Horas contínuas de operação", unidade: "h", peso: 7,
+    rotulo: "Horas contínuas de operação",
+    unidade: "h",
+    peso: 7,
     norm: (v) => clamp((v - 5) / 7, 0, 1),
     explicaAlto: "Jornada longa aumenta probabilidade de erro humano.",
     explicaBaixo: "Jornada dentro do previsto.",
@@ -110,50 +136,71 @@ export const DEFINICOES_MECANICAS: Record<NomeFeatureMecanica, Def> = {
   // Severidade máxima do bloco: capotamento é o sinistro de maior perda em
   // máquina agrícola e, diferente de motor fundido, também é risco de vida.
   inclinacaoGraus: {
-    rotulo: "Inclinação do chassi", unidade: "°", peso: 95,
+    rotulo: "Inclinação do chassi",
+    unidade: "°",
+    peso: 95,
     norm: (v) => clamp((Math.abs(v) - 8) / 17, 0, 1) ** 0.85,
-    explicaAlto: "Chassi inclinado além da faixa estável para trator de pneus — risco de tombamento lateral.",
+    explicaAlto:
+      "Chassi inclinado além da faixa estável para trator de pneus — risco de tombamento lateral.",
     explicaBaixo: "Chassi dentro da faixa de inclinação estável.",
   },
   temperaturaMotorC: {
-    rotulo: "Temperatura do motor", unidade: "°C", peso: 90,
+    rotulo: "Temperatura do motor",
+    unidade: "°C",
+    peso: 90,
     norm: (v) => clamp((v - 88) / 32, 0, 1) ** 0.9,
     explicaAlto: "Motor acima da faixa de trabalho: risco de superaquecimento e dano ao cabeçote.",
     explicaBaixo: "Temperatura do motor dentro da faixa de trabalho.",
   },
   pressaoOleoBar: {
-    rotulo: "Pressão do óleo", unidade: "bar", peso: 90,
+    rotulo: "Pressão do óleo",
+    unidade: "bar",
+    peso: 90,
     // Risco nas duas pontas: abaixo de 2,5 bar falta lubrificação; acima de 7,5 bar há restrição no circuito.
     norm: (v) => clamp(Math.max((2.5 - v) / 2.5, (v - 7.5) / 2.5), 0, 1),
-    explicaAlto: "Pressão do óleo fora da faixa segura — lubrificação comprometida ou circuito restrito.",
+    explicaAlto:
+      "Pressão do óleo fora da faixa segura — lubrificação comprometida ou circuito restrito.",
     explicaBaixo: "Circuito de óleo dentro da faixa de operação.",
   },
   vibracaoG: {
-    rotulo: "Vibração do chassi", unidade: "g", peso: 55,
+    rotulo: "Vibração do chassi",
+    unidade: "g",
+    peso: 55,
     norm: (v) => clamp((v - 0.35) / 1.45, 0, 1),
-    explicaAlto: "Vibração horizontal anômala: terreno agressivo, desbalanceamento ou folga mecânica.",
+    explicaAlto:
+      "Vibração horizontal anômala: terreno agressivo, desbalanceamento ou folga mecânica.",
     explicaBaixo: "Vibração dentro do esperado para operação de campo.",
   },
   rpmMotor: {
-    rotulo: "Rotação do motor (CAN)", unidade: "rpm", peso: 35,
+    rotulo: "Rotação do motor (CAN)",
+    unidade: "rpm",
+    peso: 35,
     norm: (v) => clamp((v - 2100) / 700, 0, 1),
-    explicaAlto: "Rotação sustentada acima da faixa econômica: desgaste acelerado e consumo elevado.",
+    explicaAlto:
+      "Rotação sustentada acima da faixa econômica: desgaste acelerado e consumo elevado.",
     explicaBaixo: "Rotação dentro da faixa de trabalho.",
   },
   cargaMotorPct: {
-    rotulo: "Carga do motor (CAN)", unidade: "%", peso: 30,
+    rotulo: "Carga do motor (CAN)",
+    unidade: "%",
+    peso: 30,
     norm: (v) => clamp((v - 80) / 20, 0, 1),
     explicaAlto: "Motor próximo do limite de carga por período prolongado.",
     explicaBaixo: "Carga do motor dentro do regime normal.",
   },
   temperaturaAmbienteC: {
-    rotulo: "Temperatura ambiente", unidade: "°C", peso: 25,
+    rotulo: "Temperatura ambiente",
+    unidade: "°C",
+    peso: 25,
     norm: (v) => clamp((v - 33) / 15, 0, 1),
-    explicaAlto: "Calor ambiente elevado reduz a troca térmica do motor e a resistência do condutor.",
+    explicaAlto:
+      "Calor ambiente elevado reduz a troca térmica do motor e a resistência do condutor.",
     explicaBaixo: "Temperatura ambiente sem impacto relevante.",
   },
   umidadeArPct: {
-    rotulo: "Umidade do ar", unidade: "%", peso: 20,
+    rotulo: "Umidade do ar",
+    unidade: "%",
+    peso: 20,
     norm: (v) => clamp((v - 78) / 22, 0, 1),
     explicaAlto: "Ar saturado dificulta a dissipação de calor e indica condição de chuva iminente.",
     explicaBaixo: "Umidade do ar dentro do normal.",
@@ -202,8 +249,12 @@ export function calcularDrivers(f: Features): Driver[] {
     const n = d.norm(f[nome]);
     const contribuicao = Number((n * d.peso).toFixed(2));
     return {
-      feature: nome, rotulo: d.rotulo, valor: f[nome], unidade: d.unidade,
-      contribuicao, direcao: n > 0.15 ? "agrava" : "protege",
+      feature: nome,
+      rotulo: d.rotulo,
+      valor: f[nome],
+      unidade: d.unidade,
+      contribuicao,
+      direcao: n > 0.15 ? "agrava" : "protege",
       explicacao: n > 0.15 ? d.explicaAlto : d.explicaBaixo,
     } satisfies Driver;
   }).sort((a, b) => b.contribuicao - a.contribuicao);
@@ -214,7 +265,10 @@ export function calcularDriversMecanicos(m: FeaturesMecanicas): Driver[] {
     const d = DEFINICOES_MECANICAS[nome];
     const n = d.norm(m[nome]);
     return {
-      feature: nome, rotulo: d.rotulo, valor: m[nome], unidade: d.unidade,
+      feature: nome,
+      rotulo: d.rotulo,
+      valor: m[nome],
+      unidade: d.unidade,
       contribuicao: Number((n * d.peso).toFixed(2)),
       direcao: n > 0.15 ? "agrava" : "protege",
       explicacao: n > 0.15 ? d.explicaAlto : d.explicaBaixo,
@@ -223,7 +277,10 @@ export function calcularDriversMecanicos(m: FeaturesMecanicas): Driver[] {
 }
 
 export function calcularScore(f: Features): number {
-  const base = NOMES_FEATURES.reduce((acc, n) => acc + DEFINICOES[n].norm(f[n]) * DEFINICOES[n].peso, 0);
+  const base = NOMES_FEATURES.reduce(
+    (acc, n) => acc + DEFINICOES[n].norm(f[n]) * DEFINICOES[n].peso,
+    0,
+  );
   const total = base + interacao(f);
   const max = NOMES_FEATURES.reduce((a, n) => a + DEFINICOES[n].peso, 0) + 28;
   return Number(clamp((total / max) * 128, 0, 100).toFixed(1));
@@ -258,7 +315,9 @@ function interacoesMecanicas(m: FeaturesMecanicas): number[] {
  */
 export function calcularScoreMecanico(m: FeaturesMecanicas): number {
   const severidades = [
-    ...NOMES_FEATURES_MECANICAS.map((n) => DEFINICOES_MECANICAS[n].norm(m[n]) * DEFINICOES_MECANICAS[n].peso),
+    ...NOMES_FEATURES_MECANICAS.map(
+      (n) => DEFINICOES_MECANICAS[n].norm(m[n]) * DEFINICOES_MECANICAS[n].peso,
+    ),
     ...interacoesMecanicas(m),
   ];
   const sobrevivencia = severidades.reduce((acc, s) => acc * (1 - clamp(s, 0, 100) / 100), 1);
@@ -286,7 +345,12 @@ function ehMecanica(nome: Driver["feature"]): nome is NomeFeatureMecanica {
  * da ambiental: aqui não adianta "recuar da margem" — o que salva o equipamento
  * é desligar o motor antes da fusão.
  */
-function recomendacaoMecanica(m: FeaturesMecanicas, faixa: FaixaRisco, principal: Driver, nomeEquip: string): Recomendacao {
+function recomendacaoMecanica(
+  m: FeaturesMecanicas,
+  faixa: FaixaRisco,
+  principal: Driver,
+  nomeEquip: string,
+): Recomendacao {
   const oleoBaixo = m.pressaoOleoBar < 2.5;
   const superaquecendo = m.temperaturaMotorC > 100;
   const tombando = principal.feature === "inclinacaoGraus";
@@ -295,7 +359,10 @@ function recomendacaoMecanica(m: FeaturesMecanicas, faixa: FaixaRisco, principal
   // "corrigir" é justamente o que capota a máquina. Trata antes de tudo.
   if (tombando && (faixa === "critico" || faixa === "alto")) {
     return {
-      acao: faixa === "critico" ? "Parar sem manobrar e descer para terreno plano" : "Reduzir velocidade e sair da linha de maior declive",
+      acao:
+        faixa === "critico"
+          ? "Parar sem manobrar e descer para terreno plano"
+          : "Reduzir velocidade e sair da linha de maior declive",
       detalheOperacional:
         `Inclinação de ${Math.abs(m.inclinacaoGraus).toFixed(0)}° com vibração de ${m.vibracaoG.toFixed(2)} g. ` +
         `Reduzir a velocidade progressivamente, sem esterçar bruscamente e sem frear na descida; ` +
@@ -324,9 +391,12 @@ function recomendacaoMecanica(m: FeaturesMecanicas, faixa: FaixaRisco, principal
   }
   if (faixa === "alto") {
     return {
-      acao: superaquecendo ? "Reduzir carga e monitorar temperatura" : "Reduzir ritmo e agendar inspeção",
+      acao: superaquecendo
+        ? "Reduzir carga e monitorar temperatura"
+        : "Reduzir ritmo e agendar inspeção",
       detalheOperacional: `Driver dominante: ${principal.rotulo} (${principal.valor} ${principal.unidade}). Aliviar a carga de trabalho, evitar rotação alta sustentada e agendar inspeção mecânica ainda neste turno.`,
-      narrativaCondutor: "Pegue mais leve com a máquina e fique de olho no painel. Avise a manutenção ao terminar a faixa.",
+      narrativaCondutor:
+        "Pegue mais leve com a máquina e fique de olho no painel. Avise a manutenção ao terminar a faixa.",
       narrativaExecutiva: `${nomeEquip} com risco mecânico alto sustentado por ${principal.rotulo.toLowerCase()}. Manutenção preventiva agora custa uma fração do reparo corretivo.`,
       prazo: "1h",
     };
@@ -342,7 +412,8 @@ function recomendacaoMecanica(m: FeaturesMecanicas, faixa: FaixaRisco, principal
   }
   return {
     acao: "Manter operação normal",
-    detalheOperacional: "Indicadores mecânicos dentro da faixa de trabalho. Monitoramento automático mantido a cada pacote recebido.",
+    detalheOperacional:
+      "Indicadores mecânicos dentro da faixa de trabalho. Monitoramento automático mantido a cada pacote recebido.",
     narrativaCondutor: "Tudo certo com a máquina. Pode seguir normalmente.",
     narrativaExecutiva: `${nomeEquip} sem exposição mecânica relevante no período.`,
     prazo: "planejado",
@@ -378,9 +449,12 @@ export function gerarRecomendacao(
   }
   if (faixa === "alto") {
     return {
-      acao: encharcado ? "Reduzir velocidade e evitar áreas de várzea" : "Reduzir velocidade e reavaliar rota",
+      acao: encharcado
+        ? "Reduzir velocidade e evitar áreas de várzea"
+        : "Reduzir velocidade e reavaliar rota",
       detalheOperacional: `Manter velocidade abaixo de 8 km/h, evitar manobras em curva junto à margem e replanejar o talhão. Driver dominante: ${principal.rotulo} (${principal.valor} ${principal.unidade}).`,
-      narrativaCondutor: "Reduza a velocidade e não se aproxime da área alagada. Prefira o carreador mais alto.",
+      narrativaCondutor:
+        "Reduza a velocidade e não se aproxime da área alagada. Prefira o carreador mais alto.",
       narrativaExecutiva: `${nomeEquip} com risco alto sustentado por ${principal.rotulo.toLowerCase()}. Recomenda-se replanejamento do talhão no turno.`,
       prazo: "1h",
     };
@@ -389,14 +463,16 @@ export function gerarRecomendacao(
     return {
       acao: "Monitorar e evitar aproximação de margens",
       detalheOperacional: `Operação pode continuar com atenção. Reavaliar caso a chuva acumulada ultrapasse 25 mm ou a distância de água caia abaixo de 80 m.`,
-      narrativaCondutor: "Pode continuar, com atenção. Mantenha distância das margens e do terreno mole.",
+      narrativaCondutor:
+        "Pode continuar, com atenção. Mantenha distância das margens e do terreno mole.",
       narrativaExecutiva: `${nomeEquip} em atenção. Sem ação imediata; monitoramento ativo mantido.`,
       prazo: "turno",
     };
   }
   return {
     acao: "Manter operação normal",
-    detalheOperacional: "Nenhum driver relevante acima do limiar. Continuar monitoramento automático a cada ciclo.",
+    detalheOperacional:
+      "Nenhum driver relevante acima do limiar. Continuar monitoramento automático a cada ciclo.",
     narrativaCondutor: "Tudo certo. Pode seguir a operação normalmente.",
     narrativaExecutiva: `${nomeEquip} sem exposição relevante no período.`,
     prazo: "planejado",
@@ -424,16 +500,28 @@ export function avaliar(args: {
   const score = mec ? combinarScores(scoreAmbiental, scoreMecanico) : scoreAmbiental;
   const faixa = faixaDe(score, politicas);
   const drivers = mec
-    ? [...calcularDrivers(features), ...calcularDriversMecanicos(mec)].sort((a, b) => b.contribuicao - a.contribuicao)
+    ? [...calcularDrivers(features), ...calcularDriversMecanicos(mec)].sort(
+        (a, b) => b.contribuicao - a.contribuicao,
+      )
     : calcularDrivers(features);
   // Confiança cai com dado degradado, cache expirado e ausência de fix.
-  const penalidadeFonte = args.fontes.reduce((a, f) => a + (f.cache === "expirado" ? 0.12 : f.cache === "indisponivel" ? 0.25 : 0), 0);
-  const confianca = Number(clamp(0.92 - penalidadeFonte - (args.degradado ? 0.15 : 0), 0.25, 0.95).toFixed(2));
+  const penalidadeFonte = args.fontes.reduce(
+    (a, f) => a + (f.cache === "expirado" ? 0.12 : f.cache === "indisponivel" ? 0.25 : 0),
+    0,
+  );
+  const confianca = Number(
+    clamp(0.92 - penalidadeFonte - (args.degradado ? 0.15 : 0), 0.25, 0.95).toFixed(2),
+  );
   return {
     id: `av-${args.equipamentoId}-${(args.timestamp ?? new Date().toISOString()).replace(/\D/g, "").slice(0, 17)}`,
     equipamentoId: args.equipamentoId,
     timestamp: args.timestamp ?? new Date().toISOString(),
-    score, faixa, confianca, drivers, features, fontes: args.fontes,
+    score,
+    faixa,
+    confianca,
+    drivers,
+    features,
+    fontes: args.fontes,
     ...(mec ? { featuresMecanicas: mec, scoreAmbiental, scoreMecanico } : {}),
     ...(args.scoreDispositivo !== undefined ? { scoreDispositivo: args.scoreDispositivo } : {}),
     versaoModelo: VERSAO_MODELO,
@@ -460,10 +548,14 @@ export function distanciaMetros(a: [number, number], b: [number, number]) {
 function distanciaSegmento(p: [number, number], a: [number, number], b: [number, number]) {
   const kx = 111320 * Math.cos((p[0] * Math.PI) / 180);
   const ky = 110540;
-  const px = p[1] * kx, py = p[0] * ky;
-  const ax = a[1] * kx, ay = a[0] * ky;
-  const bx = b[1] * kx, by = b[0] * ky;
-  const dx = bx - ax, dy = by - ay;
+  const px = p[1] * kx,
+    py = p[0] * ky;
+  const ax = a[1] * kx,
+    ay = a[0] * ky;
+  const bx = b[1] * kx,
+    by = b[0] * ky;
+  const dx = bx - ax,
+    dy = by - ay;
   const l2 = dx * dx + dy * dy;
   const t = l2 === 0 ? 0 : clamp(((px - ax) * dx + (py - ay) * dy) / l2, 0, 1);
   return Math.hypot(px - (ax + t * dx), py - (ay + t * dy));
@@ -475,7 +567,8 @@ export function distanciaPoligono(p: [number, number], poly: Array<[number, numb
   for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) {
     const [yi, xi] = poly[i]!;
     const [yj, xj] = poly[j]!;
-    if (yi > p[0] !== yj > p[0] && p[1] < ((xj - xi) * (p[0] - yi)) / (yj - yi) + xi) dentro = !dentro;
+    if (yi > p[0] !== yj > p[0] && p[1] < ((xj - xi) * (p[0] - yi)) / (yj - yi) + xi)
+      dentro = !dentro;
   }
   if (dentro) return 0;
   let d = Infinity;

@@ -233,14 +233,46 @@
     letter-spacing: 0.02em;
     white-space: nowrap;
   }
-  .selo-baixo { background: var(--color-risco-baixo-fraco); color: var(--color-risco-baixo); border-color: color-mix(in oklab, var(--color-risco-baixo) 40%, transparent); }
-  .selo-moderado { background: var(--color-risco-moderado-fraco); color: var(--color-risco-moderado); border-color: color-mix(in oklab, var(--color-risco-moderado) 40%, transparent); }
-  .selo-alto { background: var(--color-risco-alto-fraco); color: var(--color-risco-alto); border-color: color-mix(in oklab, var(--color-risco-alto) 40%, transparent); }
-  .selo-critico { background: var(--color-risco-critico-fraco); color: var(--color-risco-critico); border-color: color-mix(in oklab, var(--color-risco-critico) 45%, transparent); }
-  .selo-ia { background: var(--color-ia-fraco); color: var(--color-ia); border-color: color-mix(in oklab, var(--color-ia) 40%, transparent); }
-  .selo-simulado { background: var(--color-simulado-fraco); color: var(--color-simulado); border-color: color-mix(in oklab, var(--color-simulado) 40%, transparent); }
-  .selo-degradado { background: var(--color-muted); color: var(--color-degradado); border-color: var(--color-linha); }
-  .selo-neutro { background: var(--color-muted); color: var(--color-muted-foreground); border-color: var(--color-linha); }
+  .selo-baixo {
+    background: var(--color-risco-baixo-fraco);
+    color: var(--color-risco-baixo);
+    border-color: color-mix(in oklab, var(--color-risco-baixo) 40%, transparent);
+  }
+  .selo-moderado {
+    background: var(--color-risco-moderado-fraco);
+    color: var(--color-risco-moderado);
+    border-color: color-mix(in oklab, var(--color-risco-moderado) 40%, transparent);
+  }
+  .selo-alto {
+    background: var(--color-risco-alto-fraco);
+    color: var(--color-risco-alto);
+    border-color: color-mix(in oklab, var(--color-risco-alto) 40%, transparent);
+  }
+  .selo-critico {
+    background: var(--color-risco-critico-fraco);
+    color: var(--color-risco-critico);
+    border-color: color-mix(in oklab, var(--color-risco-critico) 45%, transparent);
+  }
+  .selo-ia {
+    background: var(--color-ia-fraco);
+    color: var(--color-ia);
+    border-color: color-mix(in oklab, var(--color-ia) 40%, transparent);
+  }
+  .selo-simulado {
+    background: var(--color-simulado-fraco);
+    color: var(--color-simulado);
+    border-color: color-mix(in oklab, var(--color-simulado) 40%, transparent);
+  }
+  .selo-degradado {
+    background: var(--color-muted);
+    color: var(--color-degradado);
+    border-color: var(--color-linha);
+  }
+  .selo-neutro {
+    background: var(--color-muted);
+    color: var(--color-muted-foreground);
+    border-color: var(--color-linha);
+  }
 
   /* ---- Navegação lateral ---- */
   .nav-item {
@@ -251,7 +283,9 @@
     padding: 0.45rem 0.625rem;
     font-size: 0.8125rem;
     color: var(--color-muted-foreground);
-    transition: background-color 120ms ease, color 120ms ease;
+    transition:
+      background-color 120ms ease,
+      color 120ms ease;
   }
   .nav-item:hover {
     background-color: var(--color-superficie-alta);
@@ -265,14 +299,23 @@
 
   /* ---- Skeleton ---- */
   .esqueleto {
-    background: linear-gradient(90deg, var(--color-superficie) 25%, var(--color-superficie-alta) 50%, var(--color-superficie) 75%);
+    background: linear-gradient(
+      90deg,
+      var(--color-superficie) 25%,
+      var(--color-superficie-alta) 50%,
+      var(--color-superficie) 75%
+    );
     background-size: 200% 100%;
     animation: deslizar 1.4s ease-in-out infinite;
     border-radius: var(--radius-sm);
   }
   @keyframes deslizar {
-    0% { background-position: 200% 0; }
-    100% { background-position: -200% 0; }
+    0% {
+      background-position: 200% 0;
+    }
+    100% {
+      background-position: -200% 0;
+    }
   }
 
   /* ---- Faixa de dados simulados ---- */

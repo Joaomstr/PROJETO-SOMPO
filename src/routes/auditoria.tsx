@@ -10,16 +10,30 @@ export const Route = createFileRoute("/auditoria")({
   head: () => ({
     meta: [
       { title: "Trilha de auditoria · Agro Risco" },
-      { name: "description", content: "Registro imutável de inferências, alertas, decisões da IA, ações humanas e mudanças de configuração, com insumos, saídas e versão do modelo." },
+      {
+        name: "description",
+        content:
+          "Registro imutável de inferências, alertas, decisões da IA, ações humanas e mudanças de configuração, com insumos, saídas e versão do modelo.",
+      },
       { property: "og:title", content: "Trilha de auditoria · Agro Risco" },
-      { property: "og:description", content: "Rastreabilidade completa de cada decisão automática e humana da plataforma." },
+      {
+        property: "og:description",
+        content: "Rastreabilidade completa de cada decisão automática e humana da plataforma.",
+      },
     ],
   }),
   component: Auditoria,
 });
 
 const TIPOS: Array<RegistroAuditoria["tipo"] | "todos"> = [
-  "todos", "inferencia", "alerta", "acao_ia", "acao_usuario", "config", "simulacao", "ingestao",
+  "todos",
+  "inferencia",
+  "alerta",
+  "acao_ia",
+  "acao_usuario",
+  "config",
+  "simulacao",
+  "ingestao",
 ];
 
 function Auditoria() {
@@ -30,7 +44,9 @@ function Auditoria() {
 
   const lista = estado.auditoria
     .filter((r) => tipo === "todos" || r.tipo === tipo)
-    .filter((r) => !q || `${r.resumo} ${r.entidadeId} ${r.ator}`.toLowerCase().includes(q.toLowerCase()))
+    .filter(
+      (r) => !q || `${r.resumo} ${r.entidadeId} ${r.ator}`.toLowerCase().includes(q.toLowerCase()),
+    )
     .slice(0, 400);
 
   return (
@@ -45,9 +61,17 @@ function Auditoria() {
               baixarCSV(
                 "auditoria.csv",
                 lista.map((r) => ({
-                  em: r.em, ator: r.ator, perfil: r.perfil, tipo: r.tipo, entidade: r.entidade,
-                  entidade_id: r.entidadeId, resumo: r.resumo, origem: r.origem,
-                  dados_sinteticos: r.dadosSinteticos, versao_modelo: r.versaoModelo ?? "", chave: r.chave,
+                  em: r.em,
+                  ator: r.ator,
+                  perfil: r.perfil,
+                  tipo: r.tipo,
+                  entidade: r.entidade,
+                  entidade_id: r.entidadeId,
+                  resumo: r.resumo,
+                  origem: r.origem,
+                  dados_sinteticos: r.dadosSinteticos,
+                  versao_modelo: r.versaoModelo ?? "",
+                  chave: r.chave,
                 })),
               )
             }
@@ -67,7 +91,11 @@ function Auditoria() {
           />
           <div className="flex flex-wrap gap-1">
             {TIPOS.map((t) => (
-              <button key={t} onClick={() => setTipo(t)} className={`selo ${tipo === t ? "selo-ia" : "selo-neutro"}`}>
+              <button
+                key={t}
+                onClick={() => setTipo(t)}
+                className={`selo ${tipo === t ? "selo-ia" : "selo-neutro"}`}
+              >
                 {t.replace("_", " ")}
               </button>
             ))}
@@ -78,7 +106,10 @@ function Auditoria() {
       <div className="mt-3">
         <Painel semCorpo>
           {lista.length === 0 ? (
-            <Vazio titulo="Nenhum registro" descricao="Ajuste os filtros ou aguarde o próximo ciclo de inferência." />
+            <Vazio
+              titulo="Nenhum registro"
+              descricao="Ajuste os filtros ou aguarde o próximo ciclo de inferência."
+            />
           ) : (
             <div className="overflow-x-auto">
               <table className="w-full text-sm">
@@ -96,13 +127,25 @@ function Auditoria() {
                   {lista.map((r) => (
                     <Fragment key={r.id}>
                       <tr className="hover:bg-superficie-alta/60">
-                        <td className="numero whitespace-nowrap px-3 py-2 text-xs text-muted-foreground">{dataHora(r.em)}</td>
-                        <td className="px-3 py-2"><span className="selo selo-neutro">{r.tipo.replace("_", " ")}</span></td>
-                        <td className="px-3 py-2 text-xs">{r.ator} <span className="text-muted-foreground">({r.perfil})</span></td>
+                        <td className="numero whitespace-nowrap px-3 py-2 text-xs text-muted-foreground">
+                          {dataHora(r.em)}
+                        </td>
+                        <td className="px-3 py-2">
+                          <span className="selo selo-neutro">{r.tipo.replace("_", " ")}</span>
+                        </td>
+                        <td className="px-3 py-2 text-xs">
+                          {r.ator} <span className="text-muted-foreground">({r.perfil})</span>
+                        </td>
                         <td className="max-w-md px-3 py-2 text-xs">{r.resumo}</td>
-                        <td className="px-3 py-2"><SeloOrigem origem={r.origem} /></td>
+                        <td className="px-3 py-2">
+                          <SeloOrigem origem={r.origem} />
+                        </td>
                         <td className="px-3 py-2 text-right">
-                          <Botao tamanho="sm" variante="fantasma" onClick={() => setAberto(aberto === r.id ? null : r.id)}>
+                          <Botao
+                            tamanho="sm"
+                            variante="fantasma"
+                            onClick={() => setAberto(aberto === r.id ? null : r.id)}
+                          >
                             {aberto === r.id ? "Fechar" : "Detalhes"}
                           </Botao>
                         </td>
@@ -112,20 +155,25 @@ function Auditoria() {
                           <td colSpan={6} className="px-3 py-3">
                             <dl className="grid grid-cols-1 gap-3 text-xs md:grid-cols-2">
                               <div>
-                                <dt className="mb-1 uppercase tracking-wide text-muted-foreground">Insumos</dt>
+                                <dt className="mb-1 uppercase tracking-wide text-muted-foreground">
+                                  Insumos
+                                </dt>
                                 <pre className="numero max-h-52 overflow-auto rounded border border-linha bg-background p-2 text-[11px]">
                                   {JSON.stringify(r.insumos ?? {}, null, 2)}
                                 </pre>
                               </div>
                               <div>
-                                <dt className="mb-1 uppercase tracking-wide text-muted-foreground">Saídas</dt>
+                                <dt className="mb-1 uppercase tracking-wide text-muted-foreground">
+                                  Saídas
+                                </dt>
                                 <pre className="numero max-h-52 overflow-auto rounded border border-linha bg-background p-2 text-[11px]">
                                   {JSON.stringify(r.saidas ?? {}, null, 2)}
                                 </pre>
                               </div>
                             </dl>
                             <p className="mt-2 text-[11px] text-muted-foreground">
-                              Entidade {r.entidade}:{r.entidadeId} · modelo {r.versaoModelo ?? "n/a"} · chave de idempotência{" "}
+                              Entidade {r.entidade}:{r.entidadeId} · modelo{" "}
+                              {r.versaoModelo ?? "n/a"} · chave de idempotência{" "}
                               <span className="numero">{r.chave}</span>
                             </p>
                           </td>

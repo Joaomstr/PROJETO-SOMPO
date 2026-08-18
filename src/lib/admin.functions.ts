@@ -15,14 +15,19 @@ const MASCARA = "••••••••";
 export type ValorConfig = Record<string, string | number | boolean | null>;
 
 export type CtxAdmin = {
-  supabase: { rpc(fn: "is_admin", args: { _user_id: string }): PromiseLike<{ data: boolean | null }> };
+  supabase: {
+    rpc(fn: "is_admin", args: { _user_id: string }): PromiseLike<{ data: boolean | null }>;
+  };
   userId: string;
 };
 
 function mascarar(valor: ValorConfig): ValorConfig {
   const saida: ValorConfig = {};
   for (const [k, v] of Object.entries(valor)) {
-    saida[k] = /chave|secret|token|senha|apiKey/i.test(k) && typeof v === "string" && v.length > 0 ? MASCARA : v;
+    saida[k] =
+      /chave|secret|token|senha|apiKey/i.test(k) && typeof v === "string" && v.length > 0
+        ? MASCARA
+        : v;
   }
   return saida;
 }
@@ -72,14 +77,22 @@ export const salvarConfiguracao = createServerFn({ method: "POST" })
 
     const { error } = await supabaseAdmin
       .from("configuracao_integracoes")
-      .update({ valor: mesclado as never, ...(data.ativo === undefined ? {} : { ativo: data.ativo }) })
+      .update({
+        valor: mesclado as never,
+        ...(data.ativo === undefined ? {} : { ativo: data.ativo }),
+      })
       .eq("chave", data.chave);
     if (error) throw new Error(error.message);
 
     await supabaseAdmin.from("auditoria").insert({
-      ator: context.userId, perfil: "admin", tipo: "config", entidade: "configuracao_integracoes",
-      entidade_id: data.chave, resumo: `Configuração "${data.chave}" atualizada`,
-      saidas: mascarar(mesclado), chave: `cfg-${data.chave}-${Date.now()}`,
+      ator: context.userId,
+      perfil: "admin",
+      tipo: "config",
+      entidade: "configuracao_integracoes",
+      entidade_id: data.chave,
+      resumo: `Configuração "${data.chave}" atualizada`,
+      saidas: mascarar(mesclado),
+      chave: `cfg-${data.chave}-${Date.now()}`,
     });
 
     return { ok: true as const };
@@ -95,7 +108,11 @@ async function medir(fn: () => Promise<string>) {
     const detalhe = await fn();
     return { status: "ok" as const, detalhe, latencia: Date.now() - t0 };
   } catch (e) {
-    return { status: "falha" as const, detalhe: e instanceof Error ? e.message : "erro desconhecido", latencia: Date.now() - t0 };
+    return {
+      status: "falha" as const,
+      detalhe: e instanceof Error ? e.message : "erro desconhecido",
+      latencia: Date.now() - t0,
+    };
   }
 }
 
@@ -118,41 +135,60 @@ export const testarIntegracao = createServerFn({ method: "POST" })
     await exigirAdmin(context);
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
     const { data: cfg } = await supabaseAdmin
-      .from("configuracao_integracoes").select("valor").eq("chave", data.chave).maybeSingle();
+      .from("configuracao_integracoes")
+      .select("valor")
+      .eq("chave", data.chave)
+      .maybeSingle();
     const v = (cfg?.valor ?? {}) as Record<string, string | number | boolean>;
 
     const resultado = await medir(async () => {
       switch (data.chave) {
         case "open_meteo": {
-          const r = await comTempo("https://api.open-meteo.com/v1/forecast?latitude=-21.2&longitude=-47.8&hourly=precipitation&forecast_days=1");
+          const r = await comTempo(
+            "https://api.open-meteo.com/v1/forecast?latitude=-21.2&longitude=-47.8&hourly=precipitation&forecast_days=1",
+          );
           const j = (await r.json()) as { hourly?: { time?: string[] } };
           return `Open-Meteo respondeu com ${j.hourly?.time?.length ?? 0} horas de previsão.`;
         }
         case "nominatim": {
-          const r = await comTempo("https://nominatim.openstreetmap.org/reverse?format=jsonv2&lat=-21.2&lon=-47.8&zoom=12", {
-            headers: { "User-Agent": "agro-risco-sompo/1.0" },
-          });
+          const r = await comTempo(
+            "https://nominatim.openstreetmap.org/reverse?format=jsonv2&lat=-21.2&lon=-47.8&zoom=12",
+            {
+              headers: { "User-Agent": "agro-risco-sompo/1.0" },
+            },
+          );
           const j = (await r.json()) as { display_name?: string };
           return `Geocodificação reversa: ${j.display_name ?? "sem nome"}`;
         }
         case "overpass": {
           const q = `[out:json][timeout:20];(way["natural"="water"](around:3000,-21.2,-47.8););out center 5;`;
-          const r = await comTempo("https://overpass-api.de/api/interpreter", {
-            method: "POST", body: "data=" + encodeURIComponent(q),
-            headers: { "Content-Type": "application/x-www-form-urlencoded" },
-          }, 25000);
+          const r = await comTempo(
+            "https://overpass-api.de/api/interpreter",
+            {
+              method: "POST",
+              body: "data=" + encodeURIComponent(q),
+              headers: { "Content-Type": "application/x-www-form-urlencoded" },
+            },
+            25000,
+          );
           const j = (await r.json()) as { elements?: unknown[] };
           return `Overpass retornou ${j.elements?.length ?? 0} feições hídricas na amostra.`;
         }
         case "osrm": {
           const base = String(v["url"] || "https://router.project-osrm.org");
-          const r = await comTempo(`${base}/route/v1/driving/-47.80,-21.20;-47.75,-21.15?overview=false`);
+          const r = await comTempo(
+            `${base}/route/v1/driving/-47.80,-21.20;-47.75,-21.15?overview=false`,
+          );
           const j = (await r.json()) as { routes?: Array<{ distance: number; duration: number }> };
           const rota = j.routes?.[0];
-          return rota ? `Rota calculada: ${(rota.distance / 1000).toFixed(1)} km em ${(rota.duration / 60).toFixed(0)} min.` : "OSRM respondeu sem rotas.";
+          return rota
+            ? `Rota calculada: ${(rota.distance / 1000).toFixed(1)} km em ${(rota.duration / 60).toFixed(0)} min.`
+            : "OSRM respondeu sem rotas.";
         }
         case "osm_tiles": {
-          await comTempo("https://tile.openstreetmap.org/10/380/580.png", { headers: { "User-Agent": "agro-risco-sompo/1.0" } });
+          await comTempo("https://tile.openstreetmap.org/10/380/580.png", {
+            headers: { "User-Agent": "agro-risco-sompo/1.0" },
+          });
           return "Tile de teste (z10) carregado do servidor padrão do OpenStreetMap.";
         }
         case "traccar": {
@@ -169,7 +205,9 @@ export const testarIntegracao = createServerFn({ method: "POST" })
             const chave = String(v["chaveApi"] ?? "");
             if (!chave) throw new Error(`Chave de API do provedor ${provedor} não cadastrada.`);
             if (provedor === "openai") {
-              const r = await comTempo("https://api.openai.com/v1/models", { headers: { Authorization: `Bearer ${chave}` } });
+              const r = await comTempo("https://api.openai.com/v1/models", {
+                headers: { Authorization: `Bearer ${chave}` },
+              });
               const j = (await r.json()) as { data?: unknown[] };
               return `OpenAI autenticada: ${j.data?.length ?? 0} modelos disponíveis.`;
             }
@@ -181,17 +219,31 @@ export const testarIntegracao = createServerFn({ method: "POST" })
           }
           const chave = process.env["LOVABLE_API_KEY"];
           if (!chave) throw new Error("Gateway de IA gerenciado indisponível neste ambiente.");
-          const r = await comTempo("https://ai.gateway.lovable.dev/v1/chat/completions", {
-            method: "POST",
-            headers: { "Content-Type": "application/json", "Lovable-API-Key": chave, "X-Lovable-AIG-SDK": "fetch" },
-            body: JSON.stringify({ model: modelo, messages: [{ role: "user", content: "responda apenas: ok" }], max_tokens: 8 }),
-          }, 30000);
+          const r = await comTempo(
+            "https://ai.gateway.lovable.dev/v1/chat/completions",
+            {
+              method: "POST",
+              headers: {
+                "Content-Type": "application/json",
+                "Lovable-API-Key": chave,
+                "X-Lovable-AIG-SDK": "fetch",
+              },
+              body: JSON.stringify({
+                model: modelo,
+                messages: [{ role: "user", content: "responda apenas: ok" }],
+                max_tokens: 8,
+              }),
+            },
+            30000,
+          );
           const j = (await r.json()) as { choices?: Array<{ message?: { content?: string } }> };
           return `Modelo ${modelo} respondeu: "${(j.choices?.[0]?.message?.content ?? "").trim().slice(0, 40)}"`;
         }
         case "hardware": {
           const { count } = await supabaseAdmin
-            .from("dispositivos_campo").select("id", { count: "exact", head: true }).eq("ativo", true);
+            .from("dispositivos_campo")
+            .select("id", { count: "exact", head: true })
+            .eq("ativo", true);
           return `${count ?? 0} dispositivo(s) ativo(s) provisionado(s) com estes parâmetros.`;
         }
         default:
@@ -199,12 +251,15 @@ export const testarIntegracao = createServerFn({ method: "POST" })
       }
     });
 
-    await supabaseAdmin.from("configuracao_integracoes").update({
-      ultimo_teste_em: new Date().toISOString(),
-      ultimo_teste_status: resultado.status,
-      ultimo_teste_detalhe: resultado.detalhe,
-      ultimo_teste_latencia_ms: resultado.latencia,
-    }).eq("chave", data.chave);
+    await supabaseAdmin
+      .from("configuracao_integracoes")
+      .update({
+        ultimo_teste_em: new Date().toISOString(),
+        ultimo_teste_status: resultado.status,
+        ultimo_teste_detalhe: resultado.detalhe,
+        ultimo_teste_latencia_ms: resultado.latencia,
+      })
+      .eq("chave", data.chave);
 
     return resultado;
   });
@@ -217,7 +272,9 @@ export const listarDispositivos = createServerFn({ method: "GET" })
   .middleware([requireSupabaseAuth])
   .handler(async ({ context }) => {
     const { data, error } = await context.supabase
-      .from("dispositivos_campo").select("*").order("provisionado_em", { ascending: false });
+      .from("dispositivos_campo")
+      .select("*")
+      .order("provisionado_em", { ascending: false });
     if (error) throw new Error(error.message);
     return data ?? [];
   });
@@ -226,48 +283,66 @@ export const listarDispositivos = createServerFn({ method: "GET" })
 export async function hashToken(token: string) {
   const bytes = new TextEncoder().encode(token);
   const digest = await crypto.subtle.digest("SHA-256", bytes);
-  return Array.from(new Uint8Array(digest)).map((b) => b.toString(16).padStart(2, "0")).join("");
+  return Array.from(new Uint8Array(digest))
+    .map((b) => b.toString(16).padStart(2, "0"))
+    .join("");
 }
 
 export const provisionarDispositivo = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
-  .inputValidator((d: {
-    deviceId: string; equipamentoId: string; fazendaId: string; apelido: string;
-    firmware: string; intervaloReporteS: number;
-    /** Capacidades do hardware. A SAM-001 REV J não tem GPS e não lê a ECU. */
-    temGps?: boolean; temCan?: boolean;
-    /** Curva do sensor de pressão instalado. Sem ela, a pressão não entra no score. */
-    pressaoVMin?: number | null; pressaoVMax?: number | null;
-    pressaoBarMin?: number | null; pressaoBarMax?: number | null;
-  }) => d)
+  .inputValidator(
+    (d: {
+      deviceId: string;
+      equipamentoId: string;
+      fazendaId: string;
+      apelido: string;
+      firmware: string;
+      intervaloReporteS: number;
+      /** Capacidades do hardware. A SAM-001 REV J não tem GPS e não lê a ECU. */
+      temGps?: boolean;
+      temCan?: boolean;
+      /** Curva do sensor de pressão instalado. Sem ela, a pressão não entra no score. */
+      pressaoVMin?: number | null;
+      pressaoVMax?: number | null;
+      pressaoBarMin?: number | null;
+      pressaoBarMax?: number | null;
+    }) => d,
+  )
   .handler(async ({ data, context }) => {
     await exigirAdmin(context);
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
 
     const token = `agr_${crypto.randomUUID().replace(/-/g, "")}`;
-    const { error } = await supabaseAdmin.from("dispositivos_campo").upsert({
-      device_id: data.deviceId,
-      equipamento_id: data.equipamentoId,
-      fazenda_id: data.fazendaId,
-      apelido: data.apelido,
-      firmware: data.firmware,
-      intervalo_reporte_s: data.intervaloReporteS,
-      tem_gps: data.temGps ?? false,
-      tem_can: data.temCan ?? false,
-      tem_mecanica: true,
-      pressao_v_min: data.pressaoVMin ?? null,
-      pressao_v_max: data.pressaoVMax ?? null,
-      pressao_bar_min: data.pressaoBarMin ?? null,
-      pressao_bar_max: data.pressaoBarMax ?? null,
-      token_hash: await hashToken(token),
-      token_prefixo: token.slice(0, 12),
-      ativo: true,
-    }, { onConflict: "device_id" });
+    const { error } = await supabaseAdmin.from("dispositivos_campo").upsert(
+      {
+        device_id: data.deviceId,
+        equipamento_id: data.equipamentoId,
+        fazenda_id: data.fazendaId,
+        apelido: data.apelido,
+        firmware: data.firmware,
+        intervalo_reporte_s: data.intervaloReporteS,
+        tem_gps: data.temGps ?? false,
+        tem_can: data.temCan ?? false,
+        tem_mecanica: true,
+        pressao_v_min: data.pressaoVMin ?? null,
+        pressao_v_max: data.pressaoVMax ?? null,
+        pressao_bar_min: data.pressaoBarMin ?? null,
+        pressao_bar_max: data.pressaoBarMax ?? null,
+        token_hash: await hashToken(token),
+        token_prefixo: token.slice(0, 12),
+        ativo: true,
+      },
+      { onConflict: "device_id" },
+    );
     if (error) throw new Error(error.message);
 
     await supabaseAdmin.from("auditoria").insert({
-      ator: context.userId, perfil: "admin", tipo: "config", entidade: "dispositivos_campo",
-      entidade_id: data.deviceId, resumo: `Dispositivo ${data.deviceId} provisionado`,
+      ator: context.userId,
+      perfil: "admin",
+      tipo: "config",
+      entidade: "dispositivos_campo",
+      entidade_id: data.deviceId,
+      resumo: `Dispositivo ${data.deviceId} provisionado`,
       chave: `disp-${data.deviceId}-${Date.now()}`,
     });
 
@@ -281,7 +356,10 @@ export const alternarDispositivo = createServerFn({ method: "POST" })
   .handler(async ({ data, context }) => {
     await exigirAdmin(context);
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
-    const { error } = await supabaseAdmin.from("dispositivos_campo").update({ ativo: data.ativo }).eq("device_id", data.deviceId);
+    const { error } = await supabaseAdmin
+      .from("dispositivos_campo")
+      .update({ ativo: data.ativo })
+      .eq("device_id", data.deviceId);
     if (error) throw new Error(error.message);
     return { ok: true as const };
   });
@@ -295,7 +373,8 @@ export const listarTelemetriaReal = createServerFn({ method: "GET" })
   .inputValidator((d: { limite?: number } | undefined) => d ?? {})
   .handler(async ({ data, context }) => {
     const { data: linhas, error } = await context.supabase
-      .from("eventos_telemetria").select("*")
+      .from("eventos_telemetria")
+      .select("*")
       .order("recebido_em", { ascending: false })
       .limit(data.limite ?? 50);
     if (error) throw new Error(error.message);
@@ -311,7 +390,11 @@ export const meuPerfil = createServerFn({ method: "GET" })
   .middleware([requireSupabaseAuth])
   .handler(async ({ context }) => {
     const [{ data: perfil }, { data: papeis }] = await Promise.all([
-      context.supabase.from("perfis_usuario").select("*").eq("user_id", context.userId).maybeSingle(),
+      context.supabase
+        .from("perfis_usuario")
+        .select("*")
+        .eq("user_id", context.userId)
+        .maybeSingle(),
       context.supabase.from("papeis_usuario").select("role").eq("user_id", context.userId),
     ]);
     return { perfil, papeis: (papeis ?? []).map((r) => r.role) };
@@ -343,8 +426,12 @@ export const convidarUsuario = createServerFn({ method: "POST" })
     });
     if (error) throw new Error(error.message);
     await supabaseAdmin.from("auditoria").insert({
-      ator: context.userId, perfil: "admin", tipo: "acao_usuario", entidade: "convite",
-      entidade_id: convite.user?.id ?? data.email, resumo: `Convite enviado para ${data.email}`,
+      ator: context.userId,
+      perfil: "admin",
+      tipo: "acao_usuario",
+      entidade: "convite",
+      entidade_id: convite.user?.id ?? data.email,
+      resumo: `Convite enviado para ${data.email}`,
       chave: `convite-${data.email}-${Date.now()}`,
     });
     return { ok: true as const };
@@ -352,18 +439,34 @@ export const convidarUsuario = createServerFn({ method: "POST" })
 
 export const definirPapel = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
-  .inputValidator((d: { userId: string; role: "superadmin" | "admin" | "gestor" | "analista" | "tecnico" | "condutor"; conceder: boolean }) => d)
+  .inputValidator(
+    (d: {
+      userId: string;
+      role: "superadmin" | "admin" | "gestor" | "analista" | "tecnico" | "condutor";
+      conceder: boolean;
+    }) => d,
+  )
   .handler(async ({ data, context }) => {
     await exigirAdmin(context);
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
     if (data.conceder) {
-      await supabaseAdmin.from("papeis_usuario").upsert({ user_id: data.userId, role: data.role }, { onConflict: "user_id,role" });
+      await supabaseAdmin
+        .from("papeis_usuario")
+        .upsert({ user_id: data.userId, role: data.role }, { onConflict: "user_id,role" });
     } else {
-      await supabaseAdmin.from("papeis_usuario").delete().eq("user_id", data.userId).eq("role", data.role);
+      await supabaseAdmin
+        .from("papeis_usuario")
+        .delete()
+        .eq("user_id", data.userId)
+        .eq("role", data.role);
     }
     await supabaseAdmin.from("auditoria").insert({
-      ator: context.userId, perfil: "admin", tipo: "acao_usuario", entidade: "papeis_usuario",
-      entidade_id: data.userId, resumo: `${data.conceder ? "Concedido" : "Revogado"} papel ${data.role}`,
+      ator: context.userId,
+      perfil: "admin",
+      tipo: "acao_usuario",
+      entidade: "papeis_usuario",
+      entidade_id: data.userId,
+      resumo: `${data.conceder ? "Concedido" : "Revogado"} papel ${data.role}`,
       chave: `papel-${data.userId}-${data.role}-${Date.now()}`,
     });
     return { ok: true as const };
@@ -376,7 +479,10 @@ export const definirPapel = createServerFn({ method: "POST" })
 export const meusPapeis = createServerFn({ method: "GET" })
   .middleware([requireSupabaseAuth])
   .handler(async ({ context }) => {
-    const { data } = await context.supabase.from("papeis_usuario").select("role").eq("user_id", context.userId);
+    const { data } = await context.supabase
+      .from("papeis_usuario")
+      .select("role")
+      .eq("user_id", context.userId);
     return { userId: context.userId, papeis: (data ?? []).map((r) => r.role) };
   });
 
@@ -390,8 +496,10 @@ export const salvarPoliticas = createServerFn({ method: "POST" })
   .handler(async ({ data, context }) => {
     await exigirAdmin(context);
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
-    const { error } = await supabaseAdmin.from("politicas_risco")
-      .update({ valor: data.valor as never, atualizado_por: context.userId }).eq("chave", "global");
+    const { error } = await supabaseAdmin
+      .from("politicas_risco")
+      .update({ valor: data.valor as never, atualizado_por: context.userId })
+      .eq("chave", "global");
     if (error) throw new Error(error.message);
     return { ok: true as const };
   });
@@ -399,6 +507,10 @@ export const salvarPoliticas = createServerFn({ method: "POST" })
 export const lerPoliticas = createServerFn({ method: "GET" })
   .middleware([requireSupabaseAuth])
   .handler(async ({ context }) => {
-    const { data } = await context.supabase.from("politicas_risco").select("valor").eq("chave", "global").maybeSingle();
+    const { data } = await context.supabase
+      .from("politicas_risco")
+      .select("valor")
+      .eq("chave", "global")
+      .maybeSingle();
     return (data?.valor ?? {}) as Record<string, number | boolean>;
   });

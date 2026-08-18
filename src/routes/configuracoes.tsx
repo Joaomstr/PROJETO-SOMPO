@@ -4,16 +4,30 @@ import { Bot, Cloud, Cpu, Sliders, Link2, Copy, TriangleAlert } from "lucide-rea
 import { Shell, Cabecalho } from "@/componentes/layout";
 import { Painel, Botao } from "@/componentes/comuns";
 import { CartaoIntegracao, FormularioConfigGenerico, CampoConfig } from "@/componentes/config-form";
-import { listarConfiguracoes, salvarConfiguracao, testarIntegracao, lerPoliticas, salvarPoliticas, type ValorConfig } from "@/lib/admin.functions";
+import {
+  listarConfiguracoes,
+  salvarConfiguracao,
+  testarIntegracao,
+  lerPoliticas,
+  salvarPoliticas,
+  type ValorConfig,
+} from "@/lib/admin.functions";
 import { useEstado, useMotor } from "@/app/estado";
 
 export const Route = createFileRoute("/configuracoes")({
   head: () => ({
     meta: [
       { title: "Configurações · Painel de superadmin" },
-      { name: "description", content: "Provedores de IA (OpenAI/Anthropic), APIs abertas (Open-Meteo, Nominatim, Overpass, OSRM, tiles OSM), hardware e políticas de risco — tudo testável em tempo real." },
+      {
+        name: "description",
+        content:
+          "Provedores de IA (OpenAI/Anthropic), APIs abertas (Open-Meteo, Nominatim, Overpass, OSRM, tiles OSM), hardware e políticas de risco — tudo testável em tempo real.",
+      },
       { property: "og:title", content: "Configurações · Painel de superadmin" },
-      { property: "og:description", content: "Central de integrações reais da plataforma Agro Risco." },
+      {
+        property: "og:description",
+        content: "Central de integrações reais da plataforma Agro Risco.",
+      },
     ],
   }),
   component: Configuracoes,
@@ -38,7 +52,17 @@ function Configuracoes() {
   const [ativos, setAtivos] = useState<Record<string, boolean>>({});
   const [testando, setTestando] = useState<Record<string, boolean>>({});
   const [salvando, setSalvando] = useState<Record<string, boolean>>({});
-  const [resultadoTeste, setResultadoTeste] = useState<Record<string, { em: string | null; status: string | null; detalhe: string | null; latenciaMs: number | null }>>({});
+  const [resultadoTeste, setResultadoTeste] = useState<
+    Record<
+      string,
+      {
+        em: string | null;
+        status: string | null;
+        detalhe: string | null;
+        latenciaMs: number | null;
+      }
+    >
+  >({});
   const [politicas, setPoliticas] = useState<Record<string, number | boolean> | null>(null);
   const [salvandoPoliticas, setSalvandoPoliticas] = useState(false);
   const [erro, setErro] = useState<string | null>(null);
@@ -51,19 +75,39 @@ function Configuracoes() {
       setLinhas(confs);
       const ed: Record<string, ValorConfig> = {};
       const at: Record<string, boolean> = {};
-      const rt: Record<string, { em: string | null; status: string | null; detalhe: string | null; latenciaMs: number | null }> = {};
+      const rt: Record<
+        string,
+        {
+          em: string | null;
+          status: string | null;
+          detalhe: string | null;
+          latenciaMs: number | null;
+        }
+      > = {};
       for (const c of confs) {
-        ed[c.chave] = c.chave === "ia"
-          ? { chaveApi: "", custoEstimadoPorChamadaBRL: 0.05, ...(c.valor as ValorConfig) }
-          : (c.valor as ValorConfig);
+        ed[c.chave] =
+          c.chave === "ia"
+            ? { chaveApi: "", custoEstimadoPorChamadaBRL: 0.05, ...(c.valor as ValorConfig) }
+            : (c.valor as ValorConfig);
         at[c.chave] = c.ativo;
-        rt[c.chave] = { em: c.ultimo_teste_em, status: c.ultimo_teste_status, detalhe: c.ultimo_teste_detalhe, latenciaMs: c.ultimo_teste_latencia_ms };
+        rt[c.chave] = {
+          em: c.ultimo_teste_em,
+          status: c.ultimo_teste_status,
+          detalhe: c.ultimo_teste_detalhe,
+          latenciaMs: c.ultimo_teste_latencia_ms,
+        };
       }
-      setEdicoes(ed); setAtivos(at); setResultadoTeste(rt);
+      setEdicoes(ed);
+      setAtivos(at);
+      setResultadoTeste(rt);
       setPoliticas(pol as Record<string, number | boolean>);
       setErro(null);
     } catch (e) {
-      setErro(e instanceof Error ? e.message : "Falha ao carregar configurações — confirme que está autenticado como superadmin.");
+      setErro(
+        e instanceof Error
+          ? e.message
+          : "Falha ao carregar configurações — confirme que está autenticado como superadmin.",
+      );
     } finally {
       setCarregando(false);
     }
@@ -78,9 +122,25 @@ function Configuracoes() {
     setTestando((s) => ({ ...s, [chave]: true }));
     try {
       const r = await testarIntegracao({ data: { chave } });
-      setResultadoTeste((s) => ({ ...s, [chave]: { em: new Date().toISOString(), status: r.status === "ok" ? "ok" : "falha", detalhe: r.detalhe, latenciaMs: r.latencia } }));
+      setResultadoTeste((s) => ({
+        ...s,
+        [chave]: {
+          em: new Date().toISOString(),
+          status: r.status === "ok" ? "ok" : "falha",
+          detalhe: r.detalhe,
+          latenciaMs: r.latencia,
+        },
+      }));
     } catch (e) {
-      setResultadoTeste((s) => ({ ...s, [chave]: { em: new Date().toISOString(), status: "falha", detalhe: e instanceof Error ? e.message : "erro", latenciaMs: null } }));
+      setResultadoTeste((s) => ({
+        ...s,
+        [chave]: {
+          em: new Date().toISOString(),
+          status: "falha",
+          detalhe: e instanceof Error ? e.message : "erro",
+          latenciaMs: null,
+        },
+      }));
     } finally {
       setTestando((s) => ({ ...s, [chave]: false }));
     }
@@ -89,12 +149,18 @@ function Configuracoes() {
   const salvar = async (chave: string) => {
     setSalvando((s) => ({ ...s, [chave]: true }));
     try {
-      await salvarConfiguracao({ data: { chave, valor: edicoes[chave] ?? {}, ativo: ativos[chave] } });
+      await salvarConfiguracao({
+        data: { chave, valor: edicoes[chave] ?? {}, ativo: ativos[chave] },
+      });
       if (chave === "osm_tiles" || chave === "osrm") {
         // Config de mapa é lida por todos ao entrar; atualiza já na sessão atual.
         motor?.definirConfigMapa({
-          tileUrl: String(edicoes["osm_tiles"]?.["url"] ?? "https://tile.openstreetmap.org/{z}/{x}/{y}.png"),
-          atribuicao: String(edicoes["osm_tiles"]?.["atribuicao"] ?? "© OpenStreetMap contributors"),
+          tileUrl: String(
+            edicoes["osm_tiles"]?.["url"] ?? "https://tile.openstreetmap.org/{z}/{x}/{y}.png",
+          ),
+          atribuicao: String(
+            edicoes["osm_tiles"]?.["atribuicao"] ?? "© OpenStreetMap contributors",
+          ),
           osrmUrl: String(edicoes["osrm"]?.["url"] ?? "https://router.project-osrm.org"),
         });
       }
@@ -125,7 +191,10 @@ function Configuracoes() {
   }, [linhas]);
 
   const linhaIA = linhas.find((l) => l.chave === "ia");
-  const endpointIngestao = typeof window !== "undefined" ? `${window.location.origin}/api/public/telemetria` : "/api/public/telemetria";
+  const endpointIngestao =
+    typeof window !== "undefined"
+      ? `${window.location.origin}/api/public/telemetria`
+      : "/api/public/telemetria";
 
   return (
     <Shell>
@@ -138,27 +207,39 @@ function Configuracoes() {
         <div className="mb-3 flex items-start gap-2 rounded-md border border-risco-moderado/40 bg-risco-moderado-fraco px-3 py-2 text-xs text-risco-moderado">
           <TriangleAlert className="mt-0.5 size-4 shrink-0" aria-hidden />
           <p>
-            Você entrou pelo <Link to="/acesso-local" className="underline underline-offset-2">acesso local</Link>. Esta
-            tela lê e grava no Supabase, então ela só passa a funcionar depois que as migrações forem aplicadas e as
-            variáveis de ambiente do servidor estiverem cadastradas na Vercel.
+            Você entrou pelo{" "}
+            <Link to="/acesso-local" className="underline underline-offset-2">
+              acesso local
+            </Link>
+            . Esta tela lê e grava no Supabase, então ela só passa a funcionar depois que as
+            migrações forem aplicadas e as variáveis de ambiente do servidor estiverem cadastradas
+            na Vercel.
           </p>
         </div>
       )}
 
       {erro && (
-        <p className="mb-3 rounded-md border border-risco-critico/40 bg-risco-critico-fraco px-3 py-2 text-xs text-risco-critico">{erro}</p>
+        <p className="mb-3 rounded-md border border-risco-critico/40 bg-risco-critico-fraco px-3 py-2 text-xs text-risco-critico">
+          {erro}
+        </p>
       )}
 
       <div className="mb-4 flex flex-wrap gap-1.5">
         {ABAS.map((a) => (
-          <button key={a.id} onClick={() => setAba(a.id)} className={`selo ${aba === a.id ? "selo-ia" : "selo-neutro"}`}>
+          <button
+            key={a.id}
+            onClick={() => setAba(a.id)}
+            className={`selo ${aba === a.id ? "selo-ia" : "selo-neutro"}`}
+          >
             <a.icone className="size-3" aria-hidden /> {a.rotulo}
           </button>
         ))}
       </div>
 
       {carregando ? (
-        <Painel><p className="p-4 text-sm text-muted-foreground">Carregando configurações do servidor…</p></Painel>
+        <Painel>
+          <p className="p-4 text-sm text-muted-foreground">Carregando configurações do servidor…</p>
+        </Painel>
       ) : (
         <>
           {aba === "ia" && linhaIA && (
@@ -179,7 +260,9 @@ function Configuracoes() {
                     Provedor
                     <select
                       value={String(edicoes["ia"]?.["provedor"] ?? "lovable")}
-                      onChange={(e) => setEdicoes((s) => ({ ...s, ia: { ...s["ia"], provedor: e.target.value } }))}
+                      onChange={(e) =>
+                        setEdicoes((s) => ({ ...s, ia: { ...s["ia"], provedor: e.target.value } }))
+                      }
                       className="mt-1 h-9 w-full rounded-md border border-input bg-superficie px-2 text-sm"
                     >
                       <option value="lovable">Gateway gerenciado (Lovable AI)</option>
@@ -187,26 +270,77 @@ function Configuracoes() {
                       <option value="anthropic">Anthropic (chave própria)</option>
                     </select>
                   </label>
-                  <CampoConfig chave="modelo" valor={String(edicoes["ia"]?.["modelo"] ?? "")} onChange={(v) => setEdicoes((s) => ({ ...s, ia: { ...s["ia"], modelo: v } }))} />
-                  <CampoConfig chave="chaveApi" valor={String(edicoes["ia"]?.["chaveApi"] ?? "")} onChange={(v) => setEdicoes((s) => ({ ...s, ia: { ...s["ia"], chaveApi: v } }))} />
-                  <CampoConfig chave="temperatura" valor={Number(edicoes["ia"]?.["temperatura"] ?? 0.2)} onChange={(v) => setEdicoes((s) => ({ ...s, ia: { ...s["ia"], temperatura: v } }))} />
-                  <CampoConfig chave="maxTokens" valor={Number(edicoes["ia"]?.["maxTokens"] ?? 700)} onChange={(v) => setEdicoes((s) => ({ ...s, ia: { ...s["ia"], maxTokens: v } }))} />
-                  <CampoConfig chave="limiteDiaBRL" valor={Number(edicoes["ia"]?.["limiteDiaBRL"] ?? 20)} onChange={(v) => setEdicoes((s) => ({ ...s, ia: { ...s["ia"], limiteDiaBRL: v } }))} />
-                  <CampoConfig chave="custoEstimadoPorChamadaBRL" valor={Number(edicoes["ia"]?.["custoEstimadoPorChamadaBRL"] ?? 0.05)} onChange={(v) => setEdicoes((s) => ({ ...s, ia: { ...s["ia"], custoEstimadoPorChamadaBRL: v } }))} />
+                  <CampoConfig
+                    chave="modelo"
+                    valor={String(edicoes["ia"]?.["modelo"] ?? "")}
+                    onChange={(v) => setEdicoes((s) => ({ ...s, ia: { ...s["ia"], modelo: v } }))}
+                  />
+                  <CampoConfig
+                    chave="chaveApi"
+                    valor={String(edicoes["ia"]?.["chaveApi"] ?? "")}
+                    onChange={(v) => setEdicoes((s) => ({ ...s, ia: { ...s["ia"], chaveApi: v } }))}
+                  />
+                  <CampoConfig
+                    chave="temperatura"
+                    valor={Number(edicoes["ia"]?.["temperatura"] ?? 0.2)}
+                    onChange={(v) =>
+                      setEdicoes((s) => ({ ...s, ia: { ...s["ia"], temperatura: v } }))
+                    }
+                  />
+                  <CampoConfig
+                    chave="maxTokens"
+                    valor={Number(edicoes["ia"]?.["maxTokens"] ?? 700)}
+                    onChange={(v) =>
+                      setEdicoes((s) => ({ ...s, ia: { ...s["ia"], maxTokens: v } }))
+                    }
+                  />
+                  <CampoConfig
+                    chave="limiteDiaBRL"
+                    valor={Number(edicoes["ia"]?.["limiteDiaBRL"] ?? 20)}
+                    onChange={(v) =>
+                      setEdicoes((s) => ({ ...s, ia: { ...s["ia"], limiteDiaBRL: v } }))
+                    }
+                  />
+                  <CampoConfig
+                    chave="custoEstimadoPorChamadaBRL"
+                    valor={Number(edicoes["ia"]?.["custoEstimadoPorChamadaBRL"] ?? 0.05)}
+                    onChange={(v) =>
+                      setEdicoes((s) => ({
+                        ...s,
+                        ia: { ...s["ia"], custoEstimadoPorChamadaBRL: v },
+                      }))
+                    }
+                  />
                 </div>
                 <p className="mt-2 text-[11px] text-muted-foreground">
-                  Modelo — exemplos: OpenAI <code className="numero">gpt-4.1</code> ou <code className="numero">gpt-5</code>; Anthropic{" "}
-                  <code className="numero">claude-sonnet-5</code> ou <code className="numero">claude-opus-5</code>. O limite diário é uma
-                  estimativa (nº de chamadas × custo estimado por chamada), não o faturamento exato do provedor.
+                  Modelo — exemplos: OpenAI <code className="numero">gpt-4.1</code> ou{" "}
+                  <code className="numero">gpt-5</code>; Anthropic{" "}
+                  <code className="numero">claude-sonnet-5</code> ou{" "}
+                  <code className="numero">claude-opus-5</code>. O limite diário é uma estimativa
+                  (nº de chamadas × custo estimado por chamada), não o faturamento exato do
+                  provedor.
                 </p>
               </CartaoIntegracao>
 
               <Painel titulo="Como a IA real é usada no produto">
                 <ul className="space-y-2 text-xs text-muted-foreground">
-                  <li>• <strong className="text-foreground">Resumo operacional</strong> (Dashboard e Painel da IA): narrativa gerada pelo modelo a partir do estado calculado deterministicamente.</li>
-                  <li>• <strong className="text-foreground">Perguntar à IA</strong> (Painel da IA): pergunta livre respondida com o contexto operacional atual como grounding.</li>
-                  <li>• Toda chamada real fica registrada na auditoria do servidor com custo estimado, para o limite diário funcionar mesmo entre sessões diferentes.</li>
-                  <li>• Sem chave configurada, as mesmas telas continuam funcionando com a lógica determinística de src/dominio/ia.ts — nunca ficam vazias.</li>
+                  <li>
+                    • <strong className="text-foreground">Resumo operacional</strong> (Dashboard e
+                    Painel da IA): narrativa gerada pelo modelo a partir do estado calculado
+                    deterministicamente.
+                  </li>
+                  <li>
+                    • <strong className="text-foreground">Perguntar à IA</strong> (Painel da IA):
+                    pergunta livre respondida com o contexto operacional atual como grounding.
+                  </li>
+                  <li>
+                    • Toda chamada real fica registrada na auditoria do servidor com custo estimado,
+                    para o limite diário funcionar mesmo entre sessões diferentes.
+                  </li>
+                  <li>
+                    • Sem chave configurada, as mesmas telas continuam funcionando com a lógica
+                    determinística de src/dominio/ia.ts — nunca ficam vazias.
+                  </li>
                 </ul>
               </Painel>
             </div>
@@ -226,7 +360,10 @@ function Configuracoes() {
                   salvando={salvando[l.chave] ?? false}
                   onSalvar={() => void salvar(l.chave)}
                 >
-                  <FormularioConfigGenerico valor={edicoes[l.chave] ?? {}} onChange={(v) => setEdicoes((s) => ({ ...s, [l.chave]: v }))} />
+                  <FormularioConfigGenerico
+                    valor={edicoes[l.chave] ?? {}}
+                    onChange={(v) => setEdicoes((s) => ({ ...s, [l.chave]: v }))}
+                  />
                 </CartaoIntegracao>
               ))}
             </div>
@@ -246,7 +383,10 @@ function Configuracoes() {
                   salvando={salvando[l.chave] ?? false}
                   onSalvar={() => void salvar(l.chave)}
                 >
-                  <FormularioConfigGenerico valor={edicoes[l.chave] ?? {}} onChange={(v) => setEdicoes((s) => ({ ...s, [l.chave]: v }))} />
+                  <FormularioConfigGenerico
+                    valor={edicoes[l.chave] ?? {}}
+                    onChange={(v) => setEdicoes((s) => ({ ...s, [l.chave]: v }))}
+                  />
                 </CartaoIntegracao>
               ))}
 
@@ -257,17 +397,22 @@ function Configuracoes() {
                   </code>
                   <Botao
                     tamanho="sm"
-                    onClick={() => { void navigator.clipboard.writeText(endpointIngestao); }}
+                    onClick={() => {
+                      void navigator.clipboard.writeText(endpointIngestao);
+                    }}
                     titulo="Copiar URL"
                   >
                     <Copy className="size-3.5" aria-hidden />
                   </Botao>
                 </div>
                 <p className="mt-2 text-xs text-muted-foreground">
-                  Autenticado por token de dispositivo (gerado uma vez em <Link2 className="inline size-3" aria-hidden />{" "}
-                  /provisionamento). Parâmetros: <code className="numero">id, token, lat, lon, timestamp, speed(nós), bearing,
-                  altitude, sat, hdop, impacto(g), vbat, fw, fix, fallback</code> — via querystring ou corpo JSON/form. Contrato
-                  completo em /documentacao.
+                  Autenticado por token de dispositivo (gerado uma vez em{" "}
+                  <Link2 className="inline size-3" aria-hidden /> /provisionamento). Parâmetros:{" "}
+                  <code className="numero">
+                    id, token, lat, lon, timestamp, speed(nós), bearing, altitude, sat, hdop,
+                    impacto(g), vbat, fw, fix, fallback
+                  </code>{" "}
+                  — via querystring ou corpo JSON/form. Contrato completo em /documentacao.
                 </p>
               </Painel>
             </div>
@@ -276,14 +421,31 @@ function Configuracoes() {
           {aba === "politicas" && politicas && (
             <Painel
               titulo="Políticas e limiares de risco"
-              acoes={<Botao tamanho="sm" variante="primario" onClick={() => void salvarPoliticasAgora()} disabled={salvandoPoliticas}>{salvandoPoliticas ? "Salvando…" : "Salvar políticas"}</Botao>}
+              acoes={
+                <Botao
+                  tamanho="sm"
+                  variante="primario"
+                  onClick={() => void salvarPoliticasAgora()}
+                  disabled={salvandoPoliticas}
+                >
+                  {salvandoPoliticas ? "Salvando…" : "Salvar políticas"}
+                </Botao>
+              }
             >
               <p className="mb-3 text-xs text-muted-foreground">
-                Persistidas no servidor e válidas para todos os usuários — inclusive a ingestão real de telemetria.
+                Persistidas no servidor e válidas para todos os usuários — inclusive a ingestão real
+                de telemetria.
               </p>
               <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2 lg:grid-cols-3">
                 {Object.entries(politicas).map(([k, v]) => (
-                  <CampoConfig key={k} chave={k} valor={v} onChange={(novo) => setPoliticas((s) => ({ ...(s ?? {}), [k]: novo as number | boolean }))} />
+                  <CampoConfig
+                    key={k}
+                    chave={k}
+                    valor={v}
+                    onChange={(novo) =>
+                      setPoliticas((s) => ({ ...(s ?? {}), [k]: novo as number | boolean }))
+                    }
+                  />
                 ))}
               </div>
             </Painel>

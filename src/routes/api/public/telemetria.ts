@@ -28,8 +28,15 @@ import { ehPacoteRevJ, normalizarRevJ, type PacoteRevJ } from "@/dominio/rev-j";
 import type { Features, FeaturesMecanicas, FonteAmbiental, Politicas } from "@/dominio/tipos";
 
 const POLITICAS_FALLBACK: Politicas = {
-  limiarModerado: 35, limiarAlto: 60, limiarCritico: 80, distanciaAguaCriticaM: 60,
-  precipitacaoAlertaMm: 12, impactoAlertaG: 3.5, minutosOffline: 15, agruparAlertas: true, silenciarDegradado: false,
+  limiarModerado: 35,
+  limiarAlto: 60,
+  limiarCritico: 80,
+  distanciaAguaCriticaM: 60,
+  precipitacaoAlertaMm: 12,
+  impactoAlertaG: 3.5,
+  minutosOffline: 15,
+  agruparAlertas: true,
+  silenciarDegradado: false,
 };
 
 /** Janela de deduplicação de alertas: um rastreador reportando a cada 30 s não pode abrir 120 alertas por hora. */
@@ -38,7 +45,10 @@ const JANELA_DEDUPE_MIN = 15;
 const G = 9.80665;
 
 function json(status: number, body: unknown) {
-  return new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json" } });
+  return new Response(JSON.stringify(body), {
+    status,
+    headers: { "content-type": "application/json" },
+  });
 }
 
 export const Route = createFileRoute("/api/public/telemetria")({
@@ -51,19 +61,42 @@ export const Route = createFileRoute("/api/public/telemetria")({
           versao: "2.1.0",
           formatos: {
             "sam-001-rev-j": {
-              descricao: "JSON nativo do firmware SAM-001 REV J, reconhecido automaticamente pelo corpo.",
+              descricao:
+                "JSON nativo do firmware SAM-001 REV J, reconhecido automaticamente pelo corpo.",
               uso: "POST application/json para /api/public/telemetria?id=<deviceId>&token=<token>",
               observacao:
                 "O token vai na querystring do BACKEND_URL gravado no config.h — o firmware não precisa de alteração de código.",
-              perfil: "profile=wokwi marca o pacote como simulado; profile=physical entra como telemetria de campo.",
+              perfil:
+                "profile=wokwi marca o pacote como simulado; profile=physical entra como telemetria de campo.",
             },
             "contrato-plano": {
               descricao: "Querystring ou JSON plano, para firmwares próprios e testes com curl.",
               uso: "POST /api/public/telemetria?id=..&token=..&tmotor=..&incl=..",
               campos: {
                 obrigatorios: ["id", "token"],
-                posicao: ["lat", "lon", "timestamp", "speed(nós)", "vel(km/h)", "bearing", "altitude", "sat", "hdop", "fix", "fallback"],
-                embarcados: ["tmotor(°C)", "pressao(bar)", "vib(m/s²)", "vibg(g)", "incl(°)", "tamb(°C)", "umid(%)", "impacto(g)"],
+                posicao: [
+                  "lat",
+                  "lon",
+                  "timestamp",
+                  "speed(nós)",
+                  "vel(km/h)",
+                  "bearing",
+                  "altitude",
+                  "sat",
+                  "hdop",
+                  "fix",
+                  "fallback",
+                ],
+                embarcados: [
+                  "tmotor(°C)",
+                  "pressao(bar)",
+                  "vib(m/s²)",
+                  "vibg(g)",
+                  "incl(°)",
+                  "tamb(°C)",
+                  "umid(%)",
+                  "impacto(g)",
+                ],
                 can: ["rpm", "carga(%)", "comb(%)", "hmotor(h)", "horas(h contínuas)", "dtc"],
                 dispositivo: ["vbat(V)", "rssi", "fw", "score_disp", "classe"],
               },
@@ -136,8 +169,12 @@ export const Route = createFileRoute("/api/public/telemetria")({
           const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
 
           const { data: disp } = await supabaseAdmin
-            .from("dispositivos_campo").select("*").eq("device_id", deviceId).maybeSingle();
-          if (!disp || !disp.ativo) return json(401, { ok: false, erro: "Dispositivo desconhecido ou inativo." });
+            .from("dispositivos_campo")
+            .select("*")
+            .eq("device_id", deviceId)
+            .maybeSingle();
+          if (!disp || !disp.ativo)
+            return json(401, { ok: false, erro: "Dispositivo desconhecido ou inativo." });
           if ((await hashToken(token)) !== disp.token_hash) {
             return json(401, { ok: false, erro: "Token inválido para este dispositivo." });
           }
@@ -151,8 +188,10 @@ export const Route = createFileRoute("/api/public/telemetria")({
           // do handler lê pelo mesmo `pega()` — o caminho a jusante é um só.
           const revJ = pacoteRevJ
             ? normalizarRevJ(pacoteRevJ, {
-                vMin: disp.pressao_v_min, vMax: disp.pressao_v_max,
-                barMin: disp.pressao_bar_min, barMax: disp.pressao_bar_max,
+                vMin: disp.pressao_v_min,
+                vMax: disp.pressao_v_max,
+                barMin: disp.pressao_bar_min,
+                barMax: disp.pressao_bar_max,
               })
             : null;
           if (revJ) Object.assign(corpo, revJ.contrato);
@@ -163,7 +202,8 @@ export const Route = createFileRoute("/api/public/telemetria")({
           // Jamais silenciosamente: a avaliação carrega o motivo.
           const latLida = num("lat");
           const lonLida = num("lon");
-          const temFixReal = latLida !== null && lonLida !== null && !(latLida === 0 && lonLida === 0);
+          const temFixReal =
+            latLida !== null && lonLida !== null && !(latLida === 0 && lonLida === 0);
           const sede = FAZENDAS.find((f) => f.id === fazendaId);
           if (!temFixReal && !sede) {
             return json(400, {
@@ -176,11 +216,12 @@ export const Route = createFileRoute("/api/public/telemetria")({
 
           const speedKnots = num("speed");
           const velDireta = num("vel");
-          const velocidadeKmh = velDireta !== null
-            ? Number(velDireta.toFixed(1))
-            : speedKnots !== null
-              ? Number((speedKnots * 1.852).toFixed(1))
-              : 0;
+          const velocidadeKmh =
+            velDireta !== null
+              ? Number(velDireta.toFixed(1))
+              : speedKnots !== null
+                ? Number((speedKnots * 1.852).toFixed(1))
+                : 0;
 
           const satelites = num("sat");
           const hdop = num("hdop");
@@ -198,7 +239,8 @@ export const Route = createFileRoute("/api/public/telemetria")({
           const tAmbiente = num("tamb");
           const umidadeAr = num("umid");
           // O firmware mede a magnitude horizontal em m/s²; o modelo raciocina em g.
-          const vibracaoG = vibGDireto ?? (vibMs2 !== null ? Number((vibMs2 / G).toFixed(3)) : null);
+          const vibracaoG =
+            vibGDireto ?? (vibMs2 !== null ? Number((vibMs2 / G).toFixed(3)) : null);
 
           /* ---------------- barramento CAN ---------------- */
           const rpm = num("rpm");
@@ -219,16 +261,24 @@ export const Route = createFileRoute("/api/public/telemetria")({
           const impactoG = num("impacto") ?? vibracaoG ?? 1;
 
           const timestampUnix = num("timestamp");
-          const medidoEm = timestampUnix !== null && timestampUnix > 0
-            ? new Date(timestampUnix * 1000).toISOString()
-            : new Date().toISOString();
+          const medidoEm =
+            timestampUnix !== null && timestampUnix > 0
+              ? new Date(timestampUnix * 1000).toISOString()
+              : new Date().toISOString();
 
           /* ---------------- enriquecimento ambiental ---------------- */
           const { data: geos } = await supabaseAdmin
-            .from("geofences").select("pontos, tipo").eq("fazenda_id", fazendaId).eq("ativo", true);
+            .from("geofences")
+            .select("pontos, tipo")
+            .eq("fazenda_id", fazendaId)
+            .eq("ativo", true);
           const relevantes = (geos ?? []).filter((g) => g.tipo !== "declive");
           const distanciaAguaM = relevantes.length
-            ? Math.min(...relevantes.map((g) => distanciaPoligono([lat, lon], g.pontos as unknown as Array<[number, number]>)))
+            ? Math.min(
+                ...relevantes.map((g) =>
+                  distanciaPoligono([lat, lon], g.pontos as unknown as Array<[number, number]>),
+                ),
+              )
             : 999; // nenhuma geofence real cadastrada ainda para a fazenda: não penaliza por água
 
           const amb = await climaComCache(lat, lon).catch(() => null);
@@ -253,9 +303,14 @@ export const Route = createFileRoute("/api/public/telemetria")({
           // Cada sensor ausente usa o valor neutro documentado (MECANICAS_NEUTRAS),
           // que normaliza para zero — sensor faltando não vira agravante inventado.
           const temMecanica =
-            tMotor !== null || pressaoBar !== null || inclinacao !== null ||
-            vibracaoG !== null || tAmbiente !== null || umidadeAr !== null ||
-            rpm !== null || cargaMotor !== null;
+            tMotor !== null ||
+            pressaoBar !== null ||
+            inclinacao !== null ||
+            vibracaoG !== null ||
+            tAmbiente !== null ||
+            umidadeAr !== null ||
+            rpm !== null ||
+            cargaMotor !== null;
 
           const mecanicas: FeaturesMecanicas | undefined = temMecanica
             ? {
@@ -271,11 +326,20 @@ export const Route = createFileRoute("/api/public/telemetria")({
             : undefined;
 
           const { data: polLinha } = await supabaseAdmin
-            .from("politicas_risco").select("valor").eq("chave", "global").maybeSingle();
-          const politicas: Politicas = { ...POLITICAS_FALLBACK, ...((polLinha?.valor as Partial<Politicas>) ?? {}) };
+            .from("politicas_risco")
+            .select("valor")
+            .eq("chave", "global")
+            .maybeSingle();
+          const politicas: Politicas = {
+            ...POLITICAS_FALLBACK,
+            ...((polLinha?.valor as Partial<Politicas>) ?? {}),
+          };
 
           const degradado =
-            ambienteDegradado || !fixValido || posicaoFallback || relevantes.length === 0 ||
+            ambienteDegradado ||
+            !fixValido ||
+            posicaoFallback ||
+            relevantes.length === 0 ||
             (revJ?.avisos.length ?? 0) > 0;
 
           // Os avisos da tradução (sensor caído, pressão sem calibração, perfil de
@@ -292,7 +356,8 @@ export const Route = createFileRoute("/api/public/telemetria")({
                   : ambienteDegradado
                     ? (amb?.fonte ?? "fonte ambiental indisponível")
                     : undefined;
-          const motivo = [...(revJ?.avisos ?? []), ...(motivoBase ? [motivoBase] : [])].join(" · ") || undefined;
+          const motivo =
+            [...(revJ?.avisos ?? []), ...(motivoBase ? [motivoBase] : [])].join(" · ") || undefined;
 
           /**
            * Perfil "wokwi" é bancada, não campo. O projeto inteiro se apoia em nunca
@@ -304,27 +369,55 @@ export const Route = createFileRoute("/api/public/telemetria")({
 
           const fontes: FonteAmbiental[] = [
             amb
-              ? { fonte: amb.fonte, coletadoEm: amb.coletadoEm, idadeSegundos: amb.idadeSegundos, cache: amb.cache, celula: amb.celula }
-              : { fonte: "Open-Meteo indisponível", coletadoEm: new Date().toISOString(), idadeSegundos: 0, cache: "indisponivel", celula: "" },
+              ? {
+                  fonte: amb.fonte,
+                  coletadoEm: amb.coletadoEm,
+                  idadeSegundos: amb.idadeSegundos,
+                  cache: amb.cache,
+                  celula: amb.celula,
+                }
+              : {
+                  fonte: "Open-Meteo indisponível",
+                  coletadoEm: new Date().toISOString(),
+                  idadeSegundos: 0,
+                  cache: "indisponivel",
+                  celula: "",
+                },
             {
-              fonte: relevantes.length ? "Geofences reais (Overpass/manual, /fazendas)" : "Sem geofence real cadastrada",
-              coletadoEm: new Date().toISOString(), idadeSegundos: 0,
-              cache: relevantes.length ? "hit" : "indisponivel", celula: fazendaId,
+              fonte: relevantes.length
+                ? "Geofences reais (Overpass/manual, /fazendas)"
+                : "Sem geofence real cadastrada",
+              coletadoEm: new Date().toISOString(),
+              idadeSegundos: 0,
+              cache: relevantes.length ? "hit" : "indisponivel",
+              celula: fazendaId,
             },
             ...(temMecanica
-              ? [{
-                  fonte: "Sensores embarcados SAM-001 (DS18B20, MPU6050, DHT22, pressão 0–10 bar" + (rpm !== null || cargaMotor !== null ? ", CAN" : "") + ")",
-                  coletadoEm: medidoEm, idadeSegundos: 0, cache: "hit" as const, celula: deviceId,
-                }]
+              ? [
+                  {
+                    fonte:
+                      "Sensores embarcados SAM-001 (DS18B20, MPU6050, DHT22, pressão 0–10 bar" +
+                      (rpm !== null || cargaMotor !== null ? ", CAN" : "") +
+                      ")",
+                    coletadoEm: medidoEm,
+                    idadeSegundos: 0,
+                    cache: "hit" as const,
+                    celula: deviceId,
+                  },
+                ]
               : []),
           ];
 
           const avaliacao = avaliar({
-            equipamentoId, nomeEquipamento: equipamentoId || deviceId,
+            equipamentoId,
+            nomeEquipamento: equipamentoId || deviceId,
             features,
             ...(mecanicas ? { featuresMecanicas: mecanicas } : {}),
             ...(scoreDispositivo !== null ? { scoreDispositivo } : {}),
-            fontes, politicas, origem: origemPacote, degradado,
+            fontes,
+            politicas,
+            origem: origemPacote,
+            degradado,
             ...(motivo ? { motivoDegradacao: motivo } : {}),
             timestamp: medidoEm,
           });
@@ -339,18 +432,39 @@ export const Route = createFileRoute("/api/public/telemetria")({
           delete brutoSeguro["token"];
 
           await supabaseAdmin.from("eventos_telemetria").insert({
-            device_id: deviceId, equipamento_id: equipamentoId, medido_em: medidoEm,
-            lat, lon, velocidade_kmh: velocidadeKmh, rumo, altitude_m: altitudeM,
-            satelites, hdop, fix_valido: fixValido, posicao_fallback: posicaoFallback,
-            pico_impacto_g: impactoG, bateria_v: bateriaV, rssi_wifi: rssi, firmware,
-            temperatura_motor_c: tMotor, temperatura_ambiente_c: tAmbiente, umidade_ar_pct: umidadeAr,
-            pressao_bar: pressaoBar, vibracao_g: vibracaoG, inclinacao_graus: inclinacao,
-            rpm_motor: rpm, carga_motor_pct: cargaMotor, nivel_combustivel_pct: combustivel,
-            horas_motor: horasMotor, codigo_falha_can: codigoFalha,
-            score: avaliacao.score, faixa: avaliacao.faixa,
+            device_id: deviceId,
+            equipamento_id: equipamentoId,
+            medido_em: medidoEm,
+            lat,
+            lon,
+            velocidade_kmh: velocidadeKmh,
+            rumo,
+            altitude_m: altitudeM,
+            satelites,
+            hdop,
+            fix_valido: fixValido,
+            posicao_fallback: posicaoFallback,
+            pico_impacto_g: impactoG,
+            bateria_v: bateriaV,
+            rssi_wifi: rssi,
+            firmware,
+            temperatura_motor_c: tMotor,
+            temperatura_ambiente_c: tAmbiente,
+            umidade_ar_pct: umidadeAr,
+            pressao_bar: pressaoBar,
+            vibracao_g: vibracaoG,
+            inclinacao_graus: inclinacao,
+            rpm_motor: rpm,
+            carga_motor_pct: cargaMotor,
+            nivel_combustivel_pct: combustivel,
+            horas_motor: horasMotor,
+            codigo_falha_can: codigoFalha,
+            score: avaliacao.score,
+            faixa: avaliacao.faixa,
             score_ambiental: avaliacao.scoreAmbiental ?? avaliacao.score,
             score_mecanico: avaliacao.scoreMecanico ?? null,
-            score_dispositivo: scoreDispositivo, classificacao_dispositivo: classeDispositivo,
+            score_dispositivo: scoreDispositivo,
+            classificacao_dispositivo: classeDispositivo,
             // Bloco nativo REV J — guardado como veio, sem reinterpretacao.
             uptime_ms: revJ?.extras.uptimeMs ?? null,
             perfil: revJ?.extras.perfil ?? null,
@@ -368,8 +482,12 @@ export const Route = createFileRoute("/api/public/telemetria")({
             bruto: brutoSeguro as never,
           });
 
-          await supabaseAdmin.from("dispositivos_campo")
-            .update({ ultimo_contato: new Date().toISOString(), ...(bateriaV ? { ultima_bateria_v: bateriaV } : {}) })
+          await supabaseAdmin
+            .from("dispositivos_campo")
+            .update({
+              ultimo_contato: new Date().toISOString(),
+              ...(bateriaV ? { ultima_bateria_v: bateriaV } : {}),
+            })
             .eq("device_id", deviceId);
 
           /* ---------------- alertas ---------------- */
@@ -377,23 +495,31 @@ export const Route = createFileRoute("/api/public/telemetria")({
           /** Evita enxurrada: um alerta aberto do mesmo eixo na janela recente absorve os pacotes seguintes. */
           const jaAberto = async (eixo: string) => {
             const { data } = await supabaseAdmin
-              .from("alertas_campo").select("id")
-              .eq("device_id", deviceId).eq("eixo", eixo)
+              .from("alertas_campo")
+              .select("id")
+              .eq("device_id", deviceId)
+              .eq("eixo", eixo)
               .in("estado", ["novo", "reconhecido", "em_tratativa"])
-              .gte("criado_em", corte).limit(1);
+              .gte("criado_em", corte)
+              .limit(1);
             return (data ?? []).length > 0;
           };
 
           const eixoDominante =
-            avaliacao.scoreMecanico !== undefined && avaliacao.scoreMecanico > (avaliacao.scoreAmbiental ?? 0)
+            avaliacao.scoreMecanico !== undefined &&
+            avaliacao.scoreMecanico > (avaliacao.scoreAmbiental ?? 0)
               ? "mecanico"
               : "ambiental";
 
-          const alertaRisco = (avaliacao.faixa === "alto" || avaliacao.faixa === "critico") && !(await jaAberto(eixoDominante));
+          const alertaRisco =
+            (avaliacao.faixa === "alto" || avaliacao.faixa === "critico") &&
+            !(await jaAberto(eixoDominante));
           if (alertaRisco) {
             const principal = avaliacao.drivers[0]!;
             await supabaseAdmin.from("alertas_campo").insert({
-              device_id: deviceId, equipamento_id: equipamentoId, fazenda_id: fazendaId,
+              device_id: deviceId,
+              equipamento_id: equipamentoId,
+              fazenda_id: fazendaId,
               severidade: avaliacao.faixa === "critico" ? "critico" : "alto",
               eixo: eixoDominante,
               titulo: `${equipamentoId || deviceId} em risco ${avaliacao.faixa} · ${principal.rotulo}`,
@@ -401,41 +527,61 @@ export const Route = createFileRoute("/api/public/telemetria")({
                 `Score ${avaliacao.score} (ambiental ${avaliacao.scoreAmbiental ?? avaliacao.score}` +
                 `${avaliacao.scoreMecanico !== undefined ? ` · mecânico ${avaliacao.scoreMecanico}` : ""}) · ` +
                 `${principal.rotulo} ${principal.valor} ${principal.unidade} · água ${features.distanciaAguaM} m · solo ${features.umidadeSoloPct}%`,
-              recomendacao: avaliacao.recomendacao.acao, estado: "novo", origem: origemPacote, degradado,
+              recomendacao: avaliacao.recomendacao.acao,
+              estado: "novo",
+              origem: origemPacote,
+              degradado,
             });
           }
 
           // Código de falha da ECU: afirmação do fabricante, alerta próprio.
-          const alertaFalha = codigoFalha !== null && codigoFalha !== "" && !(await jaAberto("can"));
+          const alertaFalha =
+            codigoFalha !== null && codigoFalha !== "" && !(await jaAberto("can"));
           if (alertaFalha) {
             await supabaseAdmin.from("alertas_campo").insert({
-              device_id: deviceId, equipamento_id: equipamentoId, fazenda_id: fazendaId,
-              severidade: "alto", eixo: "can", codigo_falha_can: codigoFalha,
+              device_id: deviceId,
+              equipamento_id: equipamentoId,
+              fazenda_id: fazendaId,
+              severidade: "alto",
+              eixo: "can",
+              codigo_falha_can: codigoFalha,
               titulo: `Código de falha ${codigoFalha} na ECU de ${equipamentoId || deviceId}`,
               contexto: `Reportado pelo barramento CAN em ${new Date(medidoEm).toLocaleString("pt-BR")}. Este código vem da própria ECU do fabricante — não é uma estimativa da plataforma.`,
               recomendacao: "Encaminhar para diagnóstico na manutenção com o código informado.",
-              estado: "novo", origem: origemPacote, degradado: false,
+              estado: "novo",
+              origem: origemPacote,
+              degradado: false,
             });
           }
 
           try {
             await supabaseAdmin.from("auditoria").insert({
-              ator: `dispositivo:${deviceId}`, perfil: "sistema", tipo: "ingestao", entidade: "eventos_telemetria",
-              entidade_id: deviceId, resumo: `Telemetria real recebida de ${deviceId}: score ${avaliacao.score} (${avaliacao.faixa})`,
+              ator: `dispositivo:${deviceId}`,
+              perfil: "sistema",
+              tipo: "ingestao",
+              entidade: "eventos_telemetria",
+              entidade_id: deviceId,
+              resumo: `Telemetria real recebida de ${deviceId}: score ${avaliacao.score} (${avaliacao.faixa})`,
               // `as never`: convenção do projeto para colunas jsonb — o tipo `Json`
               // gerado não aceita interface tipada aninhada (falta index signature).
               insumos: {
-                lat, lon, velocidadeKmh, satelites, hdop,
+                lat,
+                lon,
+                velocidadeKmh,
+                satelites,
+                hdop,
                 mecanicas: mecanicas ?? null,
                 codigoFalha: codigoFalha ?? null,
               } as never,
               saidas: {
-                score: avaliacao.score, faixa: avaliacao.faixa,
+                score: avaliacao.score,
+                faixa: avaliacao.faixa,
                 scoreAmbiental: avaliacao.scoreAmbiental ?? avaliacao.score,
                 scoreMecanico: avaliacao.scoreMecanico ?? null,
                 scoreDispositivo,
               },
-              origem: origemPacote, dados_sinteticos: origemPacote === "simulado",
+              origem: origemPacote,
+              dados_sinteticos: origemPacote === "simulado",
               chave: `ing:${deviceId}:${medidoEm}`,
             });
           } catch {
@@ -443,8 +589,11 @@ export const Route = createFileRoute("/api/public/telemetria")({
           }
 
           return json(200, {
-            ok: true, deviceId, equipamentoId,
-            score: avaliacao.score, faixa: avaliacao.faixa,
+            ok: true,
+            deviceId,
+            equipamentoId,
+            score: avaliacao.score,
+            faixa: avaliacao.faixa,
             scoreAmbiental: avaliacao.scoreAmbiental ?? avaliacao.score,
             scoreMecanico: avaliacao.scoreMecanico ?? null,
             driverDominante: avaliacao.drivers[0]?.rotulo ?? null,
@@ -454,11 +603,15 @@ export const Route = createFileRoute("/api/public/telemetria")({
             perfil: revJ?.extras.perfil ?? null,
             origem: origemPacote,
             avisos: revJ?.avisos ?? [],
-            degradado, motivoDegradacao: motivo ?? null,
+            degradado,
+            motivoDegradacao: motivo ?? null,
           });
         } catch (e) {
           console.error("[ingestao-telemetria]", e);
-          return json(500, { ok: false, erro: e instanceof Error ? e.message : "Erro interno ao processar telemetria." });
+          return json(500, {
+            ok: false,
+            erro: e instanceof Error ? e.message : "Erro interno ao processar telemetria.",
+          });
         }
       },
     },

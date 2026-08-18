@@ -1,10 +1,15 @@
-<!-- LOVABLE:BEGIN -->
-> [!IMPORTANT]
-> This project is connected to [Lovable](https://lovable.dev). Avoid rewriting
-> published git history — force pushing, or rebasing/amending/squashing commits
-> that are already pushed — as it rewrites history on Lovable's side and the
-> user will likely lose their project history.
->
-> Commits you push to the connected branch sync back to Lovable and show up in
-> the editor, so keep the branch in a working state.
-<!-- LOVABLE:END -->
+# Guia para agentes
+
+- Gerenciador de pacotes/runtime: **Bun** (`bun install`, `bun run dev|build|lint`).
+- Nunca reescrever histórico já publicado na `main`: push na `main` faz deploy
+  de produção na Vercel automaticamente.
+- Idioma do código e da interface: **português do Brasil** (nomes de domínio,
+  comentários e textos de tela).
+- Dados: o portal opera apenas com dados reais do Supabase. Telemetria
+  simulada existe somente via simulador 3D (`/campo-3d`), que envia pacotes
+  REV J pelo endpoint público real com perfil `simulador-3d` — o servidor a
+  marca como simulada. Nunca reintroduzir catálogo/estado mockado no cliente.
+- Segredos (service role, chaves de IA) só no servidor — jamais em código,
+  `.env` versionado ou bundle.
+- Migrações: adicionar arquivo novo em `supabase/migrations/` E refletir no
+  consolidado `supabase/consolidado/schema-completo.sql`.

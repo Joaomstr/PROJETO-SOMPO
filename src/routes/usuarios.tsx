@@ -9,7 +9,11 @@ export const Route = createFileRoute("/usuarios")({
   head: () => ({
     meta: [
       { title: "Usuários e perfis · Painel de superadmin" },
-      { name: "description", content: "Gestão de papéis reais (superadmin/admin/gestor/analista/técnico/condutor) e convite de novos usuários por e-mail." },
+      {
+        name: "description",
+        content:
+          "Gestão de papéis reais (superadmin/admin/gestor/analista/técnico/condutor) e convite de novos usuários por e-mail.",
+      },
       { property: "og:title", content: "Usuários e perfis · Painel de superadmin" },
       { property: "og:description", content: "Controle de acesso da plataforma Agro Risco." },
     ],
@@ -37,7 +41,11 @@ function Usuarios() {
       setUsuarios(await listarUsuarios());
       setErro(null);
     } catch (e) {
-      setErro(e instanceof Error ? e.message : "Falha ao listar usuários — é preciso estar autenticado como superadmin.");
+      setErro(
+        e instanceof Error
+          ? e.message
+          : "Falha ao listar usuários — é preciso estar autenticado como superadmin.",
+      );
     } finally {
       setCarregando(false);
     }
@@ -65,11 +73,18 @@ function Usuarios() {
     setMensagemConvite(null);
     try {
       await convidarUsuario({ data: { email: email.trim(), nome: nome.trim() || email.trim() } });
-      setMensagemConvite(`Convite enviado para ${email}. Assim que o cadastro for concluído, atribua um papel abaixo.`);
-      setNome(""); setEmail("");
+      setMensagemConvite(
+        `Convite enviado para ${email}. Assim que o cadastro for concluído, atribua um papel abaixo.`,
+      );
+      setNome("");
+      setEmail("");
     } catch (e) {
       setMensagemConvite(null);
-      setErro(e instanceof Error ? e.message : "Falha ao enviar convite — confirme que o SMTP está configurado no projeto Supabase.");
+      setErro(
+        e instanceof Error
+          ? e.message
+          : "Falha ao enviar convite — confirme que o SMTP está configurado no projeto Supabase.",
+      );
     } finally {
       setConvidando(false);
     }
@@ -82,25 +97,41 @@ function Usuarios() {
         descricao="Não existe cadastro público. Novos acessos reais nascem de um convite por e-mail emitido aqui; o papel controla o que a conta pode fazer no backend, independentemente da lente de visualização usada no app."
       />
 
-      {erro && <p className="mb-3 rounded-md border border-risco-critico/40 bg-risco-critico-fraco px-3 py-2 text-xs text-risco-critico">{erro}</p>}
+      {erro && (
+        <p className="mb-3 rounded-md border border-risco-critico/40 bg-risco-critico-fraco px-3 py-2 text-xs text-risco-critico">
+          {erro}
+        </p>
+      )}
 
       <div className="mb-4">
         <Painel titulo="Convidar novo usuário">
           <div className="flex flex-wrap items-end gap-2">
             <label className="block text-xs text-muted-foreground">
               Nome
-              <input value={nome} onChange={(e) => setNome(e.target.value)} className="mt-1 h-9 w-48 rounded-md border border-input bg-superficie px-2 text-sm" />
+              <input
+                value={nome}
+                onChange={(e) => setNome(e.target.value)}
+                className="mt-1 h-9 w-48 rounded-md border border-input bg-superficie px-2 text-sm"
+              />
             </label>
             <label className="block text-xs text-muted-foreground">
               E-mail
-              <input type="email" value={email} onChange={(e) => setEmail(e.target.value)} className="mt-1 h-9 w-64 rounded-md border border-input bg-superficie px-2 text-sm" />
+              <input
+                type="email"
+                value={email}
+                onChange={(e) => setEmail(e.target.value)}
+                className="mt-1 h-9 w-64 rounded-md border border-input bg-superficie px-2 text-sm"
+              />
             </label>
             <Botao variante="primario" onClick={() => void enviarConvite()} disabled={convidando}>
-              <UserPlus className="size-4" aria-hidden /> {convidando ? "Enviando…" : "Enviar convite"}
+              <UserPlus className="size-4" aria-hidden />{" "}
+              {convidando ? "Enviando…" : "Enviar convite"}
             </Botao>
           </div>
           {mensagemConvite && (
-            <p className="mt-2 flex items-center gap-1.5 text-xs text-risco-baixo"><Mail className="size-3.5" aria-hidden /> {mensagemConvite}</p>
+            <p className="mt-2 flex items-center gap-1.5 text-xs text-risco-baixo">
+              <Mail className="size-3.5" aria-hidden /> {mensagemConvite}
+            </p>
           )}
         </Painel>
       </div>
@@ -109,13 +140,20 @@ function Usuarios() {
         {carregando ? (
           <p className="p-4 text-sm text-muted-foreground">Carregando…</p>
         ) : usuarios.length === 0 ? (
-          <Vazio titulo="Nenhum usuário" descricao="Ainda não há usuários com perfil na plataforma." />
+          <Vazio
+            titulo="Nenhum usuário"
+            descricao="Ainda não há usuários com perfil na plataforma."
+          />
         ) : (
           <div className="overflow-x-auto">
             <table className="tabela">
               <thead>
                 <tr>
-                  <th>Nome</th><th>E-mail</th><th>Desde</th><th>Ativo</th><th>Papéis</th>
+                  <th>Nome</th>
+                  <th>E-mail</th>
+                  <th>Desde</th>
+                  <th>Ativo</th>
+                  <th>Papéis</th>
                 </tr>
               </thead>
               <tbody>
@@ -123,8 +161,14 @@ function Usuarios() {
                   <tr key={u.user_id}>
                     <td className="font-medium">{u.nome}</td>
                     <td className="text-muted-foreground">{u.email}</td>
-                    <td className="numero text-xs text-muted-foreground">{dataHora(u.created_at)}</td>
-                    <td><span className={`selo ${u.ativo ? "selo-baixo" : "selo-neutro"}`}>{u.ativo ? "ativo" : "inativo"}</span></td>
+                    <td className="numero text-xs text-muted-foreground">
+                      {dataHora(u.created_at)}
+                    </td>
+                    <td>
+                      <span className={`selo ${u.ativo ? "selo-baixo" : "selo-neutro"}`}>
+                        {u.ativo ? "ativo" : "inativo"}
+                      </span>
+                    </td>
                     <td>
                       <div className="flex flex-wrap gap-1">
                         {PAPEIS.map((p) => {
@@ -137,7 +181,8 @@ function Usuarios() {
                               className={`selo ${tem ? (p === "superadmin" ? "selo-ia" : "selo-baixo") : "selo-neutro"}`}
                               title={tem ? `Remover papel ${p}` : `Conceder papel ${p}`}
                             >
-                              {p === "superadmin" && <ShieldCheck className="size-3" aria-hidden />} {p}
+                              {p === "superadmin" && <ShieldCheck className="size-3" aria-hidden />}{" "}
+                              {p}
                             </button>
                           );
                         })}

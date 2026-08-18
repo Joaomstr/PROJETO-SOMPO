@@ -36,7 +36,10 @@ const NOMES_CHAVE_PUBLICA = [
 
 const NOMES_SERVICE_ROLE = ["SUPABASE_SERVICE_ROLE_KEY", "SUPABASE_SERVICE_KEY"] as const;
 
-function primeiroDefinido(nomes: readonly string[], fonte: Record<string, string | undefined>): string | undefined {
+function primeiroDefinido(
+  nomes: readonly string[],
+  fonte: Record<string, string | undefined>,
+): string | undefined {
   for (const nome of nomes) {
     const valor = fonte[nome];
     if (valor && valor.trim().length > 0) return valor.trim();
@@ -70,7 +73,10 @@ export function resolverConfigPublica(fonte: Record<string, string | undefined>)
   return { url, chavePublica };
 }
 
-export function resolverConfigServico(fonte: Record<string, string | undefined>): { url: string; serviceRole: string } {
+export function resolverConfigServico(fonte: Record<string, string | undefined>): {
+  url: string;
+  serviceRole: string;
+} {
   const url = primeiroDefinido(NOMES_URL, fonte);
   const serviceRole = primeiroDefinido(NOMES_SERVICE_ROLE, fonte);
   if (!url || !serviceRole) {
@@ -80,7 +86,11 @@ export function resolverConfigServico(fonte: Record<string, string | undefined>)
 }
 
 function descreverFalta(
-  encontrado: { url?: string | undefined; chavePublica?: string | undefined; serviceRole?: string | undefined },
+  encontrado: {
+    url?: string | undefined;
+    chavePublica?: string | undefined;
+    serviceRole?: string | undefined;
+  },
   fonte: Record<string, string | undefined>,
 ): string {
   const faltando: string[] = [];

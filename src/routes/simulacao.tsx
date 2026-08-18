@@ -13,9 +13,16 @@ export const Route = createFileRoute("/simulacao")({
   head: () => ({
     meta: [
       { title: "Central de simulação · Agro Risco" },
-      { name: "description", content: "Injete cenários de campo — chuva forte, aproximação de água, perda de GPS, impacto anômalo — e observe a reação do motor de risco em tempo real." },
+      {
+        name: "description",
+        content:
+          "Injete cenários de campo — chuva forte, aproximação de água, perda de GPS, impacto anômalo — e observe a reação do motor de risco em tempo real.",
+      },
       { property: "og:title", content: "Central de simulação · Agro Risco" },
-      { property: "og:description", content: "Banco de cenários controlados para demonstração e teste do motor de risco." },
+      {
+        property: "og:description",
+        content: "Banco de cenários controlados para demonstração e teste do motor de risco.",
+      },
     ],
   }),
   component: Simulacao,
@@ -40,7 +47,15 @@ function Simulacao() {
           <>
             <SeloSimulado />
             <Botao tamanho="sm" onClick={() => motor?.pausar(estado.rodando)}>
-              {estado.rodando ? <><Pause className="size-3.5" aria-hidden /> Pausar relógio</> : <><Play className="size-3.5" aria-hidden /> Retomar</>}
+              {estado.rodando ? (
+                <>
+                  <Pause className="size-3.5" aria-hidden /> Pausar relógio
+                </>
+              ) : (
+                <>
+                  <Play className="size-3.5" aria-hidden /> Retomar
+                </>
+              )}
             </Botao>
             <Botao tamanho="sm" variante="perigo" onClick={() => motor?.resetar()}>
               <RotateCcw className="size-3.5" aria-hidden /> Reiniciar simulação
@@ -50,31 +65,58 @@ function Simulacao() {
       />
 
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-        <KPI rotulo="Ciclo atual" valor={estado.tick} icone={<Radar className="size-4 text-muted-foreground" />} detalhe={estado.rodando ? "avançando a cada 6 s" : "pausado"} />
-        <KPI rotulo="Modo de operação" valor={estado.modo} tom={estado.modo === "real" ? "baixo" : "moderado"} detalhe="Define a origem declarada dos dados" />
-        <KPI rotulo="Cenários ativos" valor={estado.cenariosAtivos.length} tom="ia" detalhe={estado.cenariosAtivos.join(", ") || "nenhum"} />
-        <KPI rotulo="Pacotes recentes" valor={estado.telemetriaRecente.length} detalhe="Buffer de telemetria em memória" />
+        <KPI
+          rotulo="Ciclo atual"
+          valor={estado.tick}
+          icone={<Radar className="size-4 text-muted-foreground" />}
+          detalhe={estado.rodando ? "avançando a cada 6 s" : "pausado"}
+        />
+        <KPI
+          rotulo="Modo de operação"
+          valor={estado.modo}
+          tom={estado.modo === "real" ? "baixo" : "moderado"}
+          detalhe="Define a origem declarada dos dados"
+        />
+        <KPI
+          rotulo="Cenários ativos"
+          valor={estado.cenariosAtivos.length}
+          tom="ia"
+          detalhe={estado.cenariosAtivos.join(", ") || "nenhum"}
+        />
+        <KPI
+          rotulo="Pacotes recentes"
+          valor={estado.telemetriaRecente.length}
+          detalhe="Buffer de telemetria em memória"
+        />
       </div>
 
       <div className="mt-4 grid grid-cols-1 gap-3 lg:grid-cols-2">
         <Painel titulo="Modo de operação da plataforma">
           <div className="flex flex-wrap gap-1.5">
             {(["simulado", "hibrido", "real"] as ModoOperacao[]).map((m) => (
-              <button key={m} onClick={() => motor?.definirModo(m)} className={`selo ${estado.modo === m ? "selo-ia" : "selo-neutro"}`}>
+              <button
+                key={m}
+                onClick={() => motor?.definirModo(m)}
+                className={`selo ${estado.modo === m ? "selo-ia" : "selo-neutro"}`}
+              >
                 {m}
               </button>
             ))}
           </div>
           <p className="mt-3 text-xs text-muted-foreground">
-            <span className="font-medium text-foreground">Simulado:</span> nenhuma telemetria física; tudo gerado localmente.{" "}
-            <span className="font-medium text-foreground">Híbrido:</span> dispositivos reais provisionados convivem com máquinas simuladas.{" "}
-            <span className="font-medium text-foreground">Real:</span> apenas pacotes recebidos em /api/public/telemetria são considerados.
+            <span className="font-medium text-foreground">Simulado:</span> nenhuma telemetria
+            física; tudo gerado localmente.{" "}
+            <span className="font-medium text-foreground">Híbrido:</span> dispositivos reais
+            provisionados convivem com máquinas simuladas.{" "}
+            <span className="font-medium text-foreground">Real:</span> apenas pacotes recebidos em
+            /api/public/telemetria são considerados.
           </p>
         </Painel>
 
         <Painel titulo="Aplicar cenário em massa">
           <p className="mb-2 text-xs text-muted-foreground">
-            Aplica o cenário a todos os equipamentos da unidade selecionada. Ideal para demonstração ao vivo.
+            Aplica o cenário a todos os equipamentos da unidade selecionada. Ideal para demonstração
+            ao vivo.
           </p>
           <div className="flex flex-wrap gap-1.5">
             {catalogo.CENARIOS.map((c) => (
@@ -101,7 +143,11 @@ function Simulacao() {
                 onChange={(e) => setAlvo(e.target.value)}
                 className="mt-1 h-9 w-full rounded-md border border-input bg-superficie px-2 text-sm text-foreground"
               >
-                {equipamentos.map((e) => <option key={e.id} value={e.id}>{e.nome}</option>)}
+                {equipamentos.map((e) => (
+                  <option key={e.id} value={e.id}>
+                    {e.nome}
+                  </option>
+                ))}
               </select>
             </label>
             <label className="block text-xs text-muted-foreground">
@@ -111,14 +157,22 @@ function Simulacao() {
                 onChange={(e) => setCenario(e.target.value as CenarioId)}
                 className="mt-1 h-9 w-full rounded-md border border-input bg-superficie px-2 text-sm text-foreground"
               >
-                {catalogo.CENARIOS.map((c) => <option key={c.id} value={c.id}>{c.nome}</option>)}
+                {catalogo.CENARIOS.map((c) => (
+                  <option key={c.id} value={c.id}>
+                    {c.nome}
+                  </option>
+                ))}
               </select>
             </label>
           </div>
           <p className="mt-2 text-xs text-muted-foreground">
             {catalogo.CENARIOS.find((c) => c.id === cenario)?.descricao}
           </p>
-          <Botao className="mt-3" variante="primario" onClick={() => alvo && motor?.aplicarCenario(alvo, cenario)}>
+          <Botao
+            className="mt-3"
+            variante="primario"
+            onClick={() => alvo && motor?.aplicarCenario(alvo, cenario)}
+          >
             Injetar cenário
           </Botao>
 
@@ -129,10 +183,18 @@ function Simulacao() {
                 <span className="selo selo-neutro">cenário atual: {alvoEstado.cenario}</span>
               </div>
               <dl className="grid grid-cols-2 gap-3 md:grid-cols-4">
-                <Campo rotulo="Velocidade" valor={`${alvoEstado.telemetria.velocidadeKmh.toFixed(1)} km/h`} mono />
+                <Campo
+                  rotulo="Velocidade"
+                  valor={`${alvoEstado.telemetria.velocidadeKmh.toFixed(1)} km/h`}
+                  mono
+                />
                 <Campo rotulo="Satélites" valor={alvoEstado.telemetria.satelites} mono />
                 <Campo rotulo="HDOP" valor={alvoEstado.telemetria.hdop.toFixed(1)} mono />
-                <Campo rotulo="Impacto" valor={`${alvoEstado.telemetria.picoImpactoG.toFixed(2)} g`} mono />
+                <Campo
+                  rotulo="Impacto"
+                  valor={`${alvoEstado.telemetria.picoImpactoG.toFixed(2)} g`}
+                  mono
+                />
               </dl>
             </div>
           )}
@@ -140,7 +202,8 @@ function Simulacao() {
 
         <Painel titulo="Pacote OsmAnd equivalente">
           <p className="mb-2 text-[11px] text-muted-foreground">
-            É exatamente o payload que o ESP32 envia ao Traccar na porta 5055. Use-o para validar o servidor antes do teste físico.
+            É exatamente o payload que o ESP32 envia ao Traccar na porta 5055. Use-o para validar o
+            servidor antes do teste físico.
           </p>
           <pre className="numero max-h-64 overflow-auto rounded border border-linha bg-background p-2 text-[11px] leading-relaxed">
             {pacote ? JSON.stringify(pacote, null, 2) : "Selecione um equipamento."}
@@ -166,14 +229,20 @@ function Simulacao() {
               <tbody className="divide-y divide-linha/60">
                 {estado.telemetriaRecente.slice(0, 60).map((t) => (
                   <tr key={t.id}>
-                    <td className="numero px-3 py-1.5 text-xs text-muted-foreground">{dataHora(t.timestamp)}</td>
+                    <td className="numero px-3 py-1.5 text-xs text-muted-foreground">
+                      {dataHora(t.timestamp)}
+                    </td>
                     <td className="numero px-3 py-1.5 text-xs">{t.deviceId}</td>
-                    <td className="numero px-3 py-1.5 text-xs">{t.lat.toFixed(5)}, {t.lon.toFixed(5)}</td>
+                    <td className="numero px-3 py-1.5 text-xs">
+                      {t.lat.toFixed(5)}, {t.lon.toFixed(5)}
+                    </td>
                     <td className="numero px-3 py-1.5 text-xs">{t.velocidadeKmh.toFixed(0)}</td>
                     <td className="numero px-3 py-1.5 text-xs">{t.satelites}</td>
                     <td className="numero px-3 py-1.5 text-xs">{t.picoImpactoG.toFixed(2)} g</td>
                     <td className="px-3 py-1.5">
-                      <span className={`selo ${t.simulado ? "selo-simulado" : "selo-baixo"}`}>{t.origem}</span>
+                      <span className={`selo ${t.simulado ? "selo-simulado" : "selo-baixo"}`}>
+                        {t.origem}
+                      </span>
                     </td>
                   </tr>
                 ))}

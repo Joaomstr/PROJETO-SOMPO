@@ -12,15 +12,30 @@ export const Route = createFileRoute("/alertas/$id")({
   head: () => ({
     meta: [
       { title: "Detalhe do alerta · Agro Risco" },
-      { name: "description", content: "Contexto completo do alerta: fatores de risco, recomendação, histórico de tratativa e trilha de auditoria." },
+      {
+        name: "description",
+        content:
+          "Contexto completo do alerta: fatores de risco, recomendação, histórico de tratativa e trilha de auditoria.",
+      },
       { property: "og:title", content: "Detalhe do alerta · Agro Risco" },
-      { property: "og:description", content: "Investigue um alerta de risco agrícola e registre a tratativa." },
+      {
+        property: "og:description",
+        content: "Investigue um alerta de risco agrícola e registre a tratativa.",
+      },
     ],
   }),
   component: DetalheAlerta,
   notFoundComponent: () => (
     <Shell>
-      <Vazio titulo="Alerta não encontrado" descricao="O identificador informado não existe no escopo atual." acao={<Link to="/alertas" className="selo selo-neutro">Voltar ao centro de alertas</Link>} />
+      <Vazio
+        titulo="Alerta não encontrado"
+        descricao="O identificador informado não existe no escopo atual."
+        acao={
+          <Link to="/alertas" className="selo selo-neutro">
+            Voltar ao centro de alertas
+          </Link>
+        }
+      />
     </Shell>
   ),
 });
@@ -31,7 +46,12 @@ function DetalheAlerta() {
   const motor = useMotor();
   const alerta = estado.alertas.find((a) => a.id === id);
   if (!alerta && estado.pronto) throw notFound();
-  if (!alerta) return <Shell><Cabecalho titulo="Carregando alerta…" /></Shell>;
+  if (!alerta)
+    return (
+      <Shell>
+        <Cabecalho titulo="Carregando alerta…" />
+      </Shell>
+    );
 
   const eq = catalogo.EQUIPAMENTOS.find((e) => e.id === alerta.equipamentoId);
   const est = estado.estados.find((e) => e.equipamentoId === alerta.equipamentoId);
@@ -44,8 +64,14 @@ function DetalheAlerta() {
         descricao={`Alerta gerado ${tempoRelativo(alerta.criadoEm)} a partir de ${alerta.origem}.`}
         acoes={
           <>
-            <Link to="/alertas" className="selo selo-neutro"><ArrowLeft className="size-3" /> Voltar</Link>
-            {eq && <Link to="/equipamentos/$id" params={{ id: eq.id }} className="selo selo-neutro">Abrir equipamento</Link>}
+            <Link to="/alertas" className="selo selo-neutro">
+              <ArrowLeft className="size-3" /> Voltar
+            </Link>
+            {eq && (
+              <Link to="/equipamentos/$id" params={{ id: eq.id }} className="selo selo-neutro">
+                Abrir equipamento
+              </Link>
+            )}
           </>
         }
       />
@@ -57,26 +83,36 @@ function DetalheAlerta() {
               <SeloSeveridade s={alerta.severidade} />
               <span className="selo selo-neutro">{alerta.estado}</span>
               <span className="selo selo-neutro numero">{dataHora(alerta.criadoEm)}</span>
-              {alerta.degradado && <SeloDegradado  />}
+              {alerta.degradado && <SeloDegradado />}
               {est && <SeloRisco faixa={est.avaliacao.faixa} score={est.avaliacao.score} />}
             </div>
             <p className="text-sm leading-relaxed">{alerta.contexto}</p>
             <div className="mt-3 rounded-md border border-linha bg-superficie-alta p-3">
-              <p className="text-xs font-semibold text-muted-foreground">Recomendação operacional</p>
+              <p className="text-xs font-semibold text-muted-foreground">
+                Recomendação operacional
+              </p>
               <p className="mt-1 text-sm">{alerta.recomendacao}</p>
             </div>
           </Painel>
 
           {est && (
-            <Painel titulo="Por que este score" acoes={<span className="selo selo-neutro numero">{est.avaliacao.versaoModelo}</span>}>
+            <Painel
+              titulo="Por que este score"
+              acoes={<span className="selo selo-neutro numero">{est.avaliacao.versaoModelo}</span>}
+            >
               <GraficoDrivers drivers={est.avaliacao.drivers} />
-              <p className="mt-3 text-xs leading-relaxed text-muted-foreground">{est.avaliacao.recomendacao.detalheOperacional}</p>
+              <p className="mt-3 text-xs leading-relaxed text-muted-foreground">
+                {est.avaliacao.recomendacao.detalheOperacional}
+              </p>
             </Painel>
           )}
 
           <Painel titulo="Trilha de auditoria deste alerta" semCorpo>
             {trilha.length === 0 ? (
-              <Vazio titulo="Sem registros ainda" descricao="Ações de reconhecimento e tratativa aparecerão aqui." />
+              <Vazio
+                titulo="Sem registros ainda"
+                descricao="Ações de reconhecimento e tratativa aparecerão aqui."
+              />
             ) : (
               <ol className="divide-y divide-linha/60">
                 {trilha.map((r) => (
@@ -95,31 +131,74 @@ function DetalheAlerta() {
         <div className="col-span-12 space-y-4 lg:col-span-4">
           <Painel titulo="Tratativa">
             <div className="flex flex-col gap-2">
-              <Botao variante="primario" onClick={() => motor?.atualizarAlerta(alerta.id, { estado: "reconhecido" }, "Alerta reconhecido")}>
+              <Botao
+                variante="primario"
+                onClick={() =>
+                  motor?.atualizarAlerta(alerta.id, { estado: "reconhecido" }, "Alerta reconhecido")
+                }
+              >
                 Reconhecer alerta
               </Botao>
-              <Botao onClick={() => motor?.atualizarAlerta(alerta.id, { estado: "em_tratativa" }, "Alerta movido para tratativa")}>
+              <Botao
+                onClick={() =>
+                  motor?.atualizarAlerta(
+                    alerta.id,
+                    { estado: "em_tratativa" },
+                    "Alerta movido para tratativa",
+                  )
+                }
+              >
                 Marcar em tratativa
               </Botao>
-              <Botao onClick={() => motor?.atualizarAlerta(alerta.id, { estado: "resolvido", classificacao: "procedente" }, "Alerta resolvido como procedente")}>
+              <Botao
+                onClick={() =>
+                  motor?.atualizarAlerta(
+                    alerta.id,
+                    { estado: "resolvido", classificacao: "procedente" },
+                    "Alerta resolvido como procedente",
+                  )
+                }
+              >
                 Resolver como procedente
               </Botao>
-              <Botao variante="fantasma" onClick={() => motor?.atualizarAlerta(alerta.id, { estado: "descartado", classificacao: "falso_positivo" }, "Alerta classificado como falso positivo")}>
+              <Botao
+                variante="fantasma"
+                onClick={() =>
+                  motor?.atualizarAlerta(
+                    alerta.id,
+                    { estado: "descartado", classificacao: "falso_positivo" },
+                    "Alerta classificado como falso positivo",
+                  )
+                }
+              >
                 Classificar como falso positivo
               </Botao>
             </div>
             <p className="mt-3 text-[11px] text-muted-foreground">
-              Toda decisão registra ator, horário e justificativa na trilha de auditoria — inclusive rejeições de sugestões da IA.
+              Toda decisão registra ator, horário e justificativa na trilha de auditoria — inclusive
+              rejeições de sugestões da IA.
             </p>
           </Painel>
 
           {eq && (
             <Painel titulo="Equipamento e responsáveis">
               <dl className="space-y-1.5 text-xs">
-                <div className="flex justify-between gap-2"><dt className="text-muted-foreground">Equipamento</dt><dd>{eq.nome}</dd></div>
-                <div className="flex justify-between gap-2"><dt className="text-muted-foreground">Condutor</dt><dd>{eq.condutor}</dd></div>
-                <div className="flex justify-between gap-2"><dt className="text-muted-foreground">Fazenda</dt><dd>{catalogo.FAZENDAS.find((f) => f.id === eq.fazendaId)?.nome}</dd></div>
-                <div className="flex justify-between gap-2"><dt className="text-muted-foreground">Dispositivo</dt><dd className="numero">{eq.dispositivoId}</dd></div>
+                <div className="flex justify-between gap-2">
+                  <dt className="text-muted-foreground">Equipamento</dt>
+                  <dd>{eq.nome}</dd>
+                </div>
+                <div className="flex justify-between gap-2">
+                  <dt className="text-muted-foreground">Condutor</dt>
+                  <dd>{eq.condutor}</dd>
+                </div>
+                <div className="flex justify-between gap-2">
+                  <dt className="text-muted-foreground">Fazenda</dt>
+                  <dd>{catalogo.FAZENDAS.find((f) => f.id === eq.fazendaId)?.nome}</dd>
+                </div>
+                <div className="flex justify-between gap-2">
+                  <dt className="text-muted-foreground">Dispositivo</dt>
+                  <dd className="numero">{eq.dispositivoId}</dd>
+                </div>
               </dl>
             </Painel>
           )}

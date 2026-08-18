@@ -25,36 +25,93 @@ export interface EstadoSimulado {
 }
 
 export const CENARIOS: Array<{ id: CenarioId; nome: string; descricao: string }> = [
-  { id: "operacao_normal", nome: "Operação normal", descricao: "Trabalho de campo em piso firme, longe de corpos d'água." },
-  { id: "aproximacao_agua", nome: "Aproximação de água", descricao: "Trajetória convergindo para a margem do corpo d'água mapeado." },
-  { id: "chuva_forte", nome: "Chuva intensa", descricao: "Precipitação elevada, solo saturado e visibilidade reduzida." },
-  { id: "operacao_critica", nome: "Operação crítica", descricao: "Margem encharcada + declive + velocidade acima da faixa segura." },
-  { id: "impacto_anomalo", nome: "Impacto anômalo", descricao: "Pico de aceleração acima de 4 g registrado pelo IMU." },
-  { id: "dispositivo_offline", nome: "Dispositivo offline", descricao: "Sem Wi-Fi: ciclos sem entrega ao Traccar." },
-  { id: "perda_gps", nome: "Perda de GPS", descricao: "Fix inválido, poucos satélites e HDOP alto." },
-  { id: "fallback_posicao", nome: "Fallback de posição", descricao: "Reutilizando última posição válida — sempre marcado como fallback." },
-  { id: "telemetria_atrasada", nome: "Telemetria atrasada", descricao: "Pacotes chegando com latência acima de um ciclo." },
-  { id: "transporte", nome: "Transporte em via", descricao: "Deslocamento entre talhões em velocidade de transporte." },
+  {
+    id: "operacao_normal",
+    nome: "Operação normal",
+    descricao: "Trabalho de campo em piso firme, longe de corpos d'água.",
+  },
+  {
+    id: "aproximacao_agua",
+    nome: "Aproximação de água",
+    descricao: "Trajetória convergindo para a margem do corpo d'água mapeado.",
+  },
+  {
+    id: "chuva_forte",
+    nome: "Chuva intensa",
+    descricao: "Precipitação elevada, solo saturado e visibilidade reduzida.",
+  },
+  {
+    id: "operacao_critica",
+    nome: "Operação crítica",
+    descricao: "Margem encharcada + declive + velocidade acima da faixa segura.",
+  },
+  {
+    id: "impacto_anomalo",
+    nome: "Impacto anômalo",
+    descricao: "Pico de aceleração acima de 4 g registrado pelo IMU.",
+  },
+  {
+    id: "dispositivo_offline",
+    nome: "Dispositivo offline",
+    descricao: "Sem Wi-Fi: ciclos sem entrega ao Traccar.",
+  },
+  {
+    id: "perda_gps",
+    nome: "Perda de GPS",
+    descricao: "Fix inválido, poucos satélites e HDOP alto.",
+  },
+  {
+    id: "fallback_posicao",
+    nome: "Fallback de posição",
+    descricao: "Reutilizando última posição válida — sempre marcado como fallback.",
+  },
+  {
+    id: "telemetria_atrasada",
+    nome: "Telemetria atrasada",
+    descricao: "Pacotes chegando com latência acima de um ciclo.",
+  },
+  {
+    id: "transporte",
+    nome: "Transporte em via",
+    descricao: "Deslocamento entre talhões em velocidade de transporte.",
+  },
 ];
 
-export function criarEstadoInicial(equipamentos: Equipamento[], fazendas: Fazenda[], seed = 42): EstadoSimulado[] {
+export function criarEstadoInicial(
+  equipamentos: Equipamento[],
+  fazendas: Fazenda[],
+  seed = 42,
+): EstadoSimulado[] {
   const rnd = criarRandom(seed);
   return equipamentos.map((eq, i) => {
     const faz = fazendas.find((f) => f.id === eq.fazendaId)!;
     const lat = faz.lat + (rnd() - 0.5) * 0.02;
     const lon = faz.lon + (rnd() - 0.5) * 0.02;
     const cenario: CenarioId =
-      i % 11 === 0 ? "aproximacao_agua"
-      : i % 11 === 3 ? "chuva_forte"
-      : i % 11 === 5 ? "operacao_critica"
-      : i % 11 === 7 ? "dispositivo_offline"
-      : i % 11 === 8 ? "perda_gps"
-      : i % 11 === 9 ? "transporte"
-      : "operacao_normal";
+      i % 11 === 0
+        ? "aproximacao_agua"
+        : i % 11 === 3
+          ? "chuva_forte"
+          : i % 11 === 5
+            ? "operacao_critica"
+            : i % 11 === 7
+              ? "dispositivo_offline"
+              : i % 11 === 8
+                ? "perda_gps"
+                : i % 11 === 9
+                  ? "transporte"
+                  : "operacao_normal";
     return {
-      equipamentoId: eq.id, cenario, lat, lon, rumo: rnd() * 360,
-      ultimaPosicaoValida: [lat, lon], ciclosFallback: 0,
-      horasOperacao: Number((rnd() * 8).toFixed(1)), pacotesPerdidos: 0, atrasoMs: 0,
+      equipamentoId: eq.id,
+      cenario,
+      lat,
+      lon,
+      rumo: rnd() * 360,
+      ultimaPosicaoValida: [lat, lon],
+      ciclosFallback: 0,
+      horasOperacao: Number((rnd() * 8).toFixed(1)),
+      pacotesPerdidos: 0,
+      atrasoMs: 0,
     };
   });
 }
@@ -70,7 +127,7 @@ export function declividade(lat: number, lon: number, fazendaId: string) {
   const decl = GEOFENCES.filter((g) => g.fazendaId === fazendaId && g.tipo === "declive");
   if (!decl.length) return 2 + ((Math.abs(Math.sin(lat * 1000 + lon * 700)) * 6) % 6);
   const d = Math.min(...decl.map((g) => distanciaPoligono([lat, lon], g.pontos)));
-  return d === 0 ? 18 + (Math.abs(Math.cos(lat * 900)) * 8) : Math.max(2, 16 - d / 60);
+  return d === 0 ? 18 + Math.abs(Math.cos(lat * 900)) * 8 : Math.max(2, 16 - d / 60);
 }
 
 let contador = 0;
@@ -139,15 +196,20 @@ export function proximoCiclo(
   }
 
   const velocidade =
-    c === "transporte" ? 18 + rnd() * 12
-    : c === "operacao_critica" ? 11 + rnd() * 6
-    : c === "chuva_forte" ? 3 + rnd() * 4
-    : 4 + rnd() * 5;
+    c === "transporte"
+      ? 18 + rnd() * 12
+      : c === "operacao_critica"
+        ? 11 + rnd() * 6
+        : c === "chuva_forte"
+          ? 3 + rnd() * 4
+          : 4 + rnd() * 5;
 
   const impacto =
-    c === "impacto_anomalo" ? 4.2 + rnd() * 2.5
-    : c === "operacao_critica" ? 2.2 + rnd() * 1.8
-    : 0.9 + rnd() * 0.8;
+    c === "impacto_anomalo"
+      ? 4.2 + rnd() * 2.5
+      : c === "operacao_critica"
+        ? 2.2 + rnd() * 1.8
+        : 0.9 + rnd() * 0.8;
 
   contador += 1;
   const tel: Telemetria = {
@@ -165,8 +227,16 @@ export function proximoCiclo(
     posicaoFallback: fallback,
     ciclosFallback: e.ciclosFallback,
     picoImpactoG: Number(impacto.toFixed(2)),
-    imuAccelG: [Number((rnd() * 0.4 - 0.2).toFixed(2)), Number((rnd() * 0.4 - 0.2).toFixed(2)), Number((1 + rnd() * 0.2).toFixed(2))],
-    imuGyroDps: [Number((rnd() * 20 - 10).toFixed(1)), Number((rnd() * 20 - 10).toFixed(1)), Number((rnd() * 30 - 15).toFixed(1))],
+    imuAccelG: [
+      Number((rnd() * 0.4 - 0.2).toFixed(2)),
+      Number((rnd() * 0.4 - 0.2).toFixed(2)),
+      Number((1 + rnd() * 0.2).toFixed(2)),
+    ],
+    imuGyroDps: [
+      Number((rnd() * 20 - 10).toFixed(1)),
+      Number((rnd() * 20 - 10).toFixed(1)),
+      Number((rnd() * 30 - 15).toFixed(1)),
+    ],
     rssiWifi: Math.round(-45 - rnd() * 40),
     tensaoAlimentacaoV: Number((12.1 + rnd() * 1.6).toFixed(2)),
     firmware: disp.firmware,
