@@ -49,10 +49,17 @@ export function EstadoInicial() {
     {
       feito: schemaOk === true,
       titulo: "Aplicar o schema no Supabase",
+      // Três estados, não dois: verificado e completo, verificado e faltando, e
+      // não verificado. Tratar o terceiro como o primeiro afirmava que o banco
+      // estava pronto justamente quando ninguém tinha olhado.
       descricao:
-        schemaOk === false
-          ? `Faltam ${faltando.length} tabela(s): ${faltando.map((t) => t.tabela).join(", ")}. Cole supabase/consolidado/schema-completo.sql no SQL Editor do projeto.`
-          : "Todas as tabelas esperadas existem no projeto conectado.",
+        schemaOk === true
+          ? "Todas as tabelas esperadas existem no projeto conectado."
+          : schemaOk === false
+            ? `Faltam ${faltando.length} tabela(s): ${faltando.map((t) => t.tabela).join(", ")}. Cole supabase/consolidado/schema-completo.sql no SQL Editor do projeto.`
+            : verificando
+              ? "Verificando o schema do projeto conectado…"
+              : "Não verificado: entre com o superadmin real para que a plataforma confira tabela a tabela. Se o banco estiver zerado, cole supabase/consolidado/schema-completo.sql no SQL Editor.",
       link: null,
     },
     {
@@ -135,7 +142,6 @@ export function EstadoInicial() {
         <p className="mb-3 text-xs text-muted-foreground">
           O portal opera apenas com dados reais — não há frota de demonstração. Estes são os passos
           que faltam para a primeira máquina aparecer no painel.
-          {verificando && " Verificando o schema do banco…"}
         </p>
         <ol className="space-y-2">
           {passos.map((p, i) => (
