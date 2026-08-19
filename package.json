@@ -10,7 +10,8 @@
     "preview": "vite preview",
     "lint": "eslint .",
     "format": "prettier --write .",
-    "verificar": "bun scripts/verificar-dominio.ts"
+    "verificar": "bun scripts/verificar-dominio.ts",
+    "verificar:fisica": "bun scripts/verificar-fisica.ts"
   },
   "dependencies": {
     "@hookform/resolvers": "^5.2.2",

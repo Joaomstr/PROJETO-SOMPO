@@ -1,122 +1,145 @@
-import { useEffect, useRef } from "react";
+import { useMemo } from "react";
 import {
   CORREGO,
-  ENCOSTA,
+  ESTRADA,
   LADO,
   LAGO,
   METADE,
   PEDREGULHO,
   SEDE,
-  encharcamentoEm,
-  zonaEm,
+  VARZEA_EXTRA_M,
 } from "@/dominio/campo3d/terreno";
 
 /**
- * Minimapa do campo.
+ * Minimapa do campo — orientação espacial do operador.
  *
- * Existe por um motivo prático: sem ele, o operador não tem como saber onde
- * estão a encosta, a água e o pedregulho — e uma demonstração em que a pessoa
- * fica perdida procurando o risco não demonstra nada. O fundo é desenhado uma
- * única vez a partir das MESMAS funções de zona do terreno 3D.
+ * Desenha as feições que mudam a decisão de quem está dirigindo: água, várzea
+ * encharcada, pedregulho, encosta, estrada e sede. É o mesmo mapa mental que o
+ * modelo de risco usa, na tela.
  */
-const TAM = 190;
+export function Minimapa({
+  x,
+  z,
+  rumo,
+  tamanho = 132,
+}: {
+  x: number;
+  z: number;
+  /** Rumo em radianos (guinada do veículo). */
+  rumo: number;
+  tamanho?: number;
+}) {
+  // Mundo (metros) → SVG (0..100), com Z crescendo para cima na tela.
+  const px = (mx: number) => ((mx + METADE) / LADO) * 100;
+  const py = (mz: number) => 100 - ((mz + METADE) / LADO) * 100;
+  const escala = 100 / LADO;
 
-export function Minimapa({ x, z, rumo }: { x: number; z: number; rumo: number }) {
-  const fundo = useRef<HTMLCanvasElement | null>(null);
-  const frente = useRef<HTMLCanvasElement>(null);
+  const anguloCorrego = useMemo(
+    () => (Math.atan2(CORREGO.z2 - CORREGO.z1, CORREGO.x2 - CORREGO.x1) * 180) / Math.PI,
+    [],
+  );
+  const compCorrego = useMemo(
+    () => Math.hypot(CORREGO.x2 - CORREGO.x1, CORREGO.z2 - CORREGO.z1) * escala,
+    [escala],
+  );
+  const anguloEstrada = useMemo(
+    () => (Math.atan2(ESTRADA.z2 - ESTRADA.z1, ESTRADA.x2 - ESTRADA.x1) * 180) / Math.PI,
+    [],
+  );
+  const compEstrada = useMemo(
+    () => Math.hypot(ESTRADA.x2 - ESTRADA.x1, ESTRADA.z2 - ESTRADA.z1) * escala,
+    [escala],
+  );
 
-  // Fundo estático: zonas do campo, pintadas por amostragem.
-  useEffect(() => {
-    const c = document.createElement("canvas");
-    c.width = TAM;
-    c.height = TAM;
-    const ctx = c.getContext("2d");
-    if (!ctx) return;
-    const passo = LADO / TAM;
-    for (let px = 0; px < TAM; px++) {
-      for (let py = 0; py < TAM; py++) {
-        const mx = -METADE + px * passo;
-        const mz = -METADE + py * passo;
-        const zona = zonaEm(mx, mz);
-        const molhado = encharcamentoEm(mx, mz);
-        ctx.fillStyle =
-          zona === "agua"
-            ? "#1e4c6b"
-            : zona === "sede"
-              ? "#7a7264"
-              : zona === "pedregulho"
-                ? "#6b6559"
-                : zona === "declive"
-                  ? "#8a7a3f"
-                  : molhado > 0.15
-                    ? "#3d4a33"
-                    : "#4a5d2f";
-        ctx.fillRect(px, py, 1, 1);
-      }
-    }
-    fundo.current = c;
-  }, []);
-
-  // Camada dinâmica: posição e rumo do trator.
-  useEffect(() => {
-    const cv = frente.current;
-    const bg = fundo.current;
-    if (!cv || !bg) return;
-    const ctx = cv.getContext("2d");
-    if (!ctx) return;
-    ctx.clearRect(0, 0, TAM, TAM);
-    ctx.drawImage(bg, 0, 0);
-
-    const px = ((x + METADE) / LADO) * TAM;
-    const py = ((z + METADE) / LADO) * TAM;
-
-    ctx.strokeStyle = "rgba(255,255,255,0.35)";
-    ctx.lineWidth = 1;
-    ctx.strokeRect(0.5, 0.5, TAM - 1, TAM - 1);
-
-    ctx.save();
-    ctx.translate(px, py);
-    ctx.rotate(-rumo);
-    ctx.fillStyle = "#f8fafc";
-    ctx.strokeStyle = "#0f172a";
-    ctx.lineWidth = 1.2;
-    ctx.beginPath();
-    ctx.moveTo(0, -6);
-    ctx.lineTo(4, 5);
-    ctx.lineTo(0, 2.5);
-    ctx.lineTo(-4, 5);
-    ctx.closePath();
-    ctx.fill();
-    ctx.stroke();
-    ctx.restore();
-  }, [x, z, rumo]);
-
-  const marcador = (mx: number, mz: number) => ({
-    left: `${((mx + METADE) / LADO) * 100}%`,
-    top: `${((mz + METADE) / LADO) * 100}%`,
-  });
+  const jx = px(x);
+  const jy = py(z);
+  // O rumo do veículo é medido no plano XZ; no SVG o eixo Y está invertido.
+  const grausSeta = (rumo * 180) / Math.PI;
 
   return (
-    <div className="relative" style={{ width: TAM, height: TAM }}>
-      <canvas ref={frente} width={TAM} height={TAM} className="rounded-md border border-linha" />
-      {[
-        { pos: LAGO, texto: "lago" },
-        { pos: ENCOSTA, texto: "encosta" },
-        { pos: PEDREGULHO, texto: "pedras" },
-        { pos: SEDE, texto: "sede" },
-        {
-          pos: { x: (CORREGO.x1 + CORREGO.x2) / 2, z: (CORREGO.z1 + CORREGO.z2) / 2 },
-          texto: "córrego",
-        },
-      ].map((m) => (
-        <span
-          key={m.texto}
-          className="pointer-events-none absolute -translate-x-1/2 -translate-y-1/2 whitespace-nowrap text-[8px] font-medium text-white/80"
-          style={{ ...marcador(m.pos.x, m.pos.z), textShadow: "0 1px 2px rgba(0,0,0,0.9)" }}
-        >
-          {m.texto}
-        </span>
-      ))}
-    </div>
+    <svg
+      viewBox="0 0 100 100"
+      style={{ width: tamanho, height: tamanho }}
+      role="img"
+      aria-label="Minimapa do campo com a posição do trator"
+    >
+      <rect width={100} height={100} fill="#3f4d2c" rx={3} />
+
+      {/* Várzea (halo em volta da água) */}
+      <circle
+        cx={px(LAGO.x)}
+        cy={py(LAGO.z)}
+        r={(LAGO.raio + VARZEA_EXTRA_M) * escala}
+        fill="#4a5a3a"
+        opacity={0.75}
+      />
+      <g
+        transform={`translate(${px((CORREGO.x1 + CORREGO.x2) / 2)} ${py((CORREGO.z1 + CORREGO.z2) / 2)}) rotate(${-anguloCorrego})`}
+      >
+        <rect
+          x={-compCorrego / 2}
+          y={-((CORREGO.largura + VARZEA_EXTRA_M * 2) * escala) / 2}
+          width={compCorrego}
+          height={(CORREGO.largura + VARZEA_EXTRA_M * 2) * escala}
+          fill="#4a5a3a"
+          opacity={0.75}
+        />
+      </g>
+
+      {/* Pedregulho */}
+      <circle
+        cx={px(PEDREGULHO.x)}
+        cy={py(PEDREGULHO.z)}
+        r={PEDREGULHO.raio * escala}
+        fill="#6d675a"
+        opacity={0.6}
+      />
+
+      {/* Estrada */}
+      <g
+        transform={`translate(${px((ESTRADA.x1 + ESTRADA.x2) / 2)} ${py((ESTRADA.z1 + ESTRADA.z2) / 2)}) rotate(${-anguloEstrada})`}
+      >
+        <rect
+          x={-compEstrada / 2}
+          y={-(ESTRADA.largura * escala) / 2}
+          width={compEstrada}
+          height={ESTRADA.largura * escala}
+          fill="#8a7a5e"
+          opacity={0.9}
+        />
+      </g>
+
+      {/* Água */}
+      <circle cx={px(LAGO.x)} cy={py(LAGO.z)} r={LAGO.raio * escala} fill="#1b4a6b" />
+      <g
+        transform={`translate(${px((CORREGO.x1 + CORREGO.x2) / 2)} ${py((CORREGO.z1 + CORREGO.z2) / 2)}) rotate(${-anguloCorrego})`}
+      >
+        <rect
+          x={-compCorrego / 2}
+          y={-(CORREGO.largura * escala) / 2}
+          width={compCorrego}
+          height={CORREGO.largura * escala}
+          fill="#1b4a6b"
+        />
+      </g>
+
+      {/* Sede */}
+      <rect
+        x={px(SEDE.x) - 2.2}
+        y={py(SEDE.z) - 2.2}
+        width={4.4}
+        height={4.4}
+        fill="#b9b3a4"
+        rx={0.8}
+      />
+
+      {/* Trator */}
+      <g transform={`translate(${jx} ${jy}) rotate(${grausSeta})`}>
+        <circle r={5} fill="var(--primary)" opacity={0.22} />
+        <path d="M 0 -4.2 L 2.8 3.4 L 0 1.9 L -2.8 3.4 Z" fill="var(--primary)" />
+      </g>
+
+      <rect width={100} height={100} fill="none" stroke="var(--linha)" strokeWidth={1} rx={3} />
+    </svg>
   );
 }
