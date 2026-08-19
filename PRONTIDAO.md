@@ -1,95 +1,121 @@
-# Prontidão para teste físico e go-to-market
+# Prontidão — como colocar o portal em operação
 
-Este documento resume o que foi implementado nesta etapa e os passos que **precisam ser
-executados fora deste ambiente** (eu não tenho acesso a `git`, `bun`/`npm`, ao Supabase CLI
-nem à service role key deste projeto a partir daqui — só ao código-fonte).
+Este documento é o caminho do zero até o primeiro alerta na tela. O portal
+**não tem dados de demonstração**: ele começa vazio de propósito, e cada passo
+abaixo acende uma parte dele. O próprio painel mostra este mesmo checklist com
+os itens já concluídos marcados.
 
-## 1. O que mudou
+Produção: <https://projeto-sompo.vercel.app>
 
-- **Login único de superadmin**, real, via Supabase Auth (`src/routes/index.tsx`). O antigo
-  acesso de demonstração (qualquer perfil, sem senha real) foi removido — era uma porta
-  aberta incompatível com produção.
-- **Seletor "Visualizar como"** no cabeçalho (só visível para a sessão real): troca a lente de
-  navegação entre gestor/analista/técnico/condutor sem precisar de outro login.
-- **Painel de superadmin em `/configuracoes`**: Provedores de IA (OpenAI/Anthropic/gateway
-  gerenciado, com chave, modelo, limite de custo diário e teste real), APIs abertas
-  (Open-Meteo, Nominatim, Overpass, OSRM, tiles OSM), hardware/Traccar e políticas de risco —
-  tudo persistido no banco e testável com um clique.
-- **`/provisionamento`**: gera o token de cada rastreador físico (mostrado uma única vez) e a
-  URL de teste pronta para o firmware.
-- **`/usuarios`**: convite real por e-mail e concessão/revogação de papéis.
-- **`/fazendas`**: busca corpos d'água reais via Overpass e salva como geofence real
-  (usada pela ingestão física — nunca a semente de demonstração).
-- **`/documentacao`**: visão geral, contrato da API e guia passo a passo de teste físico.
-- **Endpoint público `POST /api/public/telemetria`** (`src/routes/api/public/telemetria.ts`):
-  ingestão real autenticada por token de dispositivo, roda o modelo de risco no servidor com
-  clima real (Open-Meteo) e geofence real (Overpass), grava telemetria/alerta/auditoria.
-- **Mapa com tiles reais do OpenStreetMap** (sem novas dependências — matemática de slippy map
-  direto no SVG existente) e **rota alternativa via OSRM** na ficha do equipamento e no mapa.
-- **Nominatim** (geocodificação reversa) na ficha do equipamento e em `/fazendas`.
-- **IA generativa real** (OpenAI ou Anthropic, com fallback automático para a lógica
-  determinística existente): botão "Gerar com IA real" no Dashboard e caixa "Perguntar à IA"
-  em `/ia`.
-- Nenhuma dependência nova foi adicionada ao `package.json` — não é necessário `bun install`
-  além do que já era necessário antes.
+---
 
-## 2. Credenciais do superadmin
+## 1. Aplicar o schema no Supabase
+
+**Só você pode fazer este passo** — exige o SQL Editor do projeto.
+
+No painel do Supabase → **SQL Editor** → cole e execute:
+
+- Projeto zerado: `supabase/consolidado/schema-completo.sql` (o arquivo inteiro).
+- Projeto que já tinha as tabelas antigas: apenas
+  `supabase/migrations/20260818150000_catalogo_real.sql`, que é idempotente.
+
+A migração nova cria `clientes`, `fazendas`, `equipamentos` e
+`checkins_condutor`, liga o Realtime em `eventos_telemetria` e troca o provedor
+de IA padrão do gateway da Lovable para a Anthropic.
+
+Depois de aplicar, entre no portal e abra `/painel`: o passo 1 do checklist
+passa a dizer que todas as tabelas existem. Enquanto ninguém verificar, ele diz
+que **não** verificou — nunca o contrário.
+
+## 2. Entrar como superadmin
 
 ```
 E-mail: superadmin@farmguardian.ai
 Senha : AgroRisco#2026!VqTz
 ```
 
-**Troque a senha assim que fizer o primeiro login** (Supabase → Authentication, ou via
-"Esqueci minha senha" na tela de login). Este usuário é criado pela migração
-`supabase/migrations/20260810090100_superadmin_seed.sql`.
+Criado pela migração `20260810090100_superadmin_seed.sql`. **Troque a senha no
+primeiro acesso** (Supabase → Authentication, ou "Esqueci minha senha").
 
-## 3. Passos que faltam rodar (fora deste ambiente)
+Há também um **acesso local** (`/acesso-local`) que abre a interface sem o
+Supabase. Ele serve para navegar, não para operar: nenhuma ação de servidor
+funciona por ele, e a tela avisa isso explicitamente. É deliberado — se ele
+liberasse as funções de administração, qualquer pessoa com a URL pública teria
+escrita no banco.
 
-1. **Aplicar as duas novas migrações** em `supabase/migrations/`:
-   - `20260810090000_geofences_reais.sql`
-   - `20260810090100_superadmin_seed.sql`
+## 3. Cadastrar a operação real — `/fazendas`
 
-   Formas de aplicar (qualquer uma):
-   - Reabrir o projeto no editor da Lovable — normalmente sincroniza e aplica migrações novas
-     automaticamente ao detectar os arquivos.
-   - `supabase link --project-ref rdczfeberjeueukfomea && supabase db push` (Supabase CLI).
-   - Colar o conteúdo dos dois arquivos, nessa ordem, no SQL Editor do painel do Supabase.
+Nesta ordem, porque cada um depende do anterior:
 
-   **Se a criação do usuário em `auth.users` falhar** (mensagem de erro na migração de
-   superadmin — pode variar com a versão do GoTrue): crie o usuário manualmente em Supabase →
-   Authentication → Users com o e-mail acima, depois rode só este bloco:
+1. **Cliente** — o segurado (nome, apólice, segmento).
+2. **Unidade** — a fazenda, com **latitude e longitude da sede**. Essa
+   coordenada posiciona o pacote quando o rastreador não tem GPS e é o centro
+   da busca por corpos de água.
+3. **Frota** — cada trator segurado que vai receber um rastreador.
+4. **Corpos de água** — botão _Buscar corpos d'água reais (Overpass)_ em cada
+   unidade. **Sem geofence a distância de água não entra no score e toda
+   avaliação da unidade sai marcada como degradada.**
 
-   ```sql
-   INSERT INTO public.papeis_usuario (user_id, role)
-   SELECT id, 'superadmin' FROM auth.users WHERE email = 'superadmin@farmguardian.ai'
-   ON CONFLICT (user_id, role) DO NOTHING;
-   ```
+## 4. Provisionar o rastreador — `/provisionamento`
 
-2. **Confirmar os segredos de servidor** já configurados pelo Lovable Cloud (não ficam no
-   `.env` do projeto por segurança):
-   - `SUPABASE_SERVICE_ROLE_KEY` — necessária para todas as ações de superadmin e para a
-     ingestão real.
-   - `LOVABLE_API_KEY` — só necessária se o provedor de IA ficar em "gateway gerenciado"; com
-     OpenAI/Anthropic configurados em `/configuracoes`, não é preciso.
+Gera o `deviceId` e o **token, exibido uma única vez**. A URL pronta para o
+`BACKEND_URL` do `config.h` aparece na tela, com o token já na querystring —
+o firmware REV J não precisa de alteração de código para autenticar.
 
-3. **Rodar localmente para conferir** (`bun install && bun run dev`) — como não tenho `bun`
-   neste ambiente, não consegui compilar nem rodar o projeto para validar. Revisei o código
-   manualmente com cuidado, mas o primeiro `bun run dev`/`bun run lint` depois de aplicar as
-   migrações é o teste de fumaça recomendado antes de ir a campo.
+## 5. Primeiro pacote
 
-4. **`git init` e primeiro commit** — este projeto não tinha controle de versão neste diretório
-   (não tenho `git` disponível aqui para fazer isso por você). Vale iniciar um repositório e
-   commitar antes de qualquer teste físico, para ter um ponto de rollback.
+Dois caminhos, e ambos percorrem o mesmo pipeline real (endpoint → tradutor
+REV J → modelo de risco → banco → telas):
 
-## 4. Roteiro de teste físico
+- **Hardware em campo**: ligue a placa. O pacote aparece em `/dispositivos`
+  já com score calculado.
+- **Sem hardware**: `/campo-3d`. Dirija o trator, informe `deviceId` e token, e
+  ligue o envio. Os pacotes entram com perfil `simulador-3d`, que o servidor
+  marca como **simulado** — nunca se confundem com telemetria de campo.
 
-Passo a passo completo em `/documentacao` dentro do app. Resumo:
+Cruzando o limiar configurado, o alerta aparece em `/alertas` em tempo real,
+sem recarregar a página.
 
-1. `/configuracoes` → testar Open-Meteo, Nominatim, Overpass, OSRM e tiles OSM.
-2. `/fazendas` → buscar e salvar geofences reais de água para a fazenda do piloto.
-3. `/provisionamento` → gerar `deviceId` + token do rastreador.
-4. Gravar no firmware do ESP32 o `POST` para `/api/public/telemetria` (contrato completo em
-   `/documentacao`).
-5. Ligar o rastreador → primeiro pacote aparece em `/dispositivos` já com score calculado.
-6. Se cruzar o limiar configurado, o alerta aparece em `/alertas` com origem "real".
+---
+
+## Chaves de API
+
+| O quê                     | Precisa de chave? | Onde                        |
+| ------------------------- | ----------------- | --------------------------- |
+| Open-Meteo (clima)        | não               | já ativo                    |
+| Overpass (corpos de água) | não               | já ativo                    |
+| Nominatim (endereço)      | não               | já ativo                    |
+| OSRM (rota alternativa)   | não               | já ativo                    |
+| Tiles OpenStreetMap       | não               | já ativo                    |
+| **IA generativa**         | **sim**           | `/configuracoes` → aba IA   |
+| Traccar (opcional)        | URL do servidor   | `/configuracoes` → hardware |
+
+Para a IA, cole a chave da **Anthropic** ou da **OpenAI** em `/configuracoes` e
+clique em _Testar_ — o teste faz uma chamada real e mostra a latência. **Sem
+chave o sistema não quebra**: os resumos e recomendações continuam saindo pela
+lógica determinística, apenas sem texto livre gerado por modelo.
+
+Segredos de servidor (Vercel → Settings → Environment Variables):
+
+- `SUPABASE_SERVICE_ROLE_KEY` — **obrigatória**. Sem ela nenhuma ação de
+  superadmin e nenhuma ingestão de telemetria funciona.
+- `SUPABASE_URL` e `SUPABASE_ANON_KEY` — já criadas pela integração nativa.
+
+---
+
+## Verificação local
+
+```bash
+bun install
+bun run dev              # http://localhost:8080
+bun run verificar:fisica # 8 cenários da física do simulador
+bun run lint
+bun run build
+```
+
+`verificar:fisica` roda a dinâmica do veículo sem navegador e confere o que o
+projeto depende de ser real: a suspensão sustentar exatamente o peso, o
+acelerômetro ler 1 g parado e nivelado, o trator acelerar e frear, patinar na
+várzea, acompanhar o relevo sem capotar sozinho e transferir carga entre os
+lados na curva. Foi ele que pegou os erros de sinal do modelo — vale rodar
+antes de qualquer commit que toque em `src/dominio/campo3d/`.
