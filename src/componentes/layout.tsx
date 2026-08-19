@@ -26,8 +26,7 @@ import {
   Wrench,
   GitCompare,
 } from "lucide-react";
-import { useEstado, useMotor } from "@/app/estado";
-import { catalogo } from "@/dominio/motor";
+import { useCatalogo, useEstado, useMotor } from "@/app/estado";
 import { supabase } from "@/integrations/supabase/client";
 import { SeloIA, SeloSintetico } from "./selos";
 import { Botao } from "./comuns";
@@ -206,6 +205,7 @@ const PERFIS_VISUALIZACAO: Array<{ id: Perfil; rotulo: string }> = [
 
 export function Shell({ children, rail }: { children: ReactNode; rail?: ReactNode }) {
   const estado = useEstado();
+  const catalogo = useCatalogo();
   const motor = useMotor();
   const navigate = useNavigate();
   const rota = useRouterState({ select: (s) => s.location.pathname });
@@ -222,6 +222,7 @@ export function Shell({ children, rail }: { children: ReactNode; rail?: ReactNod
   const cliente = catalogo.CLIENTES.find((c) => c.id === fazenda?.clienteId);
   const criticos = estado.estados.filter((e) => e.avaliacao.faixa === "critico").length;
   const naoLidos = estado.alertas.filter((a) => a.estado === "novo").length;
+  const comSimulado = estado.estados.some((e) => e.telemetria.simulado);
 
   return (
     <div className="min-h-screen bg-background">
@@ -306,7 +307,10 @@ export function Shell({ children, rail }: { children: ReactNode; rail?: ReactNod
               {fazenda
                 ? `${fazenda.municipio}/${fazenda.uf} · ${fazenda.areaHa} ha`
                 : "Selecione uma unidade"}{" "}
-              · ciclo #{estado.tick}
+              ·{" "}
+              {estado.carregando
+                ? "sincronizando com o banco…"
+                : `${estado.estados.length} máquina(s) reportando`}
             </p>
           </div>
           <div className="hidden items-center gap-2 md:flex">
@@ -315,10 +319,8 @@ export function Shell({ children, rail }: { children: ReactNode; rail?: ReactNod
                 {criticos} crítico(s) agora
               </Link>
             )}
-            <span
-              className={`selo ${estado.modo === "real" ? "selo-baixo" : estado.modo === "hibrido" ? "selo-moderado" : "selo-simulado"}`}
-            >
-              Modo {estado.modo}
+            <span className={`selo ${comSimulado ? "selo-simulado" : "selo-baixo"}`}>
+              {comSimulado ? "frota com telemetria simulada" : "dados reais"}
             </span>
             <SeloSintetico />
             <Link to="/selecionar-unidade" className="selo selo-neutro">

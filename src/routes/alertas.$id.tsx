@@ -1,7 +1,6 @@
 import { createFileRoute, Link, notFound } from "@tanstack/react-router";
 import { ArrowLeft } from "lucide-react";
-import { useEstado, useMotor } from "@/app/estado";
-import { catalogo } from "@/dominio/motor";
+import { useCatalogo, useEstado, useMotor } from "@/app/estado";
 import { Shell, Cabecalho } from "@/componentes/layout";
 import { Painel, Botao, Vazio, dataHora, tempoRelativo } from "@/componentes/comuns";
 import { SeloDegradado, SeloRisco, SeloSeveridade } from "@/componentes/selos";
@@ -43,6 +42,7 @@ export const Route = createFileRoute("/alertas/$id")({
 function DetalheAlerta() {
   const { id } = Route.useParams();
   const estado = useEstado();
+  const catalogo = useCatalogo();
   const motor = useMotor();
   const alerta = estado.alertas.find((a) => a.id === id);
   if (!alerta && estado.pronto) throw notFound();
@@ -134,14 +134,18 @@ function DetalheAlerta() {
               <Botao
                 variante="primario"
                 onClick={() =>
-                  motor?.atualizarAlerta(alerta.id, { estado: "reconhecido" }, "Alerta reconhecido")
+                  void motor?.atualizarAlerta(
+                    alerta.id,
+                    { estado: "reconhecido" },
+                    "Alerta reconhecido",
+                  )
                 }
               >
                 Reconhecer alerta
               </Botao>
               <Botao
                 onClick={() =>
-                  motor?.atualizarAlerta(
+                  void motor?.atualizarAlerta(
                     alerta.id,
                     { estado: "em_tratativa" },
                     "Alerta movido para tratativa",
@@ -152,7 +156,7 @@ function DetalheAlerta() {
               </Botao>
               <Botao
                 onClick={() =>
-                  motor?.atualizarAlerta(
+                  void motor?.atualizarAlerta(
                     alerta.id,
                     { estado: "resolvido", classificacao: "procedente" },
                     "Alerta resolvido como procedente",
@@ -164,7 +168,7 @@ function DetalheAlerta() {
               <Botao
                 variante="fantasma"
                 onClick={() =>
-                  motor?.atualizarAlerta(
+                  void motor?.atualizarAlerta(
                     alerta.id,
                     { estado: "descartado", classificacao: "falso_positivo" },
                     "Alerta classificado como falso positivo",
@@ -193,11 +197,13 @@ function DetalheAlerta() {
                 </div>
                 <div className="flex justify-between gap-2">
                   <dt className="text-muted-foreground">Fazenda</dt>
-                  <dd>{catalogo.FAZENDAS.find((f) => f.id === eq.fazendaId)?.nome}</dd>
+                  <dd>{catalogo.FAZENDAS.find((f) => f.id === eq.fazendaId)?.nome ?? "—"}</dd>
                 </div>
                 <div className="flex justify-between gap-2">
                   <dt className="text-muted-foreground">Dispositivo</dt>
-                  <dd className="numero">{eq.dispositivoId}</dd>
+                  <dd className="numero">
+                    {catalogo.DISPOSITIVOS.find((d) => d.equipamentoId === eq.id)?.deviceId ?? "—"}
+                  </dd>
                 </div>
               </dl>
             </Painel>

@@ -1,46 +1,39 @@
 /**
- * Motor de execução do sistema (camada de aplicação).
+ * Motor de estado da aplicação — agora 100% dados reais.
  *
- * Orquestra: ingestão de telemetria (real ou simulada) → enriquecimento ambiental
- * com cache → cálculo de features → avaliação explicável → alertas → ações da IA →
- * trilha de auditoria idempotente.
+ * Não existe mais frota simulada em memória: o catálogo (clientes, fazendas,
+ * equipamentos), os dispositivos, a telemetria, os alertas e a auditoria vêm
+ * do Supabase, carregados com a sessão autenticada e atualizados por Realtime.
+ * A única telemetria simulada do sistema nasce no simulador 3D (/campo-3d),
+ * que envia pacotes REV J pelo endpoint público real — e chega aqui como
+ * qualquer outra, marcada como simulada pelo servidor.
  *
- * Estado é mantido em memória no cliente e persistido em localStorage para a demo.
- * A troca para persistência de servidor está documentada em docs/arquitetura.md.
+ * O que o motor faz:
+ *  telemetria real → features → avaliação explicável (mesmo modelo do
+ *  servidor) → estados por equipamento → resumo e ações da IA → interface.
  */
-import {
-  CLIENTES,
-  DISPOSITIVOS,
-  EQUIPAMENTOS,
-  FAZENDAS,
-  GEOFENCES,
-  POLITICAS_PADRAO,
-  USUARIOS,
-  VERSAO_MODELO,
-  criarRandom,
-} from "./seed";
-import { avaliar } from "./risco";
-import {
-  CENARIOS,
-  criarEstadoInicial,
-  declividade,
-  distanciaAgua,
-  proximoCiclo,
-  type EstadoSimulado,
-} from "./simulador";
-import { gerarAcoesProativas, priorizar, resumirOperacao, tendenciaDe, type ResumoIA } from "./ia";
+import { supabase } from "@/integrations/supabase/client";
+import type { Tables } from "@/integrations/supabase/types";
+import { obterClima } from "./ambiente.functions";
+import { POLITICAS_PADRAO, VERSAO_MODELO } from "./constantes";
+import { avaliar, distanciaPoligono, MECANICAS_NEUTRAS } from "./risco";
+import { gerarAcoesProativas, resumirOperacao, tendenciaDe, type ResumoIA } from "./ia";
 import type {
   AcaoIA,
   Alerta,
-  Avaliacao,
-  CenarioId,
+  Cliente,
+  Dispositivo,
+  Equipamento,
   EstadoEquipamento,
+  Fazenda,
   Features,
+  FeaturesMecanicas,
   FonteAmbiental,
-  ModoOperacao,
+  Geofence,
   Perfil,
   Politicas,
   RegistroAuditoria,
+  Severidade,
   Telemetria,
   Usuario,
 } from "./tipos";
@@ -65,25 +58,37 @@ export interface Sessao {
   em: string;
   /** true apenas para a sessão autenticada via Supabase Auth — a única que o servidor reconhece. */
   real: boolean;
-  /**
-   * Como o usuário entrou:
-   *  - "supabase": JWT real, habilita as serverFn de admin;
-   *  - "local": credencial de /acesso-local, destrava só a interface local.
-   * Ausente em sessões gravadas antes deste campo existir (tratadas como supabase).
-   */
+  /** "supabase" = JWT real; "local" = credencial de /acesso-local (só interface). */
   origem?: "supabase" | "local";
-  /** id do usuário no Supabase Auth, quando `real` é true. */
   authUserId?: string;
 }
 
+export interface CatalogoReal {
+  clientes: Cliente[];
+  fazendas: Fazenda[];
+  equipamentos: Equipamento[];
+  dispositivos: Dispositivo[];
+  geofences: Geofence[];
+}
+
+const CATALOGO_VAZIO: CatalogoReal = {
+  clientes: [],
+  fazendas: [],
+  equipamentos: [],
+  dispositivos: [],
+  geofences: [],
+};
+
 export interface EstadoApp {
   pronto: boolean;
-  modo: ModoOperacao;
-  rodando: boolean;
-  tick: number;
+  /** true enquanto a carga inicial (ou uma recarga) do banco está em andamento. */
+  carregando: boolean;
+  /** Falha da última carga — a interface mostra em vez de fingir frota vazia. */
+  erroCarga: string | null;
   sessao: Sessao | null;
   politicas: Politicas;
   ambientes: Record<string, Ambiente>;
+  catalogo: CatalogoReal;
   estados: EstadoEquipamento[];
   alertas: Alerta[];
   acoesIA: AcaoIA[];
@@ -104,52 +109,94 @@ export interface EstadoApp {
     detalhe: string;
     em: string;
   }>;
-  cenariosAtivos: CenarioId[];
   configMapa: { tileUrl: string; atribuicao: string; osrmUrl: string };
 }
 
-const CHAVE_PERSIST = "sompo.risco.estado.v1";
+const CHAVE_PERSIST = "sompo.risco.sessao.v2";
 let contadorId = 0;
 const novoId = (p: string) => `${p}-${Date.now().toString(36)}${(contadorId++).toString(36)}`;
 
-function ambienteSintetico(fazendaId: string, tick: number, chuvaForte: boolean): Ambiente {
-  const rnd = criarRandom(fazendaId.length * 7919 + Math.floor(tick / 6));
-  const base = chuvaForte ? 18 + rnd() * 20 : rnd() * 6;
+type LinhaTelemetria = Tables<"eventos_telemetria">;
+type LinhaAlerta = Tables<"alertas_campo">;
+
+/** Quantos pacotes por dispositivo entram no histórico de score. */
+const HISTORICO_POR_DISPOSITIVO = 48;
+/** Total de linhas de telemetria buscadas na carga (todas as máquinas somadas). */
+const LIMITE_TELEMETRIA = 600;
+
+function paraTelemetria(l: LinhaTelemetria): Telemetria {
+  const origem = l.perfil && l.perfil !== "physical" ? "simulado" : "real";
   return {
-    fazendaId,
-    precipitacao1hMm: Number((chuvaForte ? 6 + rnd() * 9 : rnd() * 1.4).toFixed(1)),
-    precipitacao24hMm: Number(base.toFixed(1)),
-    umidadeSoloPct: Number(((chuvaForte ? 62 : 34) + rnd() * 14).toFixed(1)),
-    ventoKmh: Number((8 + rnd() * 26).toFixed(1)),
-    temperaturaC: Number((22 + rnd() * 9).toFixed(1)),
-    fonte: {
-      fonte: "Gerador sintético local (fallback — API externa não consultada)",
-      coletadoEm: new Date().toISOString(),
-      idadeSegundos: 0,
-      cache: "indisponivel",
-      celula: "sintetica",
-    },
-    degradado: true,
+    id: l.id,
+    deviceId: l.device_id,
+    timestamp: l.medido_em ?? l.recebido_em,
+    lat: l.lat ?? 0,
+    lon: l.lon ?? 0,
+    velocidadeKmh: Number(l.velocidade_kmh ?? 0),
+    rumo: Number(l.rumo ?? 0),
+    altitudeM: Number(l.altitude_m ?? 0),
+    satelites: l.satelites ?? 0,
+    hdop: Number(l.hdop ?? 0),
+    fixValido: l.fix_valido,
+    posicaoFallback: l.posicao_fallback,
+    ciclosFallback: 0,
+    picoImpactoG: Number(l.pico_impacto_g ?? 0),
+    imuAccelG: [Number(l.accel_x_g ?? 0), Number(l.accel_y_g ?? 0), Number(l.accel_z_g ?? 1)],
+    imuGyroDps: [0, 0, 0],
+    rssiWifi: l.rssi_wifi ?? 0,
+    tensaoAlimentacaoV: Number(l.bateria_v ?? 0),
+    firmware: l.firmware ?? "",
+    origem,
+    simulado: origem === "simulado",
   };
+}
+
+function paraAlerta(l: LinhaAlerta): Alerta {
+  const sev: Severidade =
+    l.severidade === "critico" || l.severidade === "alto" || l.severidade === "info"
+      ? l.severidade
+      : "atencao";
+  const alerta: Alerta = {
+    id: l.id,
+    equipamentoId: l.equipamento_id,
+    fazendaId: l.fazenda_id,
+    criadoEm: l.criado_em,
+    atualizadoEm: l.atualizado_em,
+    severidade: sev,
+    titulo: l.titulo,
+    contexto: l.contexto,
+    recomendacao: l.recomendacao,
+    avaliacaoId: "",
+    estado: (l.estado as Alerta["estado"]) ?? "novo",
+    origem: l.origem === "simulado" ? "simulado" : l.origem === "degradado" ? "degradado" : "real",
+    degradado: l.degradado,
+    linhaTempo: [
+      { em: l.criado_em, texto: "Alerta aberto pela ingestão de telemetria", ator: "sistema" },
+    ],
+  };
+  if (l.classificacao) {
+    alerta.classificacao = l.classificacao as NonNullable<Alerta["classificacao"]>;
+  }
+  return alerta;
 }
 
 export class Motor {
   estado: EstadoApp;
-  private sim: EstadoSimulado[];
   private ouvintes = new Set<() => void>();
-  private timer: ReturnType<typeof setInterval> | null = null;
-  private chavesAuditoria = new Set<string>();
+  private linhasTelemetria: LinhaTelemetria[] = [];
+  private canais: Array<ReturnType<typeof supabase.channel>> = [];
+  private timerClima: ReturnType<typeof setInterval> | null = null;
+  private recalcAgendado: ReturnType<typeof setTimeout> | null = null;
 
   constructor() {
-    this.sim = criarEstadoInicial(EQUIPAMENTOS, FAZENDAS);
     this.estado = {
       pronto: false,
-      modo: "simulado",
-      rodando: true,
-      tick: 0,
+      carregando: false,
+      erroCarga: null,
       sessao: null,
       politicas: { ...POLITICAS_PADRAO },
       ambientes: {},
+      catalogo: CATALOGO_VAZIO,
       estados: [],
       alertas: [],
       acoesIA: [],
@@ -157,55 +204,13 @@ export class Motor {
       telemetriaRecente: [],
       resumoIA: null,
       checkins: [],
-      integracoes: [
-        {
-          nome: "Ingestão real (/api/public/telemetria)",
-          status: "ok",
-          detalhe:
-            "Endpoint público autenticado por token de dispositivo; recebe pacotes reais do ESP32 e roda o score no servidor.",
-          em: new Date().toISOString(),
-        },
-        {
-          nome: "Open-Meteo",
-          status: "ok",
-          detalhe: "Clima e umidade do solo por célula geográfica, cache de 15 min.",
-          em: new Date().toISOString(),
-        },
-        {
-          nome: "Overpass / OpenStreetMap",
-          status: "ok",
-          detalhe: "Corpos d'água por célula, cache de 12 h.",
-          em: new Date().toISOString(),
-        },
-        {
-          nome: "Nominatim",
-          status: "ok",
-          detalhe: "Geocodificação reversa, cache de 24 h.",
-          em: new Date().toISOString(),
-        },
-        {
-          nome: "OSRM",
-          status: "ok",
-          detalhe: "Cálculo de rota alternativa até a sede, sob demanda.",
-          em: new Date().toISOString(),
-        },
-        {
-          nome: "Tiles OpenStreetMap",
-          status: "ok",
-          detalhe: "Camada de mapa real (raster) configurável em /configuracoes.",
-          em: new Date().toISOString(),
-        },
-      ],
-      cenariosAtivos: [],
+      integracoes: [],
       configMapa: {
         tileUrl: "https://tile.openstreetmap.org/{z}/{x}/{y}.png",
         atribuicao: "© OpenStreetMap contributors",
         osrmUrl: "https://router.project-osrm.org",
       },
     };
-    for (const f of FAZENDAS) this.estado.ambientes[f.id] = ambienteSintetico(f.id, 0, false);
-    this.cicloCompleto(true);
-    this.estado.pronto = true;
   }
 
   /* ---------- assinatura (useSyncExternalStore) ---------- */
@@ -219,276 +224,27 @@ export class Motor {
     this.ouvintes.forEach((f) => f());
   }
 
-  iniciarRelogio(intervaloMs = 6000) {
-    if (this.timer) return;
-    this.timer = setInterval(() => {
-      if (this.estado.rodando) this.cicloCompleto();
-    }, intervaloMs);
-  }
-  pararRelogio() {
-    if (this.timer) clearInterval(this.timer);
-    this.timer = null;
-  }
-
-  /* ---------- auditoria idempotente ---------- */
-  auditar(r: Omit<RegistroAuditoria, "id" | "em"> & { em?: string }) {
-    if (this.chavesAuditoria.has(r.chave)) return;
-    this.chavesAuditoria.add(r.chave);
-    this.estado.auditoria = [
-      { ...r, id: novoId("aud"), em: r.em ?? new Date().toISOString() },
-      ...this.estado.auditoria,
-    ].slice(0, 2000);
-  }
-
-  /* ---------- ciclo principal ---------- */
-  cicloCompleto(inicial = false) {
-    const tick = this.estado.tick + (inicial ? 0 : 1);
-    const rnd = criarRandom(1337 + tick);
-    const novosEstados: EstadoEquipamento[] = [];
-    const telemetrias: Telemetria[] = [];
-
-    for (let i = 0; i < this.sim.length; i++) {
-      const s = this.sim[i]!;
-      const eq = EQUIPAMENTOS.find((e) => e.id === s.equipamentoId)!;
-      const disp = DISPOSITIVOS.find((d) => d.id === eq.dispositivoId)!;
-      const faz = FAZENDAS.find((f) => f.id === eq.fazendaId)!;
-      const anterior = this.estado.estados.find((e) => e.equipamentoId === eq.id);
-
-      const { estado: novoSim, telemetria } = proximoCiclo(s, eq, disp, faz, rnd);
-      this.sim[i] = novoSim;
-
-      const online = telemetria !== null;
-      const tel = telemetria ?? anterior?.telemetria;
-      if (!tel) continue;
-      if (telemetria) telemetrias.push(telemetria);
-
-      const amb = this.estado.ambientes[faz.id] ?? ambienteSintetico(faz.id, tick, false);
-      const chuva = novoSim.cenario === "chuva_forte" || novoSim.cenario === "operacao_critica";
-      const features: Features = {
-        distanciaAguaM: Number(distanciaAgua(tel.lat, tel.lon, faz.id).toFixed(0)),
-        precipitacao1hMm: chuva ? Math.max(amb.precipitacao1hMm, 7.5) : amb.precipitacao1hMm,
-        precipitacao24hMm: chuva ? Math.max(amb.precipitacao24hMm, 32) : amb.precipitacao24hMm,
-        umidadeSoloPct: chuva ? Math.max(amb.umidadeSoloPct, 66) : amb.umidadeSoloPct,
-        declividadePct: Number(declividade(tel.lat, tel.lon, faz.id).toFixed(1)),
-        ventoKmh: amb.ventoKmh,
-        picoImpactoG: tel.picoImpactoG,
-        velocidadeKmh: tel.velocidadeKmh,
-        horasOperacaoContinua: novoSim.horasOperacao,
-      };
-
-      const degradado = amb.degradado || tel.posicaoFallback || !tel.fixValido || !online;
-      const motivo = !online
-        ? "dispositivo sem contato: última telemetria conhecida reutilizada"
-        : tel.posicaoFallback
-          ? "posição em fallback (última posição válida do firmware)"
-          : !tel.fixValido
-            ? "fix GNSS inválido no ciclo"
-            : amb.degradado
-              ? amb.fonte.fonte
-              : undefined;
-
-      const avaliacao = avaliar({
-        equipamentoId: eq.id,
-        nomeEquipamento: eq.nome,
-        features,
-        fontes: [
-          amb.fonte,
-          {
-            fonte: "Geofences locais do projeto (corpos d'água mapeados)",
-            coletadoEm: new Date().toISOString(),
-            idadeSegundos: 0,
-            cache: "hit",
-            celula: faz.id,
-          },
-        ],
-        politicas: this.estado.politicas,
-        origem:
-          this.estado.modo === "real"
-            ? "real"
-            : this.estado.modo === "hibrido" && online
-              ? "real"
-              : "simulado",
-        degradado,
-        ...(motivo ? { motivoDegradacao: motivo } : {}),
-      });
-
-      const historico = [
-        ...(anterior?.historicoScore ?? []),
-        { em: avaliacao.timestamp, score: avaliacao.score },
-      ].slice(-48);
-      const est: EstadoEquipamento = {
-        equipamentoId: eq.id,
-        online,
-        ultimoContato: online ? tel.timestamp : (anterior?.ultimoContato ?? tel.timestamp),
-        telemetria: tel,
-        avaliacao,
-        historicoScore: historico,
-        cenario: novoSim.cenario,
-        tendencia: tendenciaDe(historico),
-      };
-      novosEstados.push(est);
-
-      this.auditar({
-        ator: "motor-de-risco",
-        perfil: "sistema",
-        tipo: "inferencia",
-        entidade: "avaliacao",
-        entidadeId: avaliacao.id,
-        resumo: `Score ${avaliacao.score} (${avaliacao.faixa}) para ${eq.nome}. Driver dominante: ${avaliacao.drivers[0]!.rotulo}.`,
-        insumos: { features, fontes: avaliacao.fontes.map((f) => `${f.fonte} [${f.cache}]`) },
-        saidas: {
-          score: avaliacao.score,
-          faixa: avaliacao.faixa,
-          recomendacao: avaliacao.recomendacao.acao,
-          confianca: avaliacao.confianca,
-        },
-        versaoModelo: VERSAO_MODELO,
-        origem: avaliacao.origem,
-        dadosSinteticos: true,
-        chave: `inf:${avaliacao.id}`,
-      });
-    }
-
-    this.estado.tick = tick;
-    this.estado.estados = novosEstados;
-    this.estado.telemetriaRecente = [...telemetrias, ...this.estado.telemetriaRecente].slice(
-      0,
-      300,
-    );
-    this.avaliarAlertas(novosEstados);
-    this.estado.resumoIA = resumirOperacao(
-      novosEstados,
-      EQUIPAMENTOS,
-      this.estado.alertas,
-      this.estado.politicas,
-    );
-
-    // Ações da IA: mantém as já decididas, recria as pendentes.
-    const decididas = this.estado.acoesIA.filter((a) => a.estado !== "pendente").slice(0, 200);
-    const novas = gerarAcoesProativas(
-      novosEstados,
-      EQUIPAMENTOS,
-      this.estado.alertas,
-      this.estado.politicas,
-    );
-    this.estado.acoesIA = [...novas, ...decididas];
-    for (const a of novas.slice(0, 12)) {
-      this.auditar({
-        ator: "ia-operacional",
-        perfil: "ia",
-        tipo: "acao_ia",
-        entidade: "acao_ia",
-        entidadeId: a.id,
-        resumo: a.titulo,
-        insumos: { insumos: a.insumos },
-        saidas: { acaoSugerida: a.acaoSugerida, confianca: a.confianca },
-        versaoModelo: a.versaoLogica,
-        origem: a.degradado ? "degradado" : this.estado.modo === "real" ? "real" : "simulado",
-        dadosSinteticos: true,
-        chave: `ia:${a.tipo}:${a.equipamentoId ?? "frota"}:${Math.floor(tick / 5)}`,
-      });
-    }
-    this.estado.cenariosAtivos = [...new Set(this.sim.map((s) => s.cenario))];
-    this.persistir();
-    this.emitir();
-  }
-
-  private avaliarAlertas(estados: EstadoEquipamento[]) {
-    const p = this.estado.politicas;
-    for (const e of estados) {
-      const eq = EQUIPAMENTOS.find((x) => x.id === e.equipamentoId)!;
-      const sev: Alerta["severidade"] | null =
-        e.avaliacao.faixa === "critico"
-          ? "critico"
-          : e.avaliacao.faixa === "alto"
-            ? "alto"
-            : !e.online
-              ? "atencao"
-              : e.telemetria.picoImpactoG >= p.impactoAlertaG
-                ? "alto"
-                : null;
-      if (!sev) continue;
-      if (p.silenciarDegradado && e.avaliacao.degradado) continue;
-
-      const janela = Math.floor(this.estado.tick / 6);
-      const chave = `alerta:${e.equipamentoId}:${sev}:${janela}`;
-      const existente = this.estado.alertas.find((a) => a.id === chave);
-      const agora = new Date().toISOString();
-      if (existente) {
-        existente.atualizadoEm = agora;
-        continue;
-      }
-      const alerta: Alerta = {
-        id: chave,
-        equipamentoId: e.equipamentoId,
-        fazendaId: eq.fazendaId,
-        criadoEm: agora,
-        atualizadoEm: agora,
-        severidade: sev,
-        titulo: !e.online
-          ? `${eq.nome} sem contato há mais de um ciclo`
-          : e.telemetria.picoImpactoG >= p.impactoAlertaG && e.avaliacao.faixa !== "critico"
-            ? `Impacto anômalo de ${e.telemetria.picoImpactoG} g em ${eq.nome}`
-            : `${eq.nome} em risco ${e.avaliacao.faixa}`,
-        contexto: `Score ${e.avaliacao.score} · ${e.avaliacao.drivers[0]!.rotulo}: ${e.avaliacao.drivers[0]!.valor} ${e.avaliacao.drivers[0]!.unidade} · distância de água ${e.avaliacao.features.distanciaAguaM} m · solo ${e.avaliacao.features.umidadeSoloPct}%`,
-        recomendacao: e.avaliacao.recomendacao.acao,
-        avaliacaoId: e.avaliacao.id,
-        estado: "novo",
-        origem: e.avaliacao.origem,
-        degradado: e.avaliacao.degradado,
-        linhaTempo: [{ em: agora, texto: "Alerta gerado pelo motor de risco", ator: "sistema" }],
-      };
-      this.estado.alertas = [alerta, ...this.estado.alertas].slice(0, 400);
-      this.auditar({
-        ator: "motor-de-risco",
-        perfil: "sistema",
-        tipo: "alerta",
-        entidade: "alerta",
-        entidadeId: alerta.id,
-        resumo: alerta.titulo,
-        insumos: { avaliacaoId: alerta.avaliacaoId },
-        saidas: { severidade: sev },
-        versaoModelo: VERSAO_MODELO,
-        origem: alerta.origem,
-        dadosSinteticos: true,
-        chave: `aud:${chave}`,
-      });
-    }
-  }
-
-  /* ---------- ações de usuário ---------- */
+  /* ---------- sessão ---------- */
   entrar(
     usuario: Usuario,
     opts?: { fazendaId?: string; real?: boolean; authUserId?: string; origem?: Sessao["origem"] },
   ) {
-    const fid = opts?.fazendaId ?? usuario.fazendasPermitidas[0] ?? FAZENDAS[0]!.id;
-    const cliente = FAZENDAS.find((f) => f.id === fid)?.clienteId;
+    const fid = opts?.fazendaId ?? usuario.fazendasPermitidas[0] ?? "";
     const origem = opts?.origem ?? (opts?.real ? "supabase" : "local");
     this.estado.sessao = {
       usuario,
       perfil: usuario.perfil,
       fazendaId: fid,
-      ...(cliente ? { clienteId: cliente } : {}),
       em: new Date().toISOString(),
       real: opts?.real ?? false,
       origem,
       ...(opts?.authUserId ? { authUserId: opts.authUserId } : {}),
     };
-    this.auditar({
-      ator: usuario.nome,
-      perfil: usuario.perfil,
-      tipo: "acao_usuario",
-      entidade: "sessao",
-      entidadeId: usuario.id,
-      resumo: `Login efetuado (${origem === "supabase" ? "autenticação real Supabase" : "acesso local, sem privilégio de servidor"}, lente ${usuario.perfil})`,
-      origem: "real",
-      dadosSinteticos: false,
-      chave: `login:${usuario.id}:${Date.now()}`,
-    });
     this.persistir();
     this.emitir();
+    if (this.estado.sessao.real) void this.carregarTudo();
   }
-  /** Troca só a lente de visualização (nav/telas por perfil), sem exigir novo login — só o superadmin real vê o seletor. */
+
   definirPerfilVisualizacao(perfil: Perfil) {
     if (!this.estado.sessao) return;
     this.estado.sessao = {
@@ -496,41 +252,31 @@ export class Motor {
       usuario: { ...this.estado.sessao.usuario, perfil },
       perfil,
     };
-    this.auditar({
-      ator: this.estado.sessao.usuario.nome,
-      perfil: this.estado.sessao.perfil,
-      tipo: "acao_usuario",
-      entidade: "sessao",
-      entidadeId: this.estado.sessao.usuario.id,
-      resumo: `Visualização trocada para o perfil ${perfil}`,
-      origem: "real",
-      dadosSinteticos: false,
-      chave: `view:${perfil}:${Date.now()}`,
-    });
     this.persistir();
     this.emitir();
   }
+
   sair() {
-    if (this.estado.sessao) {
-      this.auditar({
-        ator: this.estado.sessao.usuario.nome,
-        perfil: this.estado.sessao.perfil,
-        tipo: "acao_usuario",
-        entidade: "sessao",
-        entidadeId: this.estado.sessao.usuario.id,
-        resumo: "Logout",
-        origem: "real",
-        dadosSinteticos: false,
-        chave: `logout:${Date.now()}`,
-      });
-    }
     this.estado.sessao = null;
+    this.estado.pronto = false;
+    this.estado.estados = [];
+    this.estado.alertas = [];
+    this.estado.acoesIA = [];
+    this.estado.auditoria = [];
+    this.estado.telemetriaRecente = [];
+    this.estado.resumoIA = null;
+    this.estado.catalogo = CATALOGO_VAZIO;
+    this.linhasTelemetria = [];
+    this.desassinarRealtime();
+    if (this.timerClima) clearInterval(this.timerClima);
+    this.timerClima = null;
     this.persistir();
     this.emitir();
   }
+
   trocarFazenda(fazendaId: string) {
     if (!this.estado.sessao) return;
-    const cliente = FAZENDAS.find((f) => f.id === fazendaId)?.clienteId;
+    const cliente = this.estado.catalogo.fazendas.find((f) => f.id === fazendaId)?.clienteId;
     this.estado.sessao = {
       ...this.estado.sessao,
       fazendaId,
@@ -539,40 +285,443 @@ export class Motor {
     this.persistir();
     this.emitir();
   }
-  definirModo(modo: ModoOperacao) {
-    this.estado.modo = modo;
-    this.auditar({
-      ator: this.estado.sessao?.usuario.nome ?? "sistema",
-      perfil: this.estado.sessao?.perfil ?? "sistema",
-      tipo: "config",
-      entidade: "modo",
-      entidadeId: modo,
-      resumo: `Modo de operação alterado para ${modo}`,
-      origem: "real",
-      dadosSinteticos: false,
-      chave: `modo:${modo}:${Date.now()}`,
-    });
+
+  /* ---------- carga real ---------- */
+
+  /**
+   * Carrega tudo que a interface precisa numa tacada: catálogo, telemetria,
+   * alertas, auditoria, check-ins e status das integrações. Reexecutável a
+   * qualquer momento (botão "Atualizar" e eventos Realtime chamam de novo).
+   */
+  async carregarTudo() {
+    if (typeof window === "undefined") return;
+    this.estado.carregando = true;
+    this.estado.erroCarga = null;
+    this.emitir();
+    try {
+      const [
+        clientes,
+        fazendas,
+        equipamentos,
+        dispositivos,
+        geofences,
+        telemetria,
+        alertas,
+        auditoria,
+        checkins,
+        config,
+      ] = await Promise.all([
+        supabase.from("clientes").select("*").eq("ativo", true).order("nome"),
+        supabase.from("fazendas").select("*").eq("ativo", true).order("nome"),
+        supabase.from("equipamentos").select("*").eq("ativo", true).order("nome"),
+        supabase
+          .from("dispositivos_campo")
+          .select("*")
+          .order("provisionado_em", { ascending: false }),
+        supabase.from("geofences").select("*").eq("ativo", true),
+        supabase
+          .from("eventos_telemetria")
+          .select("*")
+          .order("recebido_em", { ascending: false })
+          .limit(LIMITE_TELEMETRIA),
+        supabase
+          .from("alertas_campo")
+          .select("*")
+          .order("criado_em", { ascending: false })
+          .limit(200),
+        supabase.from("auditoria").select("*").order("em", { ascending: false }).limit(250),
+        supabase.from("checkins_condutor").select("*").order("em", { ascending: false }).limit(60),
+        supabase.from("configuracao_integracoes").select("*"),
+      ]);
+
+      const primeiroErro = [
+        clientes,
+        fazendas,
+        equipamentos,
+        dispositivos,
+        geofences,
+        telemetria,
+        alertas,
+        auditoria,
+        config,
+      ]
+        .map((r) => r.error?.message)
+        .find(Boolean);
+      if (primeiroErro) throw new Error(primeiroErro);
+
+      this.estado.catalogo = {
+        clientes: (clientes.data ?? []).map((c) => ({
+          id: c.id,
+          nome: c.nome,
+          apolice: c.apolice,
+          segmento: c.segmento,
+        })),
+        fazendas: (fazendas.data ?? []).map((f) => ({
+          id: f.id,
+          clienteId: f.cliente_id,
+          nome: f.nome,
+          municipio: f.municipio,
+          uf: f.uf,
+          lat: f.lat,
+          lon: f.lon,
+          areaHa: Number(f.area_ha),
+        })),
+        equipamentos: (equipamentos.data ?? []).map((e) => ({
+          id: e.id,
+          nome: e.nome,
+          tipo: (["trator", "colheitadeira", "pulverizador", "carreta"].includes(e.tipo)
+            ? e.tipo
+            : "trator") as Equipamento["tipo"],
+          modelo: e.modelo,
+          ano: e.ano ?? 0,
+          fazendaId: e.fazenda_id,
+          condutor: e.condutor,
+          valorSeguradoBRL: Number(e.valor_segurado_brl),
+        })),
+        dispositivos: (dispositivos.data ?? []).map((d) => ({
+          id: d.id,
+          deviceId: d.device_id,
+          apelido: d.apelido,
+          firmware: d.firmware,
+          modeloHardware: d.modelo_hardware,
+          provisionadoEm: d.provisionado_em,
+          intervaloReporteS: d.intervalo_reporte_s,
+          equipamentoId: d.equipamento_id,
+          fazendaId: d.fazenda_id,
+          ativo: d.ativo,
+          ultimoContato: d.ultimo_contato,
+          temGps: d.tem_gps,
+          temCan: d.tem_can,
+          tokenPrefixo: d.token_prefixo,
+        })),
+        geofences: (geofences.data ?? []).map((g) => ({
+          id: g.id,
+          fazendaId: g.fazenda_id,
+          nome: g.nome,
+          tipo: (g.tipo as Geofence["tipo"]) ?? "corpo_agua",
+          pontos: (g.pontos as Array<[number, number]>) ?? [],
+        })),
+      };
+
+      this.linhasTelemetria = telemetria.data ?? [];
+      this.estado.alertas = (alertas.data ?? []).map(paraAlerta);
+      this.estado.auditoria = (auditoria.data ?? []).map((l) => ({
+        id: l.id,
+        em: l.em,
+        ator: l.ator,
+        perfil: l.perfil as RegistroAuditoria["perfil"],
+        tipo: l.tipo as RegistroAuditoria["tipo"],
+        entidade: l.entidade,
+        entidadeId: l.entidade_id,
+        resumo: l.resumo,
+        ...(l.insumos ? { insumos: l.insumos as Record<string, unknown> } : {}),
+        ...(l.saidas ? { saidas: l.saidas as Record<string, unknown> } : {}),
+        origem:
+          l.origem === "simulado" ? "simulado" : l.origem === "degradado" ? "degradado" : "real",
+        dadosSinteticos: l.dados_sinteticos,
+        chave: l.chave,
+      }));
+      this.estado.checkins = (checkins.data ?? []).map((c) => ({
+        id: c.id,
+        em: c.em,
+        equipamentoId: c.equipamento_id,
+        condutor: c.condutor,
+        acao: c.acao,
+        observacao: c.observacao,
+      }));
+      this.estado.integracoes = (config.data ?? []).map((c) => ({
+        nome: c.rotulo || c.chave,
+        status:
+          c.ultimo_teste_status === "ok"
+            ? ("ok" as const)
+            : c.ultimo_teste_status === "falha"
+              ? ("indisponivel" as const)
+              : ("degradado" as const),
+        detalhe: c.ultimo_teste_detalhe ?? "Nunca testada — use o botão Testar em /configuracoes.",
+        em: c.ultimo_teste_em ?? c.updated_at,
+      }));
+
+      this.recalcular();
+      this.estado.pronto = true;
+      this.estado.carregando = false;
+      this.emitir();
+
+      this.assinarRealtime();
+      void this.carregarAmbientes();
+      if (!this.timerClima) {
+        this.timerClima = setInterval(() => void this.carregarAmbientes(), 15 * 60 * 1000);
+      }
+    } catch (e) {
+      this.estado.carregando = false;
+      this.estado.erroCarga = e instanceof Error ? e.message : "Falha ao carregar dados do banco.";
+      this.emitir();
+    }
+  }
+
+  /** Clima real (Open-Meteo, via servidor com cache) por fazenda cadastrada. */
+  async carregarAmbientes() {
+    for (const f of this.estado.catalogo.fazendas) {
+      try {
+        const c = await obterClima({ data: { lat: f.lat, lon: f.lon } });
+        this.estado.ambientes[f.id] = {
+          fazendaId: f.id,
+          precipitacao1hMm: c.precipitacao1hMm,
+          precipitacao24hMm: c.precipitacao24hMm,
+          umidadeSoloPct: c.umidadeSoloPct,
+          ventoKmh: c.ventoKmh,
+          temperaturaC: c.temperaturaC,
+          fonte: {
+            fonte: c.fonte,
+            coletadoEm: c.coletadoEm,
+            idadeSegundos: c.idadeSegundos,
+            cache: c.cache,
+            celula: c.celula,
+          },
+          degradado: c.degradado,
+        };
+      } catch {
+        // Sem clima não se inventa clima: a avaliação sai degradada.
+      }
+    }
+    this.recalcular();
     this.emitir();
   }
+
+  /* ---------- Realtime ---------- */
+
+  private assinarRealtime() {
+    if (this.canais.length) return;
+    const telemetria = supabase
+      .channel("motor-telemetria")
+      .on(
+        "postgres_changes",
+        { event: "INSERT", schema: "public", table: "eventos_telemetria" },
+        (payload) => {
+          this.linhasTelemetria = [payload.new as LinhaTelemetria, ...this.linhasTelemetria].slice(
+            0,
+            LIMITE_TELEMETRIA,
+          );
+          this.agendarRecalculo();
+        },
+      )
+      .subscribe();
+    const alertas = supabase
+      .channel("motor-alertas")
+      .on(
+        "postgres_changes",
+        { event: "*", schema: "public", table: "alertas_campo" },
+        (payload) => {
+          const linha = payload.new as LinhaAlerta;
+          if (!linha?.id) return;
+          const mapeado = paraAlerta(linha);
+          const idx = this.estado.alertas.findIndex((a) => a.id === mapeado.id);
+          if (idx >= 0) this.estado.alertas[idx] = mapeado;
+          else this.estado.alertas = [mapeado, ...this.estado.alertas].slice(0, 200);
+          this.agendarRecalculo();
+        },
+      )
+      .subscribe();
+    this.canais = [telemetria, alertas];
+  }
+
+  private desassinarRealtime() {
+    for (const c of this.canais) void supabase.removeChannel(c);
+    this.canais = [];
+  }
+
+  /** Vários pacotes podem chegar juntos — recalcular uma vez, não N. */
+  private agendarRecalculo() {
+    if (this.recalcAgendado) return;
+    this.recalcAgendado = setTimeout(() => {
+      this.recalcAgendado = null;
+      this.recalcular();
+      this.emitir();
+    }, 800);
+  }
+
+  /* ---------- derivação: telemetria → estados → IA ---------- */
+
+  /**
+   * Reconstrói o estado por equipamento a partir das linhas reais. A avaliação
+   * roda aqui com o MESMO modelo do servidor (src/dominio/risco.ts) — o que a
+   * tela explica é o que o servidor pontuou, recalculado com o clima corrente.
+   */
+  private recalcular() {
+    const { catalogo, politicas } = this.estado;
+    const porDevice = new Map<string, LinhaTelemetria[]>();
+    for (const linha of this.linhasTelemetria) {
+      const lista = porDevice.get(linha.device_id);
+      if (lista) lista.push(linha);
+      else porDevice.set(linha.device_id, [linha]);
+    }
+
+    // Dispositivos com telemetria mas sem equipamento cadastrado continuam
+    // visíveis: sintetizamos uma linha de catálogo marcada como sem cadastro.
+    const equipamentos = [...catalogo.equipamentos];
+    const equipamentoDe = (disp: Dispositivo | undefined, deviceId: string): Equipamento => {
+      const cadastrado = disp && equipamentos.find((e) => e.id === disp.equipamentoId);
+      if (cadastrado) return cadastrado;
+      const sintetico: Equipamento = {
+        id: `sem-cadastro:${deviceId}`,
+        nome: `${disp?.apelido || deviceId} (sem cadastro)`,
+        tipo: "trator",
+        modelo: disp?.modeloHardware ?? "",
+        ano: 0,
+        fazendaId: disp?.fazendaId ?? catalogo.fazendas[0]?.id ?? "",
+        condutor: "",
+        valorSeguradoBRL: 0,
+      };
+      equipamentos.push(sintetico);
+      return sintetico;
+    };
+
+    const agora = Date.now();
+    const estados: EstadoEquipamento[] = [];
+    for (const [deviceId, linhas] of porDevice) {
+      const disp = catalogo.dispositivos.find((d) => d.deviceId === deviceId);
+      const eq = equipamentoDe(disp, deviceId);
+      const ultima = linhas[0]!;
+      const tel = paraTelemetria(ultima);
+
+      const geos = catalogo.geofences.filter(
+        (g) => g.fazendaId === eq.fazendaId && g.tipo !== "declive",
+      );
+      const temPosicao = ultima.lat !== null && ultima.lon !== null;
+      const distanciaAguaM =
+        temPosicao && geos.length
+          ? Math.min(...geos.map((g) => distanciaPoligono([tel.lat, tel.lon], g.pontos)))
+          : 999;
+
+      const amb = this.estado.ambientes[eq.fazendaId];
+      const features: Features = {
+        distanciaAguaM: Number(distanciaAguaM.toFixed(0)),
+        precipitacao1hMm: amb?.precipitacao1hMm ?? 0,
+        precipitacao24hMm: amb?.precipitacao24hMm ?? 0,
+        umidadeSoloPct: amb?.umidadeSoloPct ?? 30,
+        declividadePct: 2,
+        ventoKmh: amb?.ventoKmh ?? 0,
+        picoImpactoG: tel.picoImpactoG,
+        velocidadeKmh: tel.velocidadeKmh,
+        horasOperacaoContinua: 0,
+      };
+
+      const temMecanica =
+        ultima.temperatura_motor_c !== null ||
+        ultima.pressao_bar !== null ||
+        ultima.inclinacao_graus !== null ||
+        ultima.vibracao_g !== null ||
+        ultima.rpm_motor !== null;
+      const mecanicas: FeaturesMecanicas | undefined = temMecanica
+        ? {
+            temperaturaMotorC: Number(
+              ultima.temperatura_motor_c ?? MECANICAS_NEUTRAS.temperaturaMotorC,
+            ),
+            pressaoOleoBar: Number(ultima.pressao_bar ?? MECANICAS_NEUTRAS.pressaoOleoBar),
+            inclinacaoGraus: Number(ultima.inclinacao_graus ?? MECANICAS_NEUTRAS.inclinacaoGraus),
+            vibracaoG: Number(ultima.vibracao_g ?? MECANICAS_NEUTRAS.vibracaoG),
+            rpmMotor: Number(ultima.rpm_motor ?? MECANICAS_NEUTRAS.rpmMotor),
+            cargaMotorPct: Number(ultima.carga_motor_pct ?? MECANICAS_NEUTRAS.cargaMotorPct),
+            temperaturaAmbienteC: Number(
+              ultima.temperatura_ambiente_c ?? MECANICAS_NEUTRAS.temperaturaAmbienteC,
+            ),
+            umidadeArPct: Number(ultima.umidade_ar_pct ?? MECANICAS_NEUTRAS.umidadeArPct),
+          }
+        : undefined;
+
+      const intervaloS = disp?.intervaloReporteS ?? 30;
+      const toleranciaMs = Math.max(politicas.minutosOffline * 60_000, intervaloS * 4 * 1000);
+      const online = agora - new Date(ultima.recebido_em).getTime() < toleranciaMs;
+
+      const degradado =
+        !online || !tel.fixValido || tel.posicaoFallback || geos.length === 0 || !!amb?.degradado;
+      const motivo = !online
+        ? "dispositivo sem contato dentro da janela esperada — última telemetria conhecida"
+        : !tel.fixValido
+          ? "fix GNSS inválido no último pacote"
+          : tel.posicaoFallback
+            ? "posição em fallback (sem GPS no rastreador ou sem fix)"
+            : geos.length === 0
+              ? "sem geofence real cadastrada para a fazenda — distância de água não avaliada"
+              : amb?.degradado
+                ? amb.fonte.fonte
+                : undefined;
+
+      const fontes: FonteAmbiental[] = [
+        amb?.fonte ?? {
+          fonte: "Clima ainda não carregado",
+          coletadoEm: new Date().toISOString(),
+          idadeSegundos: 0,
+          cache: "indisponivel",
+          celula: eq.fazendaId,
+        },
+        {
+          fonte: geos.length
+            ? "Geofences reais (Overpass/manual, /fazendas)"
+            : "Sem geofence cadastrada",
+          coletadoEm: new Date().toISOString(),
+          idadeSegundos: 0,
+          cache: geos.length ? "hit" : "indisponivel",
+          celula: eq.fazendaId,
+        },
+      ];
+
+      const avaliacao = avaliar({
+        equipamentoId: eq.id,
+        nomeEquipamento: eq.nome,
+        features,
+        ...(mecanicas ? { featuresMecanicas: mecanicas } : {}),
+        ...(ultima.score_dispositivo !== null
+          ? { scoreDispositivo: Number(ultima.score_dispositivo) }
+          : {}),
+        fontes,
+        politicas,
+        origem: tel.origem,
+        degradado,
+        ...(motivo ? { motivoDegradacao: motivo } : {}),
+        timestamp: tel.timestamp,
+      });
+
+      const historico = linhas
+        .slice(0, HISTORICO_POR_DISPOSITIVO)
+        .reverse()
+        .map((l) => ({ em: l.medido_em ?? l.recebido_em, score: Number(l.score ?? 0) }));
+
+      estados.push({
+        equipamentoId: eq.id,
+        deviceId,
+        online,
+        ultimoContato: ultima.recebido_em,
+        telemetria: tel,
+        avaliacao,
+        historicoScore: historico,
+        tendencia: tendenciaDe(historico),
+      });
+    }
+
+    estados.sort((a, b) => b.avaliacao.score - a.avaliacao.score);
+    this.estado.estados = estados;
+    this.estado.catalogo = { ...catalogo, equipamentos };
+    this.estado.telemetriaRecente = this.linhasTelemetria.slice(0, 120).map(paraTelemetria);
+    this.estado.resumoIA = estados.length
+      ? resumirOperacao(estados, equipamentos, this.estado.alertas, politicas)
+      : null;
+
+    const decididas = this.estado.acoesIA.filter((a) => a.estado !== "pendente").slice(0, 200);
+    const novas = estados.length
+      ? gerarAcoesProativas(estados, equipamentos, this.estado.alertas, politicas)
+      : [];
+    this.estado.acoesIA = [...novas, ...decididas];
+  }
+
+  /* ---------- ações de usuário ---------- */
+
   definirPoliticas(p: Partial<Politicas>) {
     this.estado.politicas = { ...this.estado.politicas, ...p };
-    this.auditar({
-      ator: this.estado.sessao?.usuario.nome ?? "sistema",
-      perfil: this.estado.sessao?.perfil ?? "sistema",
-      tipo: "config",
-      entidade: "politicas",
-      entidadeId: "global",
-      resumo: `Políticas atualizadas: ${Object.entries(p)
-        .map(([k, v]) => `${k}=${v}`)
-        .join(", ")}`,
-      origem: "real",
-      dadosSinteticos: false,
-      chave: `pol:${JSON.stringify(p)}:${Date.now()}`,
-    });
-    this.persistir();
+    this.recalcular();
     this.emitir();
   }
-  atualizarAlerta(id: string, patch: Partial<Alerta>, texto: string) {
+
+  async atualizarAlerta(id: string, patch: Partial<Alerta>, texto: string) {
     const a = this.estado.alertas.find((x) => x.id === id);
     if (!a) return;
     Object.assign(a, patch, { atualizadoEm: new Date().toISOString() });
@@ -580,194 +729,92 @@ export class Motor {
       ...a.linhaTempo,
       { em: new Date().toISOString(), texto, ator: this.estado.sessao?.usuario.nome ?? "operador" },
     ];
-    this.auditar({
-      ator: this.estado.sessao?.usuario.nome ?? "operador",
-      perfil: this.estado.sessao?.perfil ?? "sistema",
-      tipo: "acao_usuario",
-      entidade: "alerta",
-      entidadeId: id,
-      resumo: texto,
-      saidas: patch as Record<string, unknown>,
-      origem: a.origem,
-      dadosSinteticos: true,
-      chave: `alt:${id}:${texto}:${Date.now()}`,
-    });
-    this.persistir();
     this.emitir();
+    // Persistência real — a UI não espera; falha silenciosa seria pior, então loga.
+    try {
+      const { atualizarAlertaReal } = await import("./alertas.functions");
+      await atualizarAlertaReal({
+        data: {
+          id,
+          estado: (patch.estado ?? a.estado) as string,
+          ...(patch.classificacao !== undefined ? { classificacao: patch.classificacao } : {}),
+        },
+      });
+    } catch (e) {
+      console.error("[alerta] falha ao persistir atualização:", e);
+    }
   }
+
   decidirAcaoIA(id: string, estado: AcaoIA["estado"]) {
     const a = this.estado.acoesIA.find((x) => x.id === id);
     if (!a) return;
     a.estado = estado;
-    this.auditar({
-      ator: this.estado.sessao?.usuario.nome ?? "operador",
-      perfil: this.estado.sessao?.perfil ?? "sistema",
-      tipo: "acao_ia",
-      entidade: "acao_ia",
-      entidadeId: id,
-      resumo: `Ação sugerida pela IA foi ${estado}: ${a.titulo}`,
-      insumos: { insumos: a.insumos, confianca: a.confianca },
-      saidas: { decisao: estado },
-      versaoModelo: a.versaoLogica,
-      origem: a.degradado ? "degradado" : "simulado",
-      dadosSinteticos: true,
-      chave: `iadec:${id}:${estado}`,
-    });
-    this.persistir();
     this.emitir();
   }
-  registrarCheckin(equipamentoId: string, acao: string, observacao: string) {
-    const eq = EQUIPAMENTOS.find((e) => e.id === equipamentoId);
+
+  async registrarCheckin(equipamentoId: string, acao: string, observacao: string) {
     const reg = {
       id: novoId("chk"),
       em: new Date().toISOString(),
       equipamentoId,
-      condutor: this.estado.sessao?.usuario.nome ?? eq?.condutor ?? "condutor",
+      condutor: this.estado.sessao?.usuario.nome ?? "condutor",
       acao,
       observacao,
     };
-    this.estado.checkins = [reg, ...this.estado.checkins].slice(0, 200);
-    this.auditar({
-      ator: reg.condutor,
-      perfil: "condutor",
-      tipo: "acao_usuario",
-      entidade: "checkin",
-      entidadeId: reg.id,
-      resumo: `Condutor confirmou execução: ${acao}`,
-      saidas: { observacao },
-      origem: "real",
-      dadosSinteticos: false,
-      chave: `chk:${reg.id}`,
-    });
-    this.persistir();
+    this.estado.checkins = [reg, ...this.estado.checkins].slice(0, 100);
     this.emitir();
-  }
-  aplicarCenario(equipamentoId: string, cenario: CenarioId) {
-    const s = this.sim.find((x) => x.equipamentoId === equipamentoId);
-    if (!s) return;
-    s.cenario = cenario;
-    this.auditar({
-      ator: this.estado.sessao?.usuario.nome ?? "operador",
-      perfil: this.estado.sessao?.perfil ?? "sistema",
-      tipo: "simulacao",
-      entidade: "cenario",
-      entidadeId: equipamentoId,
-      resumo: `Cenário "${CENARIOS.find((c) => c.id === cenario)?.nome}" aplicado a ${EQUIPAMENTOS.find((e) => e.id === equipamentoId)?.nome}`,
-      origem: "simulado",
-      dadosSinteticos: true,
-      chave: `cen:${equipamentoId}:${cenario}:${Date.now()}`,
-    });
-    this.cicloCompleto();
-  }
-  aplicarCenarioEmMassa(cenario: CenarioId, fazendaId?: string) {
-    for (const s of this.sim) {
-      const eq = EQUIPAMENTOS.find((e) => e.id === s.equipamentoId)!;
-      if (fazendaId && eq.fazendaId !== fazendaId) continue;
-      s.cenario = cenario;
+    try {
+      await supabase.from("checkins_condutor").insert({
+        equipamento_id: equipamentoId,
+        condutor: reg.condutor,
+        acao,
+        observacao,
+        user_id: this.estado.sessao?.authUserId ?? null,
+      });
+    } catch (e) {
+      console.error("[checkin] falha ao persistir:", e);
     }
-    this.auditar({
-      ator: this.estado.sessao?.usuario.nome ?? "operador",
-      perfil: this.estado.sessao?.perfil ?? "sistema",
-      tipo: "simulacao",
-      entidade: "cenario_massa",
-      entidadeId: cenario,
-      resumo: `Cenário aplicado em massa: ${cenario}${fazendaId ? ` (fazenda ${fazendaId})` : ""}`,
-      origem: "simulado",
-      dadosSinteticos: true,
-      chave: `cenm:${cenario}:${fazendaId ?? "todas"}:${Date.now()}`,
-    });
-    this.cicloCompleto();
   }
+
   definirAmbiente(fazendaId: string, amb: Ambiente) {
     this.estado.ambientes[fazendaId] = amb;
-    const integ = this.estado.integracoes.find((i) => i.nome === "Open-Meteo");
-    if (integ) {
-      integ.status = amb.degradado ? "degradado" : "ok";
-      integ.detalhe = `${amb.fonte.fonte} · cache ${amb.fonte.cache} · idade ${amb.fonte.idadeSegundos}s`;
-      integ.em = new Date().toISOString();
-    }
+    this.recalcular();
     this.emitir();
   }
+
   definirConfigMapa(cfg: EstadoApp["configMapa"]) {
     this.estado.configMapa = cfg;
     this.emitir();
   }
-  resetar() {
-    localStorage.removeItem(CHAVE_PERSIST);
-    this.sim = criarEstadoInicial(EQUIPAMENTOS, FAZENDAS);
-    this.chavesAuditoria.clear();
-    const sessao = this.estado.sessao;
-    this.estado = {
-      ...this.estado,
-      tick: 0,
-      alertas: [],
-      acoesIA: [],
-      auditoria: [],
-      checkins: [],
-      estados: [],
-      telemetriaRecente: [],
-      sessao,
-    };
-    this.cicloCompleto(true);
-  }
-  pausar(v: boolean) {
-    this.estado.rodando = !v;
-    this.emitir();
-  }
+
+  /* ---------- persistência local (só sessão e preferências) ---------- */
 
   private persistir() {
     if (typeof localStorage === "undefined") return;
     try {
       localStorage.setItem(
         CHAVE_PERSIST,
-        JSON.stringify({
-          sessao: this.estado.sessao,
-          politicas: this.estado.politicas,
-          modo: this.estado.modo,
-          alertas: this.estado.alertas.slice(0, 80),
-          checkins: this.estado.checkins.slice(0, 40),
-        }),
+        JSON.stringify({ sessao: this.estado.sessao, politicas: this.estado.politicas }),
       );
     } catch {
-      /* quota — a demo segue em memória */
+      /* quota cheia: sessão vive só em memória */
     }
   }
+
   restaurar() {
     if (typeof localStorage === "undefined") return;
     try {
       const raw = localStorage.getItem(CHAVE_PERSIST);
       if (!raw) return;
-      const j = JSON.parse(raw) as Partial<EstadoApp>;
+      const j = JSON.parse(raw) as { sessao?: Sessao; politicas?: Politicas };
       if (j.sessao) this.estado.sessao = j.sessao;
       if (j.politicas) this.estado.politicas = j.politicas;
-      if (j.modo) this.estado.modo = j.modo;
-      if (j.alertas) {
-        // O construtor já rodou um ciclo e pode ter gerado alertas com o mesmo
-        // id determinístico (`alerta:<equip>:<sev>:<janela>`) dos que estavam
-        // persistidos. Mesclar sem deduplicar duplicava a linha na tela e
-        // colidia as keys do React. O registro persistido vence: ele carrega o
-        // estado de triagem (reconhecido, classificação, linha do tempo).
-        const porId = new Map(this.estado.alertas.map((a) => [a.id, a]));
-        for (const a of j.alertas) porId.set(a.id, a);
-        this.estado.alertas = [...porId.values()].sort((a, b) =>
-          b.criadoEm.localeCompare(a.criadoEm),
-        );
-      }
-      if (j.checkins) this.estado.checkins = j.checkins;
       this.emitir();
+      if (j.sessao?.real) void this.carregarTudo();
     } catch {
-      /* estado corrompido: segue com seed limpo */
+      /* estado corrompido: recomeça limpo */
     }
   }
 }
 
-export const catalogo = {
-  CLIENTES,
-  FAZENDAS,
-  EQUIPAMENTOS,
-  DISPOSITIVOS,
-  GEOFENCES,
-  USUARIOS,
-  CENARIOS,
-};
-export { ambienteSintetico };
+export { VERSAO_MODELO };

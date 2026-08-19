@@ -2,7 +2,6 @@ import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { useEffect, useState, type FormEvent } from "react";
 import { ShieldCheck, ArrowRight, Loader2, FlaskConical } from "lucide-react";
 import { useEstado, useMotor } from "@/app/estado";
-import { catalogo } from "@/dominio/motor";
 import { meuPerfil } from "@/lib/admin.functions";
 import { supabase } from "@/integrations/supabase/client";
 import { autenticarLocalmente, usandoCredencialPadrao } from "@/dominio/acesso-local";
@@ -63,7 +62,8 @@ function Login() {
       nome: "Superadministrador (acesso local)",
       email: email.trim().toLowerCase(),
       perfil: "admin",
-      fazendasPermitidas: catalogo.FAZENDAS.map((f) => f.id),
+      // Lista vazia = acesso a todas as fazendas (o catálogo real ainda nem carregou aqui).
+      fazendasPermitidas: [],
       ativo: true,
     };
     motor?.entrar(usuario, { origem: "local" });
@@ -118,12 +118,8 @@ function Login() {
           ? "admin"
           : meu.papeis[0]!;
       const perfilView = ROLE_PARA_PERFIL[papelPrincipal] ?? "gestor";
-      const ehGestaoAmpla = papelPrincipal === "superadmin" || papelPrincipal === "admin";
-      const fazendasPermitidas = meu.perfil?.fazendas_permitidas?.length
-        ? meu.perfil.fazendas_permitidas
-        : ehGestaoAmpla
-          ? catalogo.FAZENDAS.map((f) => f.id)
-          : [];
+      // Lista vazia = acesso a todas as fazendas; restrição só quando declarada em /usuarios.
+      const fazendasPermitidas = meu.perfil?.fazendas_permitidas ?? [];
 
       const usuario: Usuario = {
         id: data.session.user.id,

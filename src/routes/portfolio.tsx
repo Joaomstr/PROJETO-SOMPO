@@ -1,8 +1,7 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { useMemo } from "react";
 import { Building2, ShieldCheck, TrendingDown } from "lucide-react";
-import { useEstado } from "@/app/estado";
-import { catalogo } from "@/dominio/motor";
+import { useCatalogo, useEstado } from "@/app/estado";
 import { Shell, Cabecalho } from "@/componentes/layout";
 import { Painel, KPI, Botao, baixarCSV } from "@/componentes/comuns";
 import { SeloRisco } from "@/componentes/selos";
@@ -32,6 +31,7 @@ const brl = (v: number) =>
 
 function Portfolio() {
   const estado = useEstado();
+  const catalogo = useCatalogo();
 
   const linhas = useMemo(() => {
     return catalogo.CLIENTES.map((c) => {

@@ -23,7 +23,6 @@ import { createFileRoute } from "@tanstack/react-router";
 import { avaliar, distanciaPoligono, MECANICAS_NEUTRAS } from "@/dominio/risco";
 import { climaComCache } from "@/dominio/ambiente.functions";
 import { hashToken } from "@/lib/admin.functions";
-import { FAZENDAS } from "@/dominio/seed";
 import { ehPacoteRevJ, normalizarRevJ, type PacoteRevJ } from "@/dominio/rev-j";
 import type { Features, FeaturesMecanicas, FonteAmbiental, Politicas } from "@/dominio/tipos";
 
@@ -204,11 +203,21 @@ export const Route = createFileRoute("/api/public/telemetria")({
           const lonLida = num("lon");
           const temFixReal =
             latLida !== null && lonLida !== null && !(latLida === 0 && lonLida === 0);
-          const sede = FAZENDAS.find((f) => f.id === fazendaId);
+          // A sede vem da tabela real de fazendas (/fazendas) — o id gravado no
+          // dispositivo é o uuid da fazenda; qualquer outro valor não posiciona.
+          let sede: { lat: number; lon: number } | null = null;
+          if (!temFixReal && /^[0-9a-f]{8}-[0-9a-f-]{27}$/i.test(fazendaId)) {
+            const { data: faz } = await supabaseAdmin
+              .from("fazendas")
+              .select("lat, lon")
+              .eq("id", fazendaId)
+              .maybeSingle();
+            if (faz) sede = { lat: faz.lat, lon: faz.lon };
+          }
           if (!temFixReal && !sede) {
             return json(400, {
               ok: false,
-              erro: "lat/lon ausentes e o dispositivo não está vinculado a uma fazenda conhecida — impossível posicionar o pacote.",
+              erro: "lat/lon ausentes e o dispositivo não está vinculado a uma fazenda cadastrada em /fazendas — impossível posicionar o pacote.",
             });
           }
           const lat = temFixReal ? latLida : sede!.lat;

@@ -1,8 +1,7 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { useEffect, useState } from "react";
 import { Cpu, RefreshCw } from "lucide-react";
-import { useEstado } from "@/app/estado";
-import { catalogo } from "@/dominio/motor";
+import { useCatalogo, useEstado } from "@/app/estado";
 import { Shell, Cabecalho } from "@/componentes/layout";
 import {
   Painel,
@@ -86,6 +85,7 @@ function SaudeSensores({
 
 function Dispositivos() {
   const estado = useEstado();
+  const catalogo = useCatalogo();
   const [reais, setReais] = useState<Dispositivo[]>([]);
   const [eventos, setEventos] = useState<Evento[]>([]);
   const [erro, setErro] = useState<string | null>(null);
@@ -457,7 +457,7 @@ function Dispositivos() {
               </thead>
               <tbody className="divide-y divide-linha/60">
                 {catalogo.DISPOSITIVOS.map((d) => {
-                  const eq = catalogo.EQUIPAMENTOS.find((e) => e.dispositivoId === d.id);
+                  const eq = catalogo.EQUIPAMENTOS.find((e) => e.id === d.equipamentoId);
                   const st = estado.estados.find((s) => s.equipamentoId === eq?.id);
                   return (
                     <tr key={d.id}>

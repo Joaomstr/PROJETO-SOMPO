@@ -1,7 +1,6 @@
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { Building2, MapPin } from "lucide-react";
-import { useEstado, useMotor } from "@/app/estado";
-import { catalogo } from "@/dominio/motor";
+import { useCatalogo, useEstado, useMotor } from "@/app/estado";
 
 export const Route = createFileRoute("/selecionar-unidade")({
   head: () => ({
@@ -24,6 +23,7 @@ export const Route = createFileRoute("/selecionar-unidade")({
 
 function Selecionar() {
   const estado = useEstado();
+  const catalogo = useCatalogo();
   const motor = useMotor();
   const navigate = useNavigate();
   const permitidas =

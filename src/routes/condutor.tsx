@@ -1,8 +1,7 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { useMemo, useState } from "react";
 import { ShieldCheck, Phone, CheckCircle2 } from "lucide-react";
-import { useEstado, useMotor } from "@/app/estado";
-import { catalogo } from "@/dominio/motor";
+import { useCatalogo, useEstado, useMotor } from "@/app/estado";
 import { Painel, Botao, Campo, Vazio, tempoRelativo } from "@/componentes/comuns";
 import { SeloRisco, SeloOnline, SeloDegradado } from "@/componentes/selos";
 
@@ -27,6 +26,7 @@ export const Route = createFileRoute("/condutor")({
 
 function Condutor() {
   const estado = useEstado();
+  const catalogo = useCatalogo();
   const motor = useMotor();
   const [obs, setObs] = useState("");
   const [feito, setFeito] = useState<string | null>(null);
@@ -38,9 +38,10 @@ function Condutor() {
         const eq = catalogo.EQUIPAMENTOS.find((e) => e.id === s.equipamentoId);
         if (!eq) return false;
         if (nomeCondutor && eq.condutor === nomeCondutor) return true;
-        return (estado.sessao?.usuario.fazendasPermitidas ?? []).includes(eq.fazendaId);
+        const permitidas = estado.sessao?.usuario.fazendasPermitidas ?? [];
+        return permitidas.length === 0 || permitidas.includes(eq.fazendaId);
       }),
-    [estado.estados, estado.sessao, nomeCondutor],
+    [estado.estados, estado.sessao, nomeCondutor, catalogo.EQUIPAMENTOS],
   );
 
   const atual = meus.slice().sort((a, b) => b.avaliacao.score - a.avaliacao.score)[0];
@@ -73,7 +74,7 @@ function Condutor() {
           : "border-risco-baixo bg-risco-baixo-fraco";
 
   const registrar = (acao: string) => {
-    motor?.registrarCheckin(eq.id, acao, obs);
+    void motor?.registrarCheckin(eq.id, acao, obs);
     setObs("");
     setFeito(acao);
     setTimeout(() => setFeito(null), 4000);

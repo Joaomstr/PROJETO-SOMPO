@@ -8,6 +8,150 @@ export type Database = {
   };
   public: {
     Tables: {
+      checkins_condutor: {
+        Row: {
+          acao: string;
+          condutor: string;
+          em: string;
+          equipamento_id: string;
+          id: string;
+          observacao: string;
+          user_id: string | null;
+        };
+        Insert: {
+          acao: string;
+          condutor?: string;
+          em?: string;
+          equipamento_id?: string;
+          id?: string;
+          observacao?: string;
+          user_id?: string | null;
+        };
+        Update: {
+          acao?: string;
+          condutor?: string;
+          em?: string;
+          equipamento_id?: string;
+          id?: string;
+          observacao?: string;
+          user_id?: string | null;
+        };
+        Relationships: [];
+      };
+      clientes: {
+        Row: {
+          apolice: string;
+          ativo: boolean;
+          created_at: string;
+          id: string;
+          nome: string;
+          segmento: string;
+          updated_at: string;
+        };
+        Insert: {
+          apolice?: string;
+          ativo?: boolean;
+          created_at?: string;
+          id?: string;
+          nome: string;
+          segmento?: string;
+          updated_at?: string;
+        };
+        Update: {
+          apolice?: string;
+          ativo?: boolean;
+          created_at?: string;
+          id?: string;
+          nome?: string;
+          segmento?: string;
+          updated_at?: string;
+        };
+        Relationships: [];
+      };
+      equipamentos: {
+        Row: {
+          ano: number | null;
+          ativo: boolean;
+          condutor: string;
+          created_at: string;
+          fazenda_id: string;
+          id: string;
+          modelo: string;
+          nome: string;
+          tipo: string;
+          updated_at: string;
+          valor_segurado_brl: number;
+        };
+        Insert: {
+          ano?: number | null;
+          ativo?: boolean;
+          condutor?: string;
+          created_at?: string;
+          fazenda_id: string;
+          id?: string;
+          modelo?: string;
+          nome: string;
+          tipo?: string;
+          updated_at?: string;
+          valor_segurado_brl?: number;
+        };
+        Update: {
+          ano?: number | null;
+          ativo?: boolean;
+          condutor?: string;
+          created_at?: string;
+          fazenda_id?: string;
+          id?: string;
+          modelo?: string;
+          nome?: string;
+          tipo?: string;
+          updated_at?: string;
+          valor_segurado_brl?: number;
+        };
+        Relationships: [];
+      };
+      fazendas: {
+        Row: {
+          area_ha: number;
+          ativo: boolean;
+          cliente_id: string;
+          created_at: string;
+          id: string;
+          lat: number;
+          lon: number;
+          municipio: string;
+          nome: string;
+          uf: string;
+          updated_at: string;
+        };
+        Insert: {
+          area_ha?: number;
+          ativo?: boolean;
+          cliente_id: string;
+          created_at?: string;
+          id?: string;
+          lat: number;
+          lon: number;
+          municipio?: string;
+          nome: string;
+          uf?: string;
+          updated_at?: string;
+        };
+        Update: {
+          area_ha?: number;
+          ativo?: boolean;
+          cliente_id?: string;
+          created_at?: string;
+          id?: string;
+          lat?: number;
+          lon?: number;
+          municipio?: string;
+          nome?: string;
+          uf?: string;
+          updated_at?: string;
+        };
+        Relationships: [];
+      };
       alertas_campo: {
         Row: {
           atualizado_em: string;

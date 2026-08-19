@@ -8,7 +8,7 @@
  * Toda decisão registra timestamp, insumos, versão da lógica, confiança,
  * justificativa e o estado de aceitação pelo usuário.
  */
-import { VERSAO_LOGICA_IA } from "./seed";
+import { VERSAO_LOGICA_IA } from "./constantes";
 import type { AcaoIA, Alerta, EstadoEquipamento, Equipamento, Politicas } from "./tipos";
 
 let seq = 0;

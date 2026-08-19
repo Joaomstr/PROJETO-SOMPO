@@ -29,7 +29,7 @@ import type {
   Politicas,
   Recomendacao,
 } from "./tipos";
-import { VERSAO_MODELO } from "./seed";
+import { VERSAO_MODELO } from "./constantes";
 
 interface Def {
   rotulo: string;

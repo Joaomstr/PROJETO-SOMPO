@@ -41,15 +41,23 @@ export interface Geofence {
   pontos: Array<[number, number]>;
 }
 
+/** Rastreador provisionado (linha de `dispositivos_campo`, nomes de domínio). */
 export interface Dispositivo {
   id: string;
-  /** Identificador enviado ao Traccar (campo "id" do protocolo OsmAnd). */
+  /** Identificador que o firmware envia no campo `id`/`device` do pacote. */
   deviceId: string;
+  apelido: string;
   firmware: string;
   modeloHardware: string;
   provisionadoEm: string;
   intervaloReporteS: number;
-  simulado: boolean;
+  equipamentoId: string;
+  fazendaId: string;
+  ativo: boolean;
+  ultimoContato: string | null;
+  temGps: boolean;
+  temCan: boolean;
+  tokenPrefixo: string | null;
 }
 
 export interface Equipamento {
@@ -59,7 +67,6 @@ export interface Equipamento {
   modelo: string;
   ano: number;
   fazendaId: string;
-  dispositivoId: string;
   condutor: string;
   valorSeguradoBRL: number;
 }
@@ -256,26 +263,15 @@ export interface RegistroAuditoria {
 
 export interface EstadoEquipamento {
   equipamentoId: string;
+  /** deviceId do rastreador que originou a última telemetria. */
+  deviceId: string;
   online: boolean;
   ultimoContato: string;
   telemetria: Telemetria;
   avaliacao: Avaliacao;
   historicoScore: Array<{ em: string; score: number }>;
-  cenario: CenarioId;
   tendencia: "piorando" | "estavel" | "melhorando";
 }
-
-export type CenarioId =
-  | "operacao_normal"
-  | "chuva_forte"
-  | "aproximacao_agua"
-  | "dispositivo_offline"
-  | "perda_gps"
-  | "fallback_posicao"
-  | "operacao_critica"
-  | "telemetria_atrasada"
-  | "impacto_anomalo"
-  | "transporte";
 
 export interface Politicas {
   limiarModerado: number;

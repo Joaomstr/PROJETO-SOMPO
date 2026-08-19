@@ -1,8 +1,7 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { useMemo, useState } from "react";
 import { FileText, Printer } from "lucide-react";
-import { useEstado, useEscopo } from "@/app/estado";
-import { catalogo } from "@/dominio/motor";
+import { useCatalogo, useEscopo, useEstado } from "@/app/estado";
 import { Shell, Cabecalho } from "@/componentes/layout";
 import { Painel, KPI, Botao, baixarCSV, dataHora } from "@/componentes/comuns";
 import { GraficoHistoricoScore } from "@/componentes/graficos";
@@ -30,6 +29,7 @@ type Periodo = "24h" | "7d" | "tudo";
 
 function Relatorios() {
   const estado = useEstado();
+  const catalogo = useCatalogo();
   const { equipamentos } = useEscopo();
   const [periodo, setPeriodo] = useState<Periodo>("24h");
 

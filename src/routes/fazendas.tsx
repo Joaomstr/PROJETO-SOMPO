@@ -1,34 +1,52 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { useEffect, useState } from "react";
-import { Building2, Droplets, MapPin, Plus, RefreshCw, Trash2 } from "lucide-react";
+import {
+  Building2,
+  Droplets,
+  MapPin,
+  Pencil,
+  Plus,
+  RefreshCw,
+  Trash2,
+  Tractor,
+  X,
+} from "lucide-react";
+import { useCatalogo, useEstado, useMotor } from "@/app/estado";
 import { Shell, Cabecalho } from "@/componentes/layout";
 import { Painel, Botao, Vazio } from "@/componentes/comuns";
-import { catalogo } from "@/dominio/motor";
 import { distanciaMetros } from "@/dominio/risco";
-import { GEOFENCES } from "@/dominio/seed";
 import { obterCorposDeAgua, obterRegiao, type CorpoAguaOSM } from "@/dominio/ambiente.functions";
 import { listarGeofences, salvarGeofence, removerGeofence } from "@/dominio/mapa.functions";
+import {
+  excluirCliente,
+  excluirEquipamento,
+  excluirFazenda,
+  salvarCliente,
+  salvarEquipamento,
+  salvarFazenda,
+} from "@/dominio/catalogo.functions";
+import type { Cliente, Equipamento, Fazenda } from "@/dominio/tipos";
 
 export const Route = createFileRoute("/fazendas")({
   head: () => ({
     meta: [
-      { title: "Fazendas e unidades · Agro Risco" },
+      { title: "Clientes, fazendas e frota · Agro Risco" },
       {
         name: "description",
         content:
-          "Unidades monitoradas e geofences reais de corpos d'água, populadas via Overpass API a partir da posição de cada fazenda.",
+          "Cadastro da operação real: clientes segurados, unidades monitoradas, frota e geofences de corpos d'água via Overpass API.",
       },
-      { property: "og:title", content: "Fazendas e unidades · Agro Risco" },
+      { property: "og:title", content: "Clientes, fazendas e frota · Agro Risco" },
       {
         property: "og:description",
-        content: "Gestão de unidades e geofences reais da plataforma Agro Risco.",
+        content: "Gestão do catálogo real da plataforma Agro Risco.",
       },
     ],
   }),
   component: Fazendas,
 });
 
-type Geofence = Awaited<ReturnType<typeof listarGeofences>>[number];
+type GeofenceReal = Awaited<ReturnType<typeof listarGeofences>>[number];
 
 function pontoComoPoligono(lat: number, lon: number, meiosM = 70): Array<[number, number]> {
   const dLat = meiosM / 111320;
@@ -41,21 +59,352 @@ function pontoComoPoligono(lat: number, lon: number, meiosM = 70): Array<[number
   ];
 }
 
-function CartaoFazenda({ fazenda }: { fazenda: (typeof catalogo.FAZENDAS)[number] }) {
+/* ------------------------------------------------------------------ */
+/* Formulários                                                         */
+/* ------------------------------------------------------------------ */
+
+const campo = "h-8 w-full rounded-md border border-input bg-superficie px-2 text-xs";
+const rotulo = "block text-[11px] text-muted-foreground";
+
+function FormCliente({ inicial, aoFechar }: { inicial?: Cliente; aoFechar: () => void }) {
+  const motor = useMotor();
+  const [nome, setNome] = useState(inicial?.nome ?? "");
+  const [apolice, setApolice] = useState(inicial?.apolice ?? "");
+  const [segmento, setSegmento] = useState(inicial?.segmento ?? "");
+  const [salvando, setSalvando] = useState(false);
+  const [erro, setErro] = useState<string | null>(null);
+
+  const salvar = async () => {
+    setSalvando(true);
+    setErro(null);
+    try {
+      await salvarCliente({
+        data: { ...(inicial ? { id: inicial.id } : {}), nome, apolice, segmento },
+      });
+      await motor?.carregarTudo();
+      aoFechar();
+    } catch (e) {
+      setErro(e instanceof Error ? e.message : "Falha ao salvar cliente.");
+    } finally {
+      setSalvando(false);
+    }
+  };
+
+  return (
+    <div className="space-y-2 rounded-md border border-linha bg-superficie p-3">
+      <div className="grid grid-cols-1 gap-2 md:grid-cols-3">
+        <label className={rotulo}>
+          Nome do cliente
+          <input
+            value={nome}
+            onChange={(e) => setNome(e.target.value)}
+            className={campo}
+            autoFocus
+          />
+        </label>
+        <label className={rotulo}>
+          Apólice
+          <input
+            value={apolice}
+            onChange={(e) => setApolice(e.target.value)}
+            className={`numero ${campo}`}
+            placeholder="SOM-2026-000000"
+          />
+        </label>
+        <label className={rotulo}>
+          Segmento
+          <input
+            value={segmento}
+            onChange={(e) => setSegmento(e.target.value)}
+            className={campo}
+            placeholder="Cana-de-açúcar"
+          />
+        </label>
+      </div>
+      {erro && <p className="text-[11px] text-risco-critico">{erro}</p>}
+      <div className="flex gap-2">
+        <Botao
+          tamanho="sm"
+          variante="primario"
+          onClick={() => void salvar()}
+          disabled={salvando || !nome.trim()}
+        >
+          {salvando ? "Salvando…" : "Salvar cliente"}
+        </Botao>
+        <Botao tamanho="sm" variante="fantasma" onClick={aoFechar}>
+          Cancelar
+        </Botao>
+      </div>
+    </div>
+  );
+}
+
+function FormFazenda({
+  clienteId,
+  inicial,
+  aoFechar,
+}: {
+  clienteId: string;
+  inicial?: Fazenda;
+  aoFechar: () => void;
+}) {
+  const motor = useMotor();
+  const [nome, setNome] = useState(inicial?.nome ?? "");
+  const [municipio, setMunicipio] = useState(inicial?.municipio ?? "");
+  const [uf, setUf] = useState(inicial?.uf ?? "");
+  const [lat, setLat] = useState(String(inicial?.lat ?? ""));
+  const [lon, setLon] = useState(String(inicial?.lon ?? ""));
+  const [areaHa, setAreaHa] = useState(String(inicial?.areaHa ?? ""));
+  const [salvando, setSalvando] = useState(false);
+  const [erro, setErro] = useState<string | null>(null);
+
+  const salvar = async () => {
+    setSalvando(true);
+    setErro(null);
+    try {
+      await salvarFazenda({
+        data: {
+          ...(inicial ? { id: inicial.id } : {}),
+          clienteId,
+          nome,
+          municipio,
+          uf,
+          lat: Number(lat),
+          lon: Number(lon),
+          areaHa: Number(areaHa) || 0,
+        },
+      });
+      await motor?.carregarTudo();
+      aoFechar();
+    } catch (e) {
+      setErro(e instanceof Error ? e.message : "Falha ao salvar fazenda.");
+    } finally {
+      setSalvando(false);
+    }
+  };
+
+  return (
+    <div className="space-y-2 rounded-md border border-linha bg-superficie p-3">
+      <div className="grid grid-cols-2 gap-2 md:grid-cols-3">
+        <label className={`${rotulo} col-span-2 md:col-span-1`}>
+          Nome da unidade
+          <input
+            value={nome}
+            onChange={(e) => setNome(e.target.value)}
+            className={campo}
+            autoFocus
+          />
+        </label>
+        <label className={rotulo}>
+          Município
+          <input
+            value={municipio}
+            onChange={(e) => setMunicipio(e.target.value)}
+            className={campo}
+          />
+        </label>
+        <label className={rotulo}>
+          UF
+          <input
+            value={uf}
+            onChange={(e) => setUf(e.target.value.toUpperCase().slice(0, 2))}
+            className={campo}
+            maxLength={2}
+          />
+        </label>
+        <label className={rotulo}>
+          Latitude da sede
+          <input
+            value={lat}
+            onChange={(e) => setLat(e.target.value)}
+            className={`numero ${campo}`}
+            placeholder="-21.1767"
+          />
+        </label>
+        <label className={rotulo}>
+          Longitude da sede
+          <input
+            value={lon}
+            onChange={(e) => setLon(e.target.value)}
+            className={`numero ${campo}`}
+            placeholder="-47.8208"
+          />
+        </label>
+        <label className={rotulo}>
+          Área (ha)
+          <input
+            value={areaHa}
+            onChange={(e) => setAreaHa(e.target.value)}
+            className={`numero ${campo}`}
+          />
+        </label>
+      </div>
+      <p className="text-[10px] text-muted-foreground">
+        A coordenada da sede posiciona o pacote quando o rastreador não tem GPS, e é o centro da
+        busca por corpos d&apos;água.
+      </p>
+      {erro && <p className="text-[11px] text-risco-critico">{erro}</p>}
+      <div className="flex gap-2">
+        <Botao
+          tamanho="sm"
+          variante="primario"
+          onClick={() => void salvar()}
+          disabled={salvando || !nome.trim() || !lat || !lon}
+        >
+          {salvando ? "Salvando…" : "Salvar unidade"}
+        </Botao>
+        <Botao tamanho="sm" variante="fantasma" onClick={aoFechar}>
+          Cancelar
+        </Botao>
+      </div>
+    </div>
+  );
+}
+
+function FormEquipamento({
+  fazendaId,
+  inicial,
+  aoFechar,
+}: {
+  fazendaId: string;
+  inicial?: Equipamento;
+  aoFechar: () => void;
+}) {
+  const motor = useMotor();
+  const [nome, setNome] = useState(inicial?.nome ?? "");
+  const [tipo, setTipo] = useState<Equipamento["tipo"]>(inicial?.tipo ?? "trator");
+  const [modelo, setModelo] = useState(inicial?.modelo ?? "");
+  const [ano, setAno] = useState(String(inicial?.ano || ""));
+  const [condutor, setCondutor] = useState(inicial?.condutor ?? "");
+  const [valor, setValor] = useState(String(inicial?.valorSeguradoBRL || ""));
+  const [salvando, setSalvando] = useState(false);
+  const [erro, setErro] = useState<string | null>(null);
+
+  const salvar = async () => {
+    setSalvando(true);
+    setErro(null);
+    try {
+      await salvarEquipamento({
+        data: {
+          ...(inicial ? { id: inicial.id } : {}),
+          fazendaId,
+          nome,
+          tipo,
+          modelo,
+          ano: Number(ano) || null,
+          condutor,
+          valorSeguradoBRL: Number(valor) || 0,
+        },
+      });
+      await motor?.carregarTudo();
+      aoFechar();
+    } catch (e) {
+      setErro(e instanceof Error ? e.message : "Falha ao salvar equipamento.");
+    } finally {
+      setSalvando(false);
+    }
+  };
+
+  return (
+    <div className="space-y-2 rounded-md border border-linha bg-superficie p-3">
+      <div className="grid grid-cols-2 gap-2 md:grid-cols-3">
+        <label className={rotulo}>
+          Identificação
+          <input
+            value={nome}
+            onChange={(e) => setNome(e.target.value)}
+            className={campo}
+            placeholder="Trator 0001"
+            autoFocus
+          />
+        </label>
+        <label className={rotulo}>
+          Tipo
+          <select
+            value={tipo}
+            onChange={(e) => setTipo(e.target.value as Equipamento["tipo"])}
+            className={campo}
+          >
+            <option value="trator">Trator</option>
+            <option value="colheitadeira">Colheitadeira</option>
+            <option value="pulverizador">Pulverizador</option>
+            <option value="carreta">Carreta</option>
+          </select>
+        </label>
+        <label className={rotulo}>
+          Modelo
+          <input
+            value={modelo}
+            onChange={(e) => setModelo(e.target.value)}
+            className={campo}
+            placeholder="Massey Ferguson 275"
+          />
+        </label>
+        <label className={rotulo}>
+          Ano
+          <input
+            value={ano}
+            onChange={(e) => setAno(e.target.value)}
+            className={`numero ${campo}`}
+            placeholder="2004"
+          />
+        </label>
+        <label className={rotulo}>
+          Condutor
+          <input value={condutor} onChange={(e) => setCondutor(e.target.value)} className={campo} />
+        </label>
+        <label className={rotulo}>
+          Valor segurado (R$)
+          <input
+            value={valor}
+            onChange={(e) => setValor(e.target.value)}
+            className={`numero ${campo}`}
+            placeholder="180000"
+          />
+        </label>
+      </div>
+      {erro && <p className="text-[11px] text-risco-critico">{erro}</p>}
+      <div className="flex gap-2">
+        <Botao
+          tamanho="sm"
+          variante="primario"
+          onClick={() => void salvar()}
+          disabled={salvando || !nome.trim()}
+        >
+          {salvando ? "Salvando…" : "Salvar equipamento"}
+        </Botao>
+        <Botao tamanho="sm" variante="fantasma" onClick={aoFechar}>
+          Cancelar
+        </Botao>
+      </div>
+    </div>
+  );
+}
+
+/* ------------------------------------------------------------------ */
+/* Cartão da fazenda: frota + geofences                                */
+/* ------------------------------------------------------------------ */
+
+function CartaoFazenda({ fazenda, podeEditar }: { fazenda: Fazenda; podeEditar: boolean }) {
+  const catalogo = useCatalogo();
+  const motor = useMotor();
   const [regiao, setRegiao] = useState<string | null>(null);
-  const [reais, setReais] = useState<Geofence[]>([]);
+  const [reais, setReais] = useState<GeofenceReal[]>([]);
   const [candidatos, setCandidatos] = useState<CorpoAguaOSM[] | null>(null);
   const [buscando, setBuscando] = useState(false);
   const [salvandoIdx, setSalvandoIdx] = useState<number | null>(null);
   const [erro, setErro] = useState<string | null>(null);
+  const [editando, setEditando] = useState(false);
+  const [novoEquip, setNovoEquip] = useState(false);
+  const [editEquip, setEditEquip] = useState<Equipamento | null>(null);
 
-  const seed = GEOFENCES.filter((g) => g.fazendaId === fazenda.id);
+  const frota = catalogo.EQUIPAMENTOS.filter((e) => e.fazendaId === fazenda.id);
 
   const carregarReais = async () => {
     try {
       setReais(await listarGeofences({ data: { fazendaId: fazenda.id } }));
     } catch {
-      /* silencioso — a listagem de sintéticas continua disponível */
+      /* sem sessão real: a lista fica vazia e o aviso do painel já explica */
     }
   };
 
@@ -65,7 +414,7 @@ function CartaoFazenda({ fazenda }: { fazenda: (typeof catalogo.FAZENDAS)[number
       .then((r) => setRegiao(r.regiao))
       .catch(() => setRegiao(null));
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [fazenda.id]);
+  }, [fazenda.id, fazenda.lat, fazenda.lon]);
 
   const buscarNoOverpass = async () => {
     setBuscando(true);
@@ -98,6 +447,7 @@ function CartaoFazenda({ fazenda }: { fazenda: (typeof catalogo.FAZENDAS)[number
         },
       });
       await carregarReais();
+      await motor?.carregarTudo();
     } catch (e) {
       setErro(e instanceof Error ? e.message : "Falha ao salvar geofence.");
     } finally {
@@ -109,10 +459,41 @@ function CartaoFazenda({ fazenda }: { fazenda: (typeof catalogo.FAZENDAS)[number
     try {
       await removerGeofence({ data: { id } });
       await carregarReais();
+      await motor?.carregarTudo();
     } catch (e) {
       setErro(e instanceof Error ? e.message : "Falha ao remover geofence.");
     }
   };
+
+  const excluirUnidade = async () => {
+    if (!confirm(`Excluir a unidade "${fazenda.nome}" e toda a frota vinculada?`)) return;
+    try {
+      await excluirFazenda({ data: { id: fazenda.id } });
+      await motor?.carregarTudo();
+    } catch (e) {
+      setErro(e instanceof Error ? e.message : "Falha ao excluir unidade.");
+    }
+  };
+
+  const excluirMaquina = async (id: string, nome: string) => {
+    if (!confirm(`Excluir o equipamento "${nome}"?`)) return;
+    try {
+      await excluirEquipamento({ data: { id } });
+      await motor?.carregarTudo();
+    } catch (e) {
+      setErro(e instanceof Error ? e.message : "Falha ao excluir equipamento.");
+    }
+  };
+
+  if (editando) {
+    return (
+      <FormFazenda
+        clienteId={fazenda.clienteId}
+        inicial={fazenda}
+        aoFechar={() => setEditando(false)}
+      />
+    );
+  }
 
   return (
     <Painel
@@ -124,136 +505,333 @@ function CartaoFazenda({ fazenda }: { fazenda: (typeof catalogo.FAZENDAS)[number
           </span>
         </span>
       }
-      acoes={<span className="numero text-xs text-muted-foreground">{fazenda.areaHa} ha</span>}
+      acoes={
+        <div className="flex items-center gap-2">
+          <span className="numero text-xs text-muted-foreground">{fazenda.areaHa} ha</span>
+          {podeEditar && (
+            <>
+              <button
+                onClick={() => setEditando(true)}
+                className="text-muted-foreground hover:text-primary"
+                title="Editar unidade"
+              >
+                <Pencil className="size-3.5" aria-hidden />
+              </button>
+              <button
+                onClick={() => void excluirUnidade()}
+                className="text-muted-foreground hover:text-risco-critico"
+                title="Excluir unidade"
+              >
+                <Trash2 className="size-3.5" aria-hidden />
+              </button>
+            </>
+          )}
+        </div>
+      }
     >
       <p className="flex items-start gap-1.5 text-xs text-muted-foreground">
         <MapPin className="mt-0.5 size-3 shrink-0" aria-hidden />
-        {regiao ?? "Consultando localização real via Nominatim…"}
+        {regiao ?? `${fazenda.lat.toFixed(4)}, ${fazenda.lon.toFixed(4)}`}
       </p>
 
-      <div className="mt-3 grid grid-cols-1 gap-3 md:grid-cols-2">
-        <div>
-          <p className="mb-1.5 text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">
-            Geofences de demonstração (seed)
+      {/* Frota da unidade */}
+      <div className="mt-3 border-t border-linha pt-3">
+        <div className="mb-1.5 flex items-center justify-between">
+          <p className="flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">
+            <Tractor className="size-3" aria-hidden /> Frota ({frota.length})
           </p>
-          {seed.length === 0 ? (
-            <p className="text-xs text-muted-foreground">Nenhuma.</p>
-          ) : (
-            <ul className="space-y-1">
-              {seed.map((g) => (
-                <li key={g.id} className="flex items-center gap-1.5 text-xs">
-                  <span className="selo selo-simulado">seed</span> {g.nome}
-                </li>
-              ))}
-            </ul>
+          {podeEditar && !novoEquip && (
+            <Botao tamanho="sm" onClick={() => setNovoEquip(true)}>
+              <Plus className="size-3" aria-hidden /> Equipamento
+            </Botao>
           )}
         </div>
-        <div>
-          <p className="mb-1.5 text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">
-            Geofences reais (usadas na ingestão física)
+        {novoEquip && (
+          <div className="mb-2">
+            <FormEquipamento fazendaId={fazenda.id} aoFechar={() => setNovoEquip(false)} />
+          </div>
+        )}
+        {editEquip && (
+          <div className="mb-2">
+            <FormEquipamento
+              fazendaId={fazenda.id}
+              inicial={editEquip}
+              aoFechar={() => setEditEquip(null)}
+            />
+          </div>
+        )}
+        {frota.length === 0 && !novoEquip ? (
+          <p className="text-xs text-muted-foreground">
+            Nenhum equipamento cadastrado nesta unidade.
           </p>
-          {reais.length === 0 ? (
-            <p className="text-xs text-muted-foreground">
-              Nenhuma cadastrada ainda — busque na Overpass abaixo.
-            </p>
-          ) : (
-            <ul className="space-y-1">
-              {reais.map((g) => (
-                <li key={g.id} className="flex items-center justify-between gap-1.5 text-xs">
-                  <span className="flex items-center gap-1.5">
-                    <span className="selo selo-baixo">real</span> {g.nome}
+        ) : (
+          <ul className="space-y-1">
+            {frota.map((e) => {
+              const disp = catalogo.DISPOSITIVOS.find((d) => d.equipamentoId === e.id);
+              return (
+                <li
+                  key={e.id}
+                  className="flex items-center justify-between gap-2 rounded border border-linha bg-superficie px-2 py-1 text-xs"
+                >
+                  <span className="min-w-0 truncate">
+                    {e.nome}
+                    <span className="text-muted-foreground">
+                      {" "}
+                      · {e.modelo || e.tipo}
+                      {e.ano ? ` · ${e.ano}` : ""}
+                    </span>
+                    {disp ? (
+                      <span className="ml-1.5 selo selo-baixo numero">{disp.deviceId}</span>
+                    ) : (
+                      <span className="ml-1.5 selo selo-moderado">sem rastreador</span>
+                    )}
                   </span>
+                  {podeEditar && (
+                    <span className="flex shrink-0 gap-1.5">
+                      <button
+                        onClick={() => setEditEquip(e)}
+                        className="text-muted-foreground hover:text-primary"
+                        title="Editar"
+                      >
+                        <Pencil className="size-3" aria-hidden />
+                      </button>
+                      <button
+                        onClick={() => void excluirMaquina(e.id, e.nome)}
+                        className="text-muted-foreground hover:text-risco-critico"
+                        title="Excluir"
+                      >
+                        <Trash2 className="size-3" aria-hidden />
+                      </button>
+                    </span>
+                  )}
+                </li>
+              );
+            })}
+          </ul>
+        )}
+      </div>
+
+      {/* Geofences */}
+      <div className="mt-3 border-t border-linha pt-3">
+        <p className="mb-1.5 flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">
+          <Droplets className="size-3" aria-hidden /> Corpos d&apos;água mapeados ({reais.length})
+        </p>
+        {reais.length === 0 ? (
+          <p className="text-xs text-muted-foreground">
+            Nenhum ainda. Sem geofence, a distância de água não entra no score e toda avaliação
+            desta unidade sai marcada como degradada.
+          </p>
+        ) : (
+          <ul className="space-y-1">
+            {reais.map((g) => (
+              <li key={g.id} className="flex items-center justify-between gap-1.5 text-xs">
+                <span className="flex min-w-0 items-center gap-1.5">
+                  <span className="selo selo-baixo">{g.fonte}</span>
+                  <span className="truncate">{g.nome}</span>
+                </span>
+                {podeEditar && (
                   <button
                     onClick={() => void remover(g.id)}
-                    className="text-muted-foreground hover:text-risco-critico"
+                    className="shrink-0 text-muted-foreground hover:text-risco-critico"
                     title="Desativar geofence"
                   >
                     <Trash2 className="size-3.5" aria-hidden />
                   </button>
-                </li>
-              ))}
-            </ul>
-          )}
-        </div>
-      </div>
+                )}
+              </li>
+            ))}
+          </ul>
+        )}
 
-      {erro && (
-        <p className="mt-3 rounded-md border border-risco-critico/40 bg-risco-critico-fraco px-3 py-2 text-xs text-risco-critico">
-          {erro}
-        </p>
-      )}
+        {erro && (
+          <p className="mt-2 rounded-md border border-risco-critico/40 bg-risco-critico-fraco px-2 py-1.5 text-[11px] text-risco-critico">
+            {erro}
+          </p>
+        )}
 
-      <div className="mt-3 border-t border-linha pt-3">
-        <Botao tamanho="sm" onClick={() => void buscarNoOverpass()} disabled={buscando}>
-          <Droplets className="size-3.5" aria-hidden />{" "}
-          {buscando ? "Consultando Overpass…" : "Buscar corpos d'água reais (Overpass)"}
-          {!buscando && <RefreshCw className="size-3" aria-hidden />}
-        </Botao>
+        <div className="mt-2">
+          <Botao tamanho="sm" onClick={() => void buscarNoOverpass()} disabled={buscando}>
+            <Droplets className="size-3.5" aria-hidden />{" "}
+            {buscando ? "Consultando Overpass…" : "Buscar corpos d'água reais (Overpass)"}
+            {!buscando && <RefreshCw className="size-3" aria-hidden />}
+          </Botao>
 
-        {candidatos &&
-          (candidatos.length === 0 ? (
-            <p className="mt-2 text-xs text-muted-foreground">
-              Nenhum corpo d'água encontrado num raio de 5 km desta fazenda.
-            </p>
-          ) : (
-            <ul className="mt-2 max-h-48 space-y-1.5 overflow-auto">
-              {candidatos.map((c, i) => (
-                <li
-                  key={i}
-                  className="flex items-center justify-between gap-2 rounded border border-linha bg-superficie px-2 py-1.5 text-xs"
-                >
-                  <span className="min-w-0 truncate">
-                    {c.nome}{" "}
-                    <span className="text-muted-foreground">
-                      · {c.tipo} ·{" "}
-                      {Math.round(distanciaMetros([fazenda.lat, fazenda.lon], [c.lat, c.lon]))} m do
-                      centro
-                    </span>
-                    {c.geometria && <span className="ml-1 selo selo-baixo">polígono real</span>}
-                  </span>
-                  <Botao
-                    tamanho="sm"
-                    onClick={() => void salvarCandidato(c, i)}
-                    disabled={salvandoIdx === i}
+          {candidatos &&
+            (candidatos.length === 0 ? (
+              <p className="mt-2 text-xs text-muted-foreground">
+                Nenhum corpo d&apos;água encontrado num raio de 5 km desta fazenda.
+              </p>
+            ) : (
+              <ul className="mt-2 max-h-48 space-y-1.5 overflow-auto">
+                {candidatos.map((c, i) => (
+                  <li
+                    key={i}
+                    className="flex items-center justify-between gap-2 rounded border border-linha bg-superficie px-2 py-1.5 text-xs"
                   >
-                    <Plus className="size-3" aria-hidden />{" "}
-                    {salvandoIdx === i ? "Salvando…" : "Salvar"}
-                  </Botao>
-                </li>
-              ))}
-            </ul>
-          ))}
+                    <span className="min-w-0 truncate">
+                      {c.nome}{" "}
+                      <span className="text-muted-foreground">
+                        · {c.tipo} ·{" "}
+                        {Math.round(distanciaMetros([fazenda.lat, fazenda.lon], [c.lat, c.lon]))} m
+                        do centro
+                      </span>
+                      {c.geometria && <span className="ml-1 selo selo-baixo">polígono real</span>}
+                    </span>
+                    <Botao
+                      tamanho="sm"
+                      onClick={() => void salvarCandidato(c, i)}
+                      disabled={salvandoIdx === i}
+                    >
+                      <Plus className="size-3" aria-hidden />{" "}
+                      {salvandoIdx === i ? "Salvando…" : "Salvar"}
+                    </Botao>
+                  </li>
+                ))}
+              </ul>
+            ))}
+        </div>
       </div>
     </Painel>
   );
 }
 
+/* ------------------------------------------------------------------ */
+/* Tela                                                                */
+/* ------------------------------------------------------------------ */
+
 function Fazendas() {
+  const estado = useEstado();
+  const catalogo = useCatalogo();
+  const motor = useMotor();
+  const [novoCliente, setNovoCliente] = useState(false);
+  const [editCliente, setEditCliente] = useState<Cliente | null>(null);
+  const [novaFazendaDe, setNovaFazendaDe] = useState<string | null>(null);
+  const [erro, setErro] = useState<string | null>(null);
+
+  const podeEditar = (estado.sessao?.real ?? false) && estado.sessao?.perfil === "admin";
+
+  const removerCliente = async (c: Cliente) => {
+    if (!confirm(`Excluir o cliente "${c.nome}", suas unidades e a frota vinculada?`)) return;
+    try {
+      await excluirCliente({ data: { id: c.id } });
+      await motor?.carregarTudo();
+    } catch (e) {
+      setErro(e instanceof Error ? e.message : "Falha ao excluir cliente.");
+    }
+  };
+
   return (
     <Shell>
       <Cabecalho
-        titulo="Fazendas e unidades"
-        descricao="Unidades do portfólio monitorado. As geofences reais aqui cadastradas — via Overpass API — são as únicas usadas pelo endpoint de ingestão física para calcular distância de água; o simulador continua usando a semente de demonstração."
+        titulo="Clientes, fazendas e frota"
+        descricao="O catálogo real da operação. Tudo cadastrado aqui alimenta o painel, o mapa, o provisionamento e a ingestão de telemetria — não há frota de demonstração no sistema."
+        acoes={
+          podeEditar && !novoCliente ? (
+            <Botao tamanho="sm" variante="primario" onClick={() => setNovoCliente(true)}>
+              <Plus className="size-3.5" aria-hidden /> Novo cliente
+            </Botao>
+          ) : undefined
+        }
       />
-      {catalogo.CLIENTES.map((c) => {
-        const fazendas = catalogo.FAZENDAS.filter((f) => f.clienteId === c.id);
-        return (
-          <div key={c.id} className="mb-6">
-            <h2 className="mb-2 flex items-center gap-2 text-sm font-semibold">
-              {c.nome} <span className="selo selo-neutro">{c.segmento}</span>
-            </h2>
-            {fazendas.length === 0 ? (
-              <Vazio titulo="Sem unidades" descricao="Este cliente não tem fazendas cadastradas." />
-            ) : (
-              <div className="grid grid-cols-1 gap-3 xl:grid-cols-2">
-                {fazendas.map((f) => (
-                  <CartaoFazenda key={f.id} fazenda={f} />
-                ))}
+
+      {!podeEditar && (
+        <p className="mb-3 rounded-md border border-risco-moderado/40 bg-risco-moderado-fraco px-3 py-2 text-xs text-risco-moderado">
+          Cadastro em modo leitura: é necessário entrar com o superadmin real (Supabase) para criar
+          ou alterar clientes, unidades e equipamentos.
+        </p>
+      )}
+
+      {erro && (
+        <p className="mb-3 rounded-md border border-risco-critico/40 bg-risco-critico-fraco px-3 py-2 text-xs text-risco-critico">
+          {erro}
+        </p>
+      )}
+
+      {novoCliente && (
+        <div className="mb-4">
+          <FormCliente aoFechar={() => setNovoCliente(false)} />
+        </div>
+      )}
+
+      {catalogo.CLIENTES.length === 0 && !novoCliente ? (
+        <Vazio
+          titulo="Nenhum cliente cadastrado"
+          descricao="Comece cadastrando o cliente segurado; depois a unidade (com a coordenada da sede) e por fim a frota. Esse é o caminho para o portal sair do zero."
+          acao={
+            podeEditar ? (
+              <Botao tamanho="sm" variante="primario" onClick={() => setNovoCliente(true)}>
+                <Plus className="size-3.5" aria-hidden /> Cadastrar primeiro cliente
+              </Botao>
+            ) : undefined
+          }
+        />
+      ) : (
+        catalogo.CLIENTES.map((c) => {
+          const fazendas = catalogo.FAZENDAS.filter((f) => f.clienteId === c.id);
+          return (
+            <div key={c.id} className="mb-6">
+              <div className="mb-2 flex flex-wrap items-center gap-2">
+                <h2 className="flex items-center gap-2 text-sm font-semibold">
+                  {c.nome}
+                  {c.segmento && <span className="selo selo-neutro">{c.segmento}</span>}
+                  {c.apolice && <span className="selo selo-neutro numero">{c.apolice}</span>}
+                </h2>
+                {podeEditar && (
+                  <span className="flex items-center gap-2">
+                    <button
+                      onClick={() => setEditCliente(editCliente?.id === c.id ? null : c)}
+                      className="text-muted-foreground hover:text-primary"
+                      title="Editar cliente"
+                    >
+                      {editCliente?.id === c.id ? (
+                        <X className="size-3.5" aria-hidden />
+                      ) : (
+                        <Pencil className="size-3.5" aria-hidden />
+                      )}
+                    </button>
+                    <button
+                      onClick={() => void removerCliente(c)}
+                      className="text-muted-foreground hover:text-risco-critico"
+                      title="Excluir cliente"
+                    >
+                      <Trash2 className="size-3.5" aria-hidden />
+                    </button>
+                    <Botao
+                      tamanho="sm"
+                      onClick={() => setNovaFazendaDe(novaFazendaDe === c.id ? null : c.id)}
+                    >
+                      <Plus className="size-3" aria-hidden /> Unidade
+                    </Botao>
+                  </span>
+                )}
               </div>
-            )}
-          </div>
-        );
-      })}
+
+              {editCliente?.id === c.id && (
+                <div className="mb-2">
+                  <FormCliente inicial={c} aoFechar={() => setEditCliente(null)} />
+                </div>
+              )}
+              {novaFazendaDe === c.id && (
+                <div className="mb-2">
+                  <FormFazenda clienteId={c.id} aoFechar={() => setNovaFazendaDe(null)} />
+                </div>
+              )}
+
+              {fazendas.length === 0 ? (
+                <p className="text-xs text-muted-foreground">
+                  Nenhuma unidade cadastrada para este cliente.
+                </p>
+              ) : (
+                <div className="grid grid-cols-1 gap-3 xl:grid-cols-2">
+                  {fazendas.map((f) => (
+                    <CartaoFazenda key={f.id} fazenda={f} podeEditar={podeEditar} />
+                  ))}
+                </div>
+              )}
+            </div>
+          );
+        })
+      )}
     </Shell>
   );
 }

@@ -1,8 +1,7 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { useEffect, useMemo, useState } from "react";
 import { Route as RotaIcone } from "lucide-react";
-import { useEstado } from "@/app/estado";
-import { catalogo } from "@/dominio/motor";
+import { useCatalogo, useEstado } from "@/app/estado";
 import { Shell, Cabecalho } from "@/componentes/layout";
 import { Painel, Campo, Vazio, Botao } from "@/componentes/comuns";
 import { SeloRisco, SeloOnline, SeloSimulado } from "@/componentes/selos";
@@ -30,6 +29,7 @@ export const Route = createFileRoute("/mapa")({
 
 function Mapa() {
   const estado = useEstado();
+  const catalogo = useCatalogo();
   const [sel, setSel] = useState<string | null>(null);
   const [rota, setRota] = useState<{
     pontos: Array<[number, number]>;
@@ -81,7 +81,6 @@ function Mapa() {
       <Cabecalho
         titulo="Mapa operacional"
         descricao="Geofences de corpo d'água, posição do equipamento e faixa de risco. Posições em fallback (sem fix GPS válido) aparecem com contorno tracejado."
-        acoes={<SeloSimulado />}
       />
       <div className="grade-12">
         <div className="col-span-12 lg:col-span-8">
@@ -95,7 +94,7 @@ function Mapa() {
               altura={620}
               tileUrl={estado.configMapa.tileUrl}
               atribuicao={estado.configMapa.atribuicao}
-              rota={rota?.pontos}
+              {...(rota?.pontos ? { rota: rota.pontos } : {})}
             />
           </Painel>
         </div>

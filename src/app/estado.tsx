@@ -9,8 +9,7 @@ import {
 } from "react";
 import { useNavigate } from "@tanstack/react-router";
 import { toast } from "sonner";
-import { Motor, catalogo, type EstadoApp } from "@/dominio/motor";
-import { obterClima } from "@/dominio/ambiente.functions";
+import { Motor, type CatalogoReal, type EstadoApp } from "@/dominio/motor";
 import { lerPoliticas } from "@/lib/admin.functions";
 import { obterConfigMapa } from "@/dominio/mapa.functions";
 import { supabase } from "@/integrations/supabase/client";
@@ -23,11 +22,18 @@ function obterMotor() {
   return instancia;
 }
 
+const CATALOGO_SSR: CatalogoReal = {
+  clientes: [],
+  fazendas: [],
+  equipamentos: [],
+  dispositivos: [],
+  geofences: [],
+};
+
 const ESTADO_SSR: EstadoApp = {
   pronto: false,
-  modo: "simulado",
-  rodando: false,
-  tick: 0,
+  carregando: false,
+  erroCarga: null,
   sessao: null,
   politicas: {
     limiarModerado: 35,
@@ -41,6 +47,7 @@ const ESTADO_SSR: EstadoApp = {
     silenciarDegradado: false,
   },
   ambientes: {},
+  catalogo: CATALOGO_SSR,
   estados: [],
   alertas: [],
   acoesIA: [],
@@ -49,7 +56,6 @@ const ESTADO_SSR: EstadoApp = {
   resumoIA: null,
   checkins: [],
   integracoes: [],
-  cenariosAtivos: [],
   configMapa: {
     tileUrl: "https://tile.openstreetmap.org/{z}/{x}/{y}.png",
     atribuicao: "© OpenStreetMap contributors",
@@ -62,8 +68,7 @@ export function ProvedorEstado({ children }: { children: ReactNode }) {
   if (typeof window !== "undefined" && !motorRef.current) motorRef.current = obterMotor();
   const motor = motorRef.current;
   const navigate = useNavigate();
-  // Precisa ser reativo aqui (não só `motor.estado` lido uma vez) para que o efeito
-  // de políticas/config de mapa abaixo dispare quando a sessão real muda.
+  // Reativo: os efeitos de sessão real abaixo disparam quando o login acontece.
   const sessaoReal = useSyncExternalStore(
     motor ? motor.subscribe : () => () => {},
     motor ? () => motor.getSnapshot().sessao?.real ?? false : () => false,
@@ -73,16 +78,11 @@ export function ProvedorEstado({ children }: { children: ReactNode }) {
   useEffect(() => {
     if (!motor) return;
     motor.restaurar();
-    motor.iniciarRelogio(6000);
-    return () => motor.pararRelogio();
   }, [motor]);
 
   // Sessão real: nunca confiar só no que ficou salvo em localStorage. Ao carregar,
   // confirma contra o Supabase; se não houver sessão real ativa, encerra a local.
-  // Também escuta o fim da sessão (logout em outra aba, token expirado etc.).
-  // Só toca em sessões `real` (Supabase). A sessão de acesso local não depende
-  // do Supabase e precisa sobreviver justamente quando ele está indisponível —
-  // por isso todo este bloco é tolerante a falha do cliente Supabase.
+  // Só toca em sessões `real` (Supabase) — a de acesso local sobrevive sem ele.
   useEffect(() => {
     if (!motor) return;
     let vivo = true;
@@ -106,14 +106,12 @@ export function ProvedorEstado({ children }: { children: ReactNode }) {
     }
   }, [motor]);
 
-  // Notificação em tempo real de alertas reais (alertas_campo) para quem estiver logado.
-  // Fase 1 do plano de notificação: sem fila/push externo, usa o Realtime do Supabase
-  // (já é dependência via @supabase/supabase-js) — filtra por fazendas_permitidas da
-  // sessão atual, então "quem recebe" segue os papéis já existentes, não algo hardcoded.
+  // Notificação em tempo real de alertas para quem estiver logado, filtrada
+  // pelas fazendas permitidas da sessão — o dado em si entra pelo canal do motor.
   useEffect(() => {
     if (!motor || !sessaoReal) return;
     const canal = supabase
-      .channel("alertas-campo-realtime")
+      .channel("alertas-campo-toast")
       .on(
         "postgres_changes",
         { event: "INSERT", schema: "public", table: "alertas_campo" },
@@ -143,44 +141,6 @@ export function ProvedorEstado({ children }: { children: ReactNode }) {
       void supabase.removeChannel(canal);
     };
   }, [motor, sessaoReal, navigate]);
-
-  // Enriquecimento ambiental real por célula geográfica (uma consulta por fazenda / 15 min).
-  useEffect(() => {
-    if (!motor) return;
-    let vivo = true;
-    const carregar = async () => {
-      for (const f of catalogo.FAZENDAS) {
-        try {
-          const c = await obterClima({ data: { lat: f.lat, lon: f.lon } });
-          if (!vivo) return;
-          motor.definirAmbiente(f.id, {
-            fazendaId: f.id,
-            precipitacao1hMm: c.precipitacao1hMm,
-            precipitacao24hMm: c.precipitacao24hMm,
-            umidadeSoloPct: c.umidadeSoloPct,
-            ventoKmh: c.ventoKmh,
-            temperaturaC: c.temperaturaC,
-            fonte: {
-              fonte: c.fonte,
-              coletadoEm: c.coletadoEm,
-              idadeSegundos: c.idadeSegundos,
-              cache: c.cache,
-              celula: c.celula,
-            },
-            degradado: c.degradado,
-          });
-        } catch {
-          // Fallback já é sintético e marcado como degradado — nunca "favorável" silencioso.
-        }
-      }
-    };
-    void carregar();
-    const t = setInterval(carregar, 15 * 60 * 1000);
-    return () => {
-      vivo = false;
-      clearInterval(t);
-    };
-  }, [motor]);
 
   // Políticas de risco e configuração de mapa persistidas no servidor — só carregam
   // com sessão real ativa (as serverFn exigem autenticação); sem sessão, mantém padrão local.
@@ -223,17 +183,35 @@ export function useEstado(): EstadoApp {
   );
 }
 
+/**
+ * Catálogo real reativo, no formato de dicionário que as telas consomem.
+ * Substitui o antigo catálogo estático de seed — os arrays começam vazios e
+ * são preenchidos pela carga do banco.
+ */
 export function useCatalogo() {
-  return catalogo;
+  const e = useEstado();
+  return useMemo(
+    () => ({
+      CLIENTES: e.catalogo.clientes,
+      FAZENDAS: e.catalogo.fazendas,
+      EQUIPAMENTOS: e.catalogo.equipamentos,
+      DISPOSITIVOS: e.catalogo.dispositivos,
+      GEOFENCES: e.catalogo.geofences,
+    }),
+    [e.catalogo],
+  );
 }
 
 /** Escopo do usuário atual: fazendas permitidas + fazenda selecionada. */
 export function useEscopo() {
   const e = useEstado();
   return useMemo(() => {
-    const permitidas = e.sessao?.usuario.fazendasPermitidas ?? [];
-    const fazendaId = e.sessao?.fazendaId ?? permitidas[0] ?? "faz-1";
-    const equipamentos = catalogo.EQUIPAMENTOS.filter((x) => permitidas.includes(x.fazendaId));
+    const todas = e.catalogo.fazendas.map((f) => f.id);
+    const restritas = e.sessao?.usuario.fazendasPermitidas ?? [];
+    // Lista vazia = acesso a todas (admin/analista) — restrição só quando declarada.
+    const permitidas = restritas.length ? restritas : todas;
+    const fazendaId = e.sessao?.fazendaId || permitidas[0] || "";
+    const equipamentos = e.catalogo.equipamentos.filter((x) => permitidas.includes(x.fazendaId));
     return { permitidas, fazendaId, equipamentos, sessao: e.sessao };
-  }, [e.sessao]);
+  }, [e.catalogo, e.sessao]);
 }

@@ -1,8 +1,7 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { useState } from "react";
 import { Check, X, Clock } from "lucide-react";
-import { useEstado, useMotor, useEscopo } from "@/app/estado";
-import { catalogo } from "@/dominio/motor";
+import { useCatalogo, useEscopo, useEstado, useMotor } from "@/app/estado";
 import { Shell, Cabecalho } from "@/componentes/layout";
 import { Painel, Vazio, Botao, dataHora, baixarCSV } from "@/componentes/comuns";
 import { SeloIA } from "@/componentes/selos";
@@ -38,6 +37,7 @@ const FILTROS: Array<{ id: AcaoIA["estado"] | "todas"; rotulo: string }> = [
 
 function Inbox() {
   const estado = useEstado();
+  const catalogo = useCatalogo();
   const motor = useMotor();
   const { equipamentos } = useEscopo();
   const [filtro, setFiltro] = useState<AcaoIA["estado"] | "todas">("pendente");

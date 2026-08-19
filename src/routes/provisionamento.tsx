@@ -1,9 +1,9 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { useState } from "react";
 import { AlertTriangle, Copy, KeyRound, Wrench } from "lucide-react";
+import { useCatalogo, useMotor } from "@/app/estado";
 import { Shell, Cabecalho } from "@/componentes/layout";
-import { Painel, Botao } from "@/componentes/comuns";
-import { catalogo } from "@/dominio/motor";
+import { Painel, Botao, Vazio } from "@/componentes/comuns";
 import { provisionarDispositivo } from "@/lib/admin.functions";
 
 export const Route = createFileRoute("/provisionamento")({
@@ -26,8 +26,10 @@ export const Route = createFileRoute("/provisionamento")({
 });
 
 function Provisionamento() {
+  const catalogo = useCatalogo();
+  const motor = useMotor();
   const [deviceId, setDeviceId] = useState("");
-  const [equipamentoId, setEquipamentoId] = useState(catalogo.EQUIPAMENTOS[0]?.id ?? "");
+  const [equipamentoId, setEquipamentoId] = useState("");
   const [apelido, setApelido] = useState("");
   const [firmware, setFirmware] = useState("REV J");
   const [intervalo, setIntervalo] = useState(10);
@@ -45,18 +47,22 @@ function Provisionamento() {
   const [erro, setErro] = useState<string | null>(null);
   const [enviando, setEnviando] = useState(false);
 
-  const equipamento = catalogo.EQUIPAMENTOS.find((e) => e.id === equipamentoId);
+  // Sem seleção explícita, assume o primeiro da frota — que só existe depois do
+  // catálogo carregar, por isso o estado inicial é vazio e não o índice zero.
+  const equipamento =
+    catalogo.EQUIPAMENTOS.find((e) => e.id === equipamentoId) ?? catalogo.EQUIPAMENTOS[0];
   const fazendaId = equipamento?.fazendaId ?? "";
 
   const provisionar = async () => {
     setErro(null);
     if (!deviceId.trim()) return setErro("Informe o identificador do dispositivo (deviceId).");
+    if (!equipamento) return setErro("Cadastre ao menos um equipamento em /fazendas antes.");
     setEnviando(true);
     try {
       const r = await provisionarDispositivo({
         data: {
           deviceId: deviceId.trim(),
-          equipamentoId,
+          equipamentoId: equipamento.id,
           fazendaId,
           apelido,
           firmware,
@@ -73,6 +79,7 @@ function Provisionamento() {
       });
       setToken(r.token);
       setDeviceIdCriado(deviceId.trim());
+      await motor?.carregarTudo();
     } catch (e) {
       setErro(e instanceof Error ? e.message : "Falha ao provisionar dispositivo.");
     } finally {
@@ -122,17 +129,29 @@ function Provisionamento() {
             </label>
             <label className="block text-xs text-muted-foreground">
               Equipamento vinculado
-              <select
-                value={equipamentoId}
-                onChange={(e) => setEquipamentoId(e.target.value)}
-                className="mt-1 h-9 w-full rounded-md border border-input bg-superficie px-2 text-sm"
-              >
-                {catalogo.EQUIPAMENTOS.map((e) => (
-                  <option key={e.id} value={e.id}>
-                    {e.nome} · {catalogo.FAZENDAS.find((f) => f.id === e.fazendaId)?.nome}
-                  </option>
-                ))}
-              </select>
+              {catalogo.EQUIPAMENTOS.length === 0 ? (
+                <Vazio
+                  titulo="Nenhum equipamento cadastrado"
+                  descricao="O rastreador precisa estar vinculado a um equipamento real para que a telemetria saiba a que máquina e fazenda pertence."
+                  acao={
+                    <Link to="/fazendas" className="selo selo-neutro">
+                      Cadastrar frota
+                    </Link>
+                  }
+                />
+              ) : (
+                <select
+                  value={equipamento?.id ?? ""}
+                  onChange={(e) => setEquipamentoId(e.target.value)}
+                  className="mt-1 h-9 w-full rounded-md border border-input bg-superficie px-2 text-sm"
+                >
+                  {catalogo.EQUIPAMENTOS.map((e) => (
+                    <option key={e.id} value={e.id}>
+                      {e.nome} · {catalogo.FAZENDAS.find((f) => f.id === e.fazendaId)?.nome ?? "—"}
+                    </option>
+                  ))}
+                </select>
+              )}
             </label>
             <label className="block text-xs text-muted-foreground">
               Apelido (opcional)

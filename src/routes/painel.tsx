@@ -1,12 +1,12 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { useMemo, useState } from "react";
 import { Activity, AlertTriangle, Bot, Gauge, Signal, Sparkles, TriangleAlert } from "lucide-react";
-import { useEstado } from "@/app/estado";
-import { catalogo } from "@/dominio/motor";
+import { useCatalogo, useEscopo, useEstado } from "@/app/estado";
 import { priorizar } from "@/dominio/ia";
 import { Shell, Cabecalho } from "@/componentes/layout";
 import { KPI, Painel, Vazio, EsqueletoPainel, Botao, tempoRelativo } from "@/componentes/comuns";
-import { SeloRisco, SeloIA, SeloDegradado, SeloSimulado, SeloOnline } from "@/componentes/selos";
+import { SeloRisco, SeloIA, SeloDegradado, SeloOnline } from "@/componentes/selos";
+import { EstadoInicial } from "@/componentes/estado-inicial";
 import { MapaOperacional } from "@/componentes/mapa";
 import { MiniLinha } from "@/componentes/graficos";
 import { RailIA } from "@/componentes/rail-ia";
@@ -34,17 +34,13 @@ export const Route = createFileRoute("/painel")({
 
 function Painel_() {
   const estado = useEstado();
+  const catalogo = useCatalogo();
+  const { permitidas, equipamentos } = useEscopo();
   const [selecionado, setSelecionado] = useState<string | null>(null);
   const [resumoIA, setResumoIA] = useState<ResultadoIA | null>(null);
   const [gerandoIA, setGerandoIA] = useState(false);
-  const permitidas =
-    estado.sessao?.usuario.fazendasPermitidas ?? catalogo.FAZENDAS.map((f) => f.id);
 
-  const equipamentos = useMemo(
-    () => catalogo.EQUIPAMENTOS.filter((e) => permitidas.includes(e.fazendaId)),
-    [permitidas],
-  );
-  const ids = new Set(equipamentos.map((e) => e.id));
+  const ids = useMemo(() => new Set(equipamentos.map((e) => e.id)), [equipamentos]);
   const estados = estado.estados.filter((e) => ids.has(e.equipamentoId));
   const alertas = estado.alertas.filter((a) => ids.has(a.equipamentoId));
   const fazendas = catalogo.FAZENDAS.filter((f) => permitidas.includes(f.id));
@@ -61,12 +57,12 @@ function Painel_() {
   const integOk = estado.integracoes.filter((i) => i.status === "ok").length;
   const prioridade = priorizar(estados, equipamentos, alertas);
 
-  if (!estado.pronto) {
+  if (!estado.pronto && estado.carregando) {
     return (
       <Shell>
         <Cabecalho
           titulo="Dashboard operacional"
-          descricao="Preparando o motor de risco e o primeiro ciclo de telemetria…"
+          descricao="Carregando frota, telemetria e alertas do banco…"
         />
         <div className="grade-12">
           <div className="col-span-12 painel">
@@ -83,6 +79,20 @@ function Painel_() {
     );
   }
 
+  // Portal recém-instalado: em vez de um dashboard de zeros sem explicação,
+  // mostra exatamente o que falta configurar e o caminho de cada passo.
+  if (!estados.length) {
+    return (
+      <Shell>
+        <Cabecalho
+          titulo="Dashboard operacional"
+          descricao="Nenhuma telemetria recebida ainda — o painel liga sozinho assim que o primeiro pacote chegar."
+        />
+        <EstadoInicial />
+      </Shell>
+    );
+  }
+
   return (
     <Shell rail={<RailIA />}>
       <Cabecalho
@@ -90,7 +100,6 @@ function Painel_() {
         descricao="Primeira dobra com visão executiva da frota. Ordenação por risco, mapa com corpos d'água e recomendações proativas da IA no rail à direita."
         acoes={
           <>
-            <SeloSimulado />
             <Link to="/mapa" className="selo selo-neutro">
               Abrir mapa completo
             </Link>
@@ -136,7 +145,7 @@ function Painel_() {
           valor={media}
           tom={media >= 60 ? "alto" : media >= 35 ? "moderado" : "baixo"}
           icone={<Gauge className="size-4 text-muted-foreground" />}
-          detalhe="Modelo sintético"
+          detalhe={`${estados.length} máquina(s) reportando`}
         />
         <KPI
           rotulo="Saúde das integrações"

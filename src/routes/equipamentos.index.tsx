@@ -2,8 +2,7 @@ import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { useMemo } from "react";
 import { Download } from "lucide-react";
 import { z } from "zod";
-import { useEstado } from "@/app/estado";
-import { catalogo } from "@/dominio/motor";
+import { useCatalogo, useEstado } from "@/app/estado";
 import { Shell, Cabecalho } from "@/componentes/layout";
 import { Painel, Vazio, Botao, baixarCSV, tempoRelativo } from "@/componentes/comuns";
 import { SeloRisco, SeloOnline, SeloSimulado } from "@/componentes/selos";
@@ -37,6 +36,7 @@ export const Route = createFileRoute("/equipamentos/")({
 
 function Equipamentos() {
   const estado = useEstado();
+  const catalogo = useCatalogo();
   const navigate = useNavigate({ from: "/equipamentos/" });
   const f = Route.useSearch();
   const permitidas = estado.sessao?.usuario.fazendasPermitidas ?? [];

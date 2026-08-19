@@ -1,7 +1,6 @@
 import { Link } from "@tanstack/react-router";
 import { Check, X, TrendingUp, Layers, ShieldQuestion } from "lucide-react";
-import { useEstado, useMotor } from "@/app/estado";
-import { catalogo } from "@/dominio/motor";
+import { useEscopo, useEstado, useMotor } from "@/app/estado";
 import { Painel, Vazio, Botao, tempoRelativo } from "./comuns";
 import { SeloDegradado } from "./selos";
 import type { AcaoIA } from "@/dominio/tipos";
@@ -19,10 +18,8 @@ const ICONE: Record<AcaoIA["tipo"], typeof Check> = {
 export function RailIA({ equipamentoId, limite = 6 }: { equipamentoId?: string; limite?: number }) {
   const estado = useEstado();
   const motor = useMotor();
-  const permitidas = estado.sessao?.usuario.fazendasPermitidas ?? [];
-  const idsEscopo = new Set(
-    catalogo.EQUIPAMENTOS.filter((e) => permitidas.includes(e.fazendaId)).map((e) => e.id),
-  );
+  const { equipamentos } = useEscopo();
+  const idsEscopo = new Set(equipamentos.map((e) => e.id));
 
   const acoes = estado.acoesIA
     .filter((a) =>
@@ -88,7 +85,7 @@ export function RailIA({ equipamentoId, limite = 6 }: { equipamentoId?: string; 
           <div className="divide-y divide-linha/60">
             {acoes.map((a) => {
               const Icone = ICONE[a.tipo];
-              const eq = catalogo.EQUIPAMENTOS.find((x) => x.id === a.equipamentoId);
+              const eq = equipamentos.find((x) => x.id === a.equipamentoId);
               return (
                 <article key={a.id} className="px-3 py-2.5">
                   <div className="flex items-start gap-2">

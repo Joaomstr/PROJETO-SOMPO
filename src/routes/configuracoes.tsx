@@ -150,7 +150,11 @@ function Configuracoes() {
     setSalvando((s) => ({ ...s, [chave]: true }));
     try {
       await salvarConfiguracao({
-        data: { chave, valor: edicoes[chave] ?? {}, ativo: ativos[chave] },
+        data: {
+          chave,
+          valor: edicoes[chave] ?? {},
+          ...(ativos[chave] === undefined ? {} : { ativo: ativos[chave] }),
+        },
       });
       if (chave === "osm_tiles" || chave === "osrm") {
         // Config de mapa é lida por todos ao entrar; atualiza já na sessão atual.

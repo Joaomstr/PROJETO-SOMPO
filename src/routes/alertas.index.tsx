@@ -1,17 +1,13 @@
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
-import { useEffect, useMemo, useState } from "react";
+import { useMemo } from "react";
 import { Download } from "lucide-react";
 import { z } from "zod";
-import { useEstado, useMotor } from "@/app/estado";
-import { catalogo } from "@/dominio/motor";
+import { useCatalogo, useEscopo, useEstado, useMotor } from "@/app/estado";
 import { Shell, Cabecalho } from "@/componentes/layout";
 import { Painel, Vazio, Botao, baixarCSV, dataHora, tempoRelativo } from "@/componentes/comuns";
 import { SeloDegradado, SeloSeveridade, SeloOrigem } from "@/componentes/selos";
 import { RailIA } from "@/componentes/rail-ia";
-import { listarAlertasReais, atualizarAlertaReal } from "@/dominio/alertas.functions";
 import type { Alerta } from "@/dominio/tipos";
-
-type AlertaReal = Awaited<ReturnType<typeof listarAlertasReais>>[number];
 
 const busca = z.object({
   severidade: z.string().optional(),
@@ -43,63 +39,29 @@ export const Route = createFileRoute("/alertas/")({
 function Alertas() {
   const estado = useEstado();
   const motor = useMotor();
+  const catalogo = useCatalogo();
+  const { permitidas, equipamentos } = useEscopo();
   const navigate = useNavigate({ from: "/alertas/" });
   const filtros = Route.useSearch();
 
-  const [alertasReais, setAlertasReais] = useState<AlertaReal[]>([]);
-  const [carregandoReais, setCarregandoReais] = useState(true);
-  const [erroReais, setErroReais] = useState<string | null>(null);
-  const [atualizandoReal, setAtualizandoReal] = useState<string | null>(null);
-
-  const carregarAlertasReais = async () => {
-    try {
-      setAlertasReais(await listarAlertasReais({ data: { limite: 100 } }));
-      setErroReais(null);
-    } catch (e) {
-      setErroReais(e instanceof Error ? e.message : "Falha ao carregar alertas reais.");
-    } finally {
-      setCarregandoReais(false);
-    }
-  };
-
-  useEffect(() => {
-    void carregarAlertasReais();
-    const t = setInterval(() => void carregarAlertasReais(), 30000);
-    return () => clearInterval(t);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
-
-  const marcarAlertaReal = async (
-    id: string,
-    estadoNovo: string,
-    classificacao?: string | null,
-  ) => {
-    setAtualizandoReal(id);
-    try {
-      await atualizarAlertaReal({ data: { id, estado: estadoNovo, classificacao } });
-      await carregarAlertasReais();
-    } catch (e) {
-      setErroReais(e instanceof Error ? e.message : "Falha ao atualizar alerta.");
-    } finally {
-      setAtualizandoReal(null);
-    }
-  };
-
-  const permitidas = estado.sessao?.usuario.fazendasPermitidas ?? [];
-  const escopo = useMemo(
-    () => catalogo.EQUIPAMENTOS.filter((e) => permitidas.includes(e.fazendaId)),
-    [permitidas],
-  );
-  const ids = new Set(escopo.map((e) => e.id));
+  // Uma única fila: os alertas do motor SÃO os de `alertas_campo`, carregados na
+  // sessão e atualizados por Realtime. Antes havia duas tabelas na tela (uma
+  // simulada em memória, outra real) — o operador tinha que saber qual olhar.
+  const idsEscopo = useMemo(() => new Set(equipamentos.map((e) => e.id)), [equipamentos]);
+  const fazendasPermitidas = useMemo(() => new Set(permitidas), [permitidas]);
 
   const lista = estado.alertas
-    .filter((a) => ids.has(a.equipamentoId))
+    // Alerta de dispositivo ainda sem equipamento cadastrado não pode sumir da fila.
+    .filter((a) => !a.equipamentoId || idsEscopo.has(a.equipamentoId) || !a.fazendaId)
+    .filter(
+      (a) => !a.fazendaId || fazendasPermitidas.size === 0 || fazendasPermitidas.has(a.fazendaId),
+    )
     .filter((a) => !filtros.severidade || a.severidade === filtros.severidade)
     .filter((a) => !filtros.estado || a.estado === filtros.estado)
     .filter((a) => !filtros.fazenda || a.fazendaId === filtros.fazenda)
     .filter((a) => {
       if (!filtros.q) return true;
-      const eq = catalogo.EQUIPAMENTOS.find((e) => e.id === a.equipamentoId);
+      const eq = equipamentos.find((e) => e.id === a.equipamentoId);
       return `${a.titulo} ${a.contexto} ${eq?.nome ?? ""}`
         .toLowerCase()
         .includes(filtros.q.toLowerCase());
@@ -120,16 +82,17 @@ function Alertas() {
     <Shell rail={<RailIA />}>
       <Cabecalho
         titulo="Centro de alertas"
-        descricao="Filtros são refletidos na URL e podem ser compartilhados com a equipe. Alertas correlatos são agrupados por fazenda e severidade quando a política de agrupamento está ativa."
+        descricao="Alertas abertos pela ingestão de telemetria, em tempo real. Filtros são refletidos na URL e podem ser compartilhados com a equipe."
         acoes={
           <Botao
             tamanho="sm"
+            disabled={lista.length === 0}
             onClick={() =>
               baixarCSV(
                 "alertas.csv",
                 lista.map((a) => ({
                   id: a.id,
-                  equipamento: catalogo.EQUIPAMENTOS.find((e) => e.id === a.equipamentoId)?.nome,
+                  equipamento: equipamentos.find((e) => e.id === a.equipamentoId)?.nome ?? "",
                   severidade: a.severidade,
                   estado: a.estado,
                   criado_em: a.criadoEm,
@@ -204,7 +167,8 @@ function Alertas() {
               const faz = catalogo.FAZENDAS.find((f) => f.id === fid);
               return (
                 <span key={chave} className="selo selo-neutro">
-                  {faz?.nome} · {sev} · <span className="numero">{itens.length}</span>
+                  {faz?.nome ?? "sem unidade"} · {sev} ·{" "}
+                  <span className="numero">{itens.length}</span>
                 </span>
               );
             })}
@@ -215,12 +179,26 @@ function Alertas() {
       <Painel titulo="Alertas" semCorpo>
         {lista.length === 0 ? (
           <Vazio
-            titulo="Nenhum alerta corresponde aos filtros"
-            descricao="Ajuste a busca ou limpe os filtros. Se nenhum alerta existir, a operação está dentro dos limiares configurados."
+            titulo={
+              estado.alertas.length
+                ? "Nenhum alerta corresponde aos filtros"
+                : "Nenhum alerta aberto"
+            }
+            descricao={
+              estado.alertas.length
+                ? "Ajuste a busca ou limpe os filtros."
+                : "Assim que um rastreador provisionado enviar telemetria de risco alto ou crítico, o alerta aparece aqui — em tempo real, sem recarregar a página."
+            }
             acao={
-              <Botao tamanho="sm" onClick={() => void navigate({ search: {} })}>
-                Limpar filtros
-              </Botao>
+              estado.alertas.length ? (
+                <Botao tamanho="sm" onClick={() => void navigate({ search: {} })}>
+                  Limpar filtros
+                </Botao>
+              ) : (
+                <Link to="/provisionamento" className="selo selo-neutro">
+                  Provisionar rastreador
+                </Link>
+              )
             }
           />
         ) : (
@@ -234,13 +212,14 @@ function Alertas() {
                   <th>Contexto</th>
                   <th>Recomendação</th>
                   <th>Criado</th>
+                  <th>Origem</th>
                   <th>Estado</th>
                   <th>Ações</th>
                 </tr>
               </thead>
               <tbody>
                 {lista.map((a) => {
-                  const eq = catalogo.EQUIPAMENTOS.find((e) => e.id === a.equipamentoId);
+                  const eq = equipamentos.find((e) => e.id === a.equipamentoId);
                   return (
                     <tr key={a.id} className={a.degradado ? "faixa-simulada" : undefined}>
                       <td>
@@ -260,7 +239,7 @@ function Alertas() {
                           </div>
                         )}
                       </td>
-                      <td>{eq?.nome}</td>
+                      <td>{eq?.nome ?? a.equipamentoId ?? "—"}</td>
                       <td
                         className="max-w-[320px] truncate text-muted-foreground"
                         title={a.contexto}
@@ -275,6 +254,9 @@ function Alertas() {
                         {tempoRelativo(a.criadoEm)}
                       </td>
                       <td>
+                        <SeloOrigem origem={a.origem} />
+                      </td>
+                      <td>
                         <span className="selo selo-neutro">{a.estado}</span>
                       </td>
                       <td>
@@ -283,7 +265,7 @@ function Alertas() {
                             <Botao
                               tamanho="sm"
                               onClick={() =>
-                                motor?.atualizarAlerta(
+                                void motor?.atualizarAlerta(
                                   a.id,
                                   { estado: "reconhecido" },
                                   "Alerta reconhecido",
@@ -297,7 +279,7 @@ function Alertas() {
                             tamanho="sm"
                             variante="fantasma"
                             onClick={() =>
-                              motor?.atualizarAlerta(
+                              void motor?.atualizarAlerta(
                                 a.id,
                                 { estado: "descartado", classificacao: "falso_positivo" },
                                 "Classificado como falso positivo",
@@ -316,103 +298,6 @@ function Alertas() {
           </div>
         )}
       </Painel>
-
-      <div className="mt-4">
-        <Painel
-          titulo="Alertas reais recebidos de campo"
-          semCorpo
-          acoes={
-            carregandoReais ? undefined : (
-              <span className="numero selo selo-baixo">{alertasReais.length}</span>
-            )
-          }
-        >
-          {erroReais && (
-            <p className="m-3 rounded-md border border-risco-critico/40 bg-risco-critico-fraco px-3 py-2 text-xs text-risco-critico">
-              {erroReais}
-            </p>
-          )}
-          {carregandoReais ? (
-            <p className="p-4 text-sm text-muted-foreground">Carregando…</p>
-          ) : alertasReais.length === 0 ? (
-            <Vazio
-              titulo="Nenhum alerta real ainda"
-              descricao="Assim que um rastreador provisionado enviar telemetria de risco alto ou crítico para /api/public/telemetria, o alerta aparece aqui — em tempo real, se você estiver com o app aberto."
-            />
-          ) : (
-            <div className="overflow-x-auto">
-              <table className="tabela">
-                <thead>
-                  <tr>
-                    <th>Severidade</th>
-                    <th>Título</th>
-                    <th>Dispositivo</th>
-                    <th>Contexto</th>
-                    <th>Criado</th>
-                    <th>Origem</th>
-                    <th>Estado</th>
-                    <th>Ações</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {alertasReais.map((a) => (
-                    <tr key={a.id} className={a.degradado ? "faixa-simulada" : undefined}>
-                      <td>
-                        <SeloSeveridade s={a.severidade as Alerta["severidade"]} />
-                      </td>
-                      <td className="max-w-[220px] truncate" title={a.titulo}>
-                        {a.titulo}
-                      </td>
-                      <td className="numero">{a.device_id}</td>
-                      <td
-                        className="max-w-[280px] truncate text-muted-foreground"
-                        title={a.contexto}
-                      >
-                        {a.contexto}
-                      </td>
-                      <td
-                        className="whitespace-nowrap text-muted-foreground"
-                        title={dataHora(a.criado_em)}
-                      >
-                        {tempoRelativo(a.criado_em)}
-                      </td>
-                      <td>
-                        <SeloOrigem origem="real" />
-                      </td>
-                      <td>
-                        <span className="selo selo-neutro">{a.estado}</span>
-                      </td>
-                      <td>
-                        <div className="flex gap-1">
-                          {a.estado === "novo" && (
-                            <Botao
-                              tamanho="sm"
-                              disabled={atualizandoReal === a.id}
-                              onClick={() => void marcarAlertaReal(a.id, "reconhecido")}
-                            >
-                              Reconhecer
-                            </Botao>
-                          )}
-                          <Botao
-                            tamanho="sm"
-                            variante="fantasma"
-                            disabled={atualizandoReal === a.id}
-                            onClick={() =>
-                              void marcarAlertaReal(a.id, "descartado", "falso_positivo")
-                            }
-                          >
-                            Falso positivo
-                          </Botao>
-                        </div>
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-          )}
-        </Painel>
-      </div>
     </Shell>
   );
 }

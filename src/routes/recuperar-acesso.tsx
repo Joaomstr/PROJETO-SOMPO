@@ -33,9 +33,10 @@ function Recuperar() {
     setCarregando(true);
     setErro(null);
     try {
-      const { error } = await supabase.auth.resetPasswordForEmail(email, {
-        redirectTo: typeof window !== "undefined" ? `${window.location.origin}/` : undefined,
-      });
+      const { error } = await supabase.auth.resetPasswordForEmail(
+        email,
+        typeof window !== "undefined" ? { redirectTo: `${window.location.origin}/` } : {},
+      );
       if (error) throw error;
       setEnviado(true);
     } catch (e) {

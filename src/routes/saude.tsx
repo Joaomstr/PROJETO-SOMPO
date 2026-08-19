@@ -1,8 +1,7 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { useEffect, useState } from "react";
 import { Activity, Wifi, Database, Cpu } from "lucide-react";
-import { useEstado } from "@/app/estado";
-import { catalogo } from "@/dominio/motor";
+import { useCatalogo, useEstado } from "@/app/estado";
 import { Shell, Cabecalho } from "@/componentes/layout";
 import { Painel, KPI, Botao, Campo, tempoRelativo, dataHora } from "@/componentes/comuns";
 import { obterClima } from "@/dominio/ambiente.functions";
@@ -28,6 +27,7 @@ export const Route = createFileRoute("/saude")({
 
 function Saude() {
   const estado = useEstado();
+  const catalogo = useCatalogo();
   const [ping, setPing] = useState<{ ms: number; detalhe: string; erro?: boolean } | null>(null);
   const [testando, setTestando] = useState(false);
 
@@ -94,11 +94,11 @@ function Saude() {
           detalhe="Consultas ambientais reaproveitadas"
         />
         <KPI
-          rotulo="Ciclos executados"
-          valor={estado.tick}
+          rotulo="Pacotes em memória"
+          valor={estado.telemetriaRecente.length}
           tom="ia"
           icone={<Cpu className="size-4 text-ia" />}
-          detalhe={estado.rodando ? "Relógio ativo" : "Relógio pausado"}
+          detalhe={estado.carregando ? "Sincronizando…" : "Atualizado por Realtime"}
         />
       </div>
 

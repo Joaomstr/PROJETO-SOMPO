@@ -1,8 +1,7 @@
 import { createFileRoute, Link, notFound } from "@tanstack/react-router";
 import { useEffect, useState } from "react";
 import { ArrowLeft, MapPinned, Route as RotaIcone } from "lucide-react";
-import { useEstado } from "@/app/estado";
-import { catalogo } from "@/dominio/motor";
+import { useCatalogo, useEstado } from "@/app/estado";
 import { Shell, Cabecalho } from "@/componentes/layout";
 import { Painel, Campo, Vazio, Botao, dataHora, tempoRelativo } from "@/componentes/comuns";
 import {
@@ -52,11 +51,12 @@ export const Route = createFileRoute("/equipamentos/$id")({
 function Detalhe() {
   const { id } = Route.useParams();
   const estado = useEstado();
+  const catalogo = useCatalogo();
   const eq = catalogo.EQUIPAMENTOS.find((e) => e.id === id);
   if (!eq) throw notFound();
   const est = estado.estados.find((e) => e.equipamentoId === id);
   const alertas = estado.alertas.filter((a) => a.equipamentoId === id).slice(0, 10);
-  const disp = catalogo.DISPOSITIVOS.find((d) => d.id === eq.dispositivoId);
+  const disp = catalogo.DISPOSITIVOS.find((d) => d.equipamentoId === eq.id);
   const fazenda = catalogo.FAZENDAS.find((f) => f.id === eq.fazendaId);
 
   const [regiao, setRegiao] = useState<string | null>(null);
@@ -158,8 +158,9 @@ function Detalhe() {
           <Painel titulo="Histórico de score">
             <GraficoHistoricoScore dados={est.historicoScore} />
             <p className="mt-2 text-xs text-muted-foreground">
-              Tendência atual: <strong>{est.tendencia}</strong> · cenário simulado:{" "}
-              {est.cenario.replace(/_/g, " ")}
+              Tendência atual: <strong>{est.tendencia}</strong> ·{" "}
+              <span className="numero">{est.historicoScore.length}</span> pacote(s) no histórico ·
+              rastreador <span className="numero">{est.deviceId}</span>
             </p>
           </Painel>
 

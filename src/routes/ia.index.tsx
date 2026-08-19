@@ -1,8 +1,7 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { useMemo, useState } from "react";
 import { Bot, TrendingUp, Gauge, Send, Sparkles } from "lucide-react";
-import { useEstado } from "@/app/estado";
-import { catalogo } from "@/dominio/motor";
+import { useCatalogo, useEstado } from "@/app/estado";
 import { priorizar } from "@/dominio/ia";
 import { Shell, Cabecalho } from "@/componentes/layout";
 import { Painel, KPI, Vazio, Botao, baixarCSV, dataHora } from "@/componentes/comuns";
@@ -32,6 +31,7 @@ export const Route = createFileRoute("/ia/")({
 
 function PainelIA() {
   const estado = useEstado();
+  const catalogo = useCatalogo();
   const { equipamentos } = useEscopo();
   const [pergunta, setPergunta] = useState("");
   const [resposta, setResposta] = useState<ResultadoIA | null>(null);

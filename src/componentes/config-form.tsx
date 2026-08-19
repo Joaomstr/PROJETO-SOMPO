@@ -80,7 +80,7 @@ export function FormularioConfigGenerico({
   );
 }
 
-function SeloTeste({ status }: { status?: string | null }) {
+function SeloTeste({ status }: { status?: string | null | undefined }) {
   if (!status)
     return (
       <span className="selo selo-neutro">
@@ -113,15 +113,17 @@ export function CartaoIntegracao({
   children,
 }: {
   titulo: string;
-  descricao?: string;
-  ativo?: boolean;
-  onToggleAtivo?: (v: boolean) => void;
-  ultimoTeste?: {
-    em: string | null;
-    status: string | null;
-    detalhe: string | null;
-    latenciaMs: number | null;
-  };
+  descricao?: string | undefined;
+  ativo?: boolean | undefined;
+  onToggleAtivo?: ((v: boolean) => void) | undefined;
+  ultimoTeste?:
+    | {
+        em: string | null;
+        status: string | null;
+        detalhe: string | null;
+        latenciaMs: number | null;
+      }
+    | undefined;
   onTestar: () => void;
   testando: boolean;
   onSalvar: () => void;

@@ -1,5 +1,5 @@
 import { useMemo, useState } from "react";
-import { GEOFENCES } from "@/dominio/seed";
+import { useCatalogo } from "@/app/estado";
 import type { EstadoEquipamento, Equipamento, Fazenda, FaixaRisco } from "@/dominio/tipos";
 
 const COR: Record<FaixaRisco, string> = {
@@ -64,6 +64,7 @@ export function MapaOperacional({
 }) {
   const [foco, setFoco] = useState<string | null>(null);
   const [tilesComFalha, setTilesComFalha] = useState(false);
+  const { GEOFENCES } = useCatalogo();
   const idsFazenda = new Set(fazendas.map((f) => f.id));
   const geos = GEOFENCES.filter((g) => idsFazenda.has(g.fazendaId));
 
