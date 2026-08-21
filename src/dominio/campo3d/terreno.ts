@@ -20,8 +20,8 @@ export const LADO = 800;
 export const METADE = LADO / 2;
 
 /** Resolução do heightfield: ~3 m entre amostras, interpolado bilinearmente. */
-const RES = 256;
-const PASSO_M = LADO / (RES - 1);
+export const RES = 256;
+export const PASSO_M = LADO / (RES - 1);
 
 export type Zona = "talhao" | "declive" | "varzea" | "pedregulho" | "agua" | "sede" | "estrada";
 

@@ -1,40 +1,41 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
-  Camera,
   CloudRain,
   Database,
-  Gamepad2,
   KeyRound,
   Pause,
   Play,
   RotateCcw,
   Send,
   Sun,
+  Tractor,
   TriangleAlert,
 } from "lucide-react";
 import { useCatalogo } from "@/app/estado";
 import { Shell, Cabecalho } from "@/componentes/layout";
 import { Painel, Botao, Campo } from "@/componentes/comuns";
-import { PainelESP32 } from "@/componentes/campo3d/painel-esp32";
-import { Minimapa } from "@/componentes/campo3d/minimapa";
-import { HUD } from "@/componentes/campo3d/hud";
+import { PainelESP32 } from "@/componentes/simulador/painel-esp32";
+import { Minimapa } from "@/componentes/simulador/minimapa";
+import { HUD } from "@/componentes/simulador/hud";
 import {
   PERFIL_SIMULADOR,
   SENSORES_INICIAIS,
+  avancarSensores,
+  diagnosticar,
   extrasContratoPlano,
   localParaLatLon,
   montarPacoteRevJ,
   type Clima,
+  type EstadoSensores,
   type FalhaInjetada,
 } from "@/dominio/campo3d/sensores";
-import { criarVeiculo, type ComandosVeiculo, type EstadoVeiculo } from "@/dominio/campo3d/veiculo";
-import { PARTIDA } from "@/dominio/campo3d/terreno";
-import type { AmostraCampo, ModoCamera } from "@/componentes/campo3d/cena";
+import { criarEstadoVeiculo, type EstadoVeiculo } from "@/dominio/campo3d/veiculo";
+import { CATALOGO_MAQUINAS, type ModoCamera } from "@/simulador/simulador";
 
 // O three.js não roda no SSR e é pesado: carrega só no cliente, sob demanda.
-const CampoCanvas = lazy(() =>
-  import("@/componentes/campo3d/cena").then((m) => ({ default: m.CampoCanvas })),
+const TelaSimulador = lazy(() =>
+  import("@/componentes/simulador/tela").then((m) => ({ default: m.TelaSimulador })),
 );
 
 export const Route = createFileRoute("/campo-3d")({
@@ -44,7 +45,7 @@ export const Route = createFileRoute("/campo-3d")({
       {
         name: "description",
         content:
-          "Simulador de trator com física real de suspensão, pneus e transmissão, que exercita a SAM-001 de ponta a ponta e envia telemetria pelo pipeline da plataforma.",
+          "Simulador de máquinas agrícolas com física de veículo real — suspensão por roda, atrito lido do terreno e transmissão — que exercita a SAM-001 de ponta a ponta e envia telemetria pelo pipeline da plataforma.",
       },
       { property: "og:title", content: "Campo 3D · Simulador da SAM-001" },
       {
@@ -107,8 +108,9 @@ const ROTEIRO = [
     texto: "Atravesse a mancha cinza a sudoeste em velocidade: a vibração passa de 0,80 g.",
   },
   {
-    titulo: "Carga sustentada",
-    texto: "Suba a encosta em marcha alta com chuva: o motor cruza 95 °C e depois 110 °C.",
+    titulo: "Máquina alta",
+    texto:
+      "Troque para o pulverizador e refaça a encosta: com o centro de gravidade a 1,95 m ele tomba antes do trator.",
   },
   {
     titulo: "Falhas injetadas",
@@ -116,26 +118,36 @@ const ROTEIRO = [
   },
 ];
 
+/** Uma linha do monitor serial, no formato que o firmware REV J imprime. */
+function linhaSerial(s: EstadoSensores, enviado: boolean): string {
+  const carimbo = new Date().toLocaleTimeString("pt-BR", { hour12: false });
+  return (
+    `[${carimbo}] T=${s.temperaturaMotorC.toFixed(1)}C ` +
+    `AR=${s.temperaturaArC.toFixed(1)}C/${s.umidadePct.toFixed(0)}% ` +
+    `TILT=${s.inclinacaoGraus.toFixed(1)}deg VIB=${s.vibracaoG.toFixed(2)}g ` +
+    `P=${s.pressaoEntradaV.toFixed(2)}V RPM=${s.rpm.toFixed(0)} ` +
+    (enviado ? "-> POST /api/public/telemetria" : "-> buffer")
+  );
+}
+
 function Campo3D() {
   const catalogo = useCatalogo();
-  const comandos = useRef<ComandosVeiculo>({
-    acelerador: 0,
-    freio: 0,
-    direcao: 0,
-    trocaMarcha: 0,
-    travar: false,
-  });
-  const veiculoRef = useRef<EstadoVeiculo>(criarVeiculo(PARTIDA.x, PARTIDA.z, 0));
 
-  const [amostra, setAmostra] = useState<AmostraCampo | null>(null);
+  /* ---------------- estado da cena ---------------- */
+  const [maquina, setMaquina] = useState<string>("trator");
+  const [modoCamera, setModoCamera] = useState<ModoCamera>("perseguicao");
   const [falha, setFalha] = useState<FalhaInjetada>("nenhuma");
   const [chuva, setChuva] = useState(0);
   const [horaDoDia, setHoraDoDia] = useState(14);
-  const [modoCamera, setModoCamera] = useState<ModoCamera>("perseguicao");
+  const [implemento, setImplemento] = useState(false);
   const [pausado, setPausado] = useState(false);
   const [reiniciarEm, setReiniciarEm] = useState(0);
 
-  // Ingestão no banco
+  const [veiculo, setVeiculo] = useState<EstadoVeiculo>(() => criarEstadoVeiculo());
+  const [sensores, setSensores] = useState<EstadoSensores>(SENSORES_INICIAIS);
+  const [diagnostico, setDiagnostico] = useState<ReturnType<typeof diagnosticar> | null>(null);
+
+  /* ---------------- ingestão no banco ---------------- */
   const [deviceId, setDeviceId] = useState("");
   const [token, setToken] = useState("");
   const [enviando, setEnviando] = useState(false);
@@ -144,8 +156,29 @@ function Campo3D() {
   const [erroEnvio, setErroEnvio] = useState<string | null>(null);
   const [pacotes, setPacotes] = useState(0);
   const [transmitindo, setTransmitindo] = useState(false);
-  const amostraRef = useRef<AmostraCampo | null>(null);
+  const [linhasSerial, setLinhasSerial] = useState<string[]>([]);
+
+  const amostraRef = useRef<{ veiculo: EstadoVeiculo; sensores: EstadoSensores } | null>(null);
+  const sensoresRef = useRef<EstadoSensores>(SENSORES_INICIAIS);
+  const climaRef = useRef<Clima>({ chuva: 0, temperaturaAmbienteC: 31 });
+  const falhaRef = useRef<FalhaInjetada>("nenhuma");
+  const ultimoQuadro = useRef(0);
   const inicio = useRef(Date.now());
+
+  const clima: Clima = useMemo(
+    () => ({
+      chuva,
+      temperaturaAmbienteC: 31 - chuva * 3 - (horaDoDia < 7 || horaDoDia > 19 ? 6 : 0),
+    }),
+    [chuva, horaDoDia],
+  );
+  climaRef.current = clima;
+  falhaRef.current = falha;
+
+  const especificacao = useMemo(
+    () => CATALOGO_MAQUINAS.find((m) => m.id === maquina) ?? CATALOGO_MAQUINAS[0],
+    [maquina],
+  );
 
   /** Sede do dispositivo selecionado — ancora a posição local em lat/lon reais. */
   const sede = useMemo(() => {
@@ -168,92 +201,33 @@ function Campo3D() {
     }
   }, []);
 
-  const aoAmostrar = useCallback((a: AmostraCampo) => {
-    amostraRef.current = a;
-    setAmostra(a);
-  }, []);
+  /**
+   * Cada amostra do motor avança a física dos sensores.
+   *
+   * O estado que chega é o objeto VIVO do simulador: ele é lido e copiado aqui,
+   * nunca guardado por referência — senão o React estaria renderizando um
+   * objeto que muda debaixo dele.
+   */
+  const aoAmostrar = useCallback((estado: EstadoVeiculo) => {
+    const agora = performance.now();
+    const dt = ultimoQuadro.current === 0 ? 1 / 12 : (agora - ultimoQuadro.current) / 1000;
+    ultimoQuadro.current = agora;
 
-  /* ---------------- teclado ---------------- */
-  useEffect(() => {
-    const pressionadas = new Set<string>();
+    const novos = avancarSensores(
+      sensoresRef.current,
+      estado,
+      climaRef.current,
+      falhaRef.current,
+      Math.min(0.5, dt),
+    );
+    sensoresRef.current = novos;
 
-    const atualizar = () => {
-      const c = comandos.current;
-      c.acelerador = pressionadas.has("KeyW") || pressionadas.has("ArrowUp") ? 1 : 0;
-      c.freio = pressionadas.has("KeyS") || pressionadas.has("ArrowDown") ? 1 : 0;
-      const esq = pressionadas.has("KeyA") || pressionadas.has("ArrowLeft");
-      const dir = pressionadas.has("KeyD") || pressionadas.has("ArrowRight");
-      c.direcao = (dir ? 1 : 0) - (esq ? 1 : 0);
-      c.travar = pressionadas.has("Space");
-    };
+    const copia: EstadoVeiculo = { ...estado, rodas: estado.rodas.map((r) => ({ ...r })) };
+    amostraRef.current = { veiculo: copia, sensores: novos };
 
-    const digitando = () => {
-      const t = document.activeElement?.tagName;
-      return t === "INPUT" || t === "TEXTAREA" || t === "SELECT";
-    };
-
-    const baixo = (e: KeyboardEvent) => {
-      if (digitando()) return;
-      // Troca de marcha é evento, não estado: dispara uma vez por toque.
-      if (e.code === "KeyE" && !e.repeat) {
-        comandos.current.trocaMarcha = 1;
-        setTimeout(() => (comandos.current.trocaMarcha = 0), 30);
-        e.preventDefault();
-        return;
-      }
-      if (e.code === "KeyQ" && !e.repeat) {
-        comandos.current.trocaMarcha = -1;
-        setTimeout(() => (comandos.current.trocaMarcha = 0), 30);
-        e.preventDefault();
-        return;
-      }
-      if (e.code === "KeyC" && !e.repeat) {
-        setModoCamera((m) => {
-          const i = CAMERAS.findIndex((x) => x.id === m);
-          return CAMERAS[(i + 1) % CAMERAS.length]!.id;
-        });
-        e.preventDefault();
-        return;
-      }
-      if (!pressionadas.has(e.code)) {
-        pressionadas.add(e.code);
-        atualizar();
-      }
-      if (
-        [
-          "KeyW",
-          "KeyA",
-          "KeyS",
-          "KeyD",
-          "ArrowUp",
-          "ArrowDown",
-          "ArrowLeft",
-          "ArrowRight",
-          "Space",
-        ].includes(e.code)
-      ) {
-        e.preventDefault();
-      }
-    };
-
-    const cima = (e: KeyboardEvent) => {
-      if (pressionadas.delete(e.code)) atualizar();
-    };
-    // Perder o foco da janela com a tecla pressionada deixaria o acelerador
-    // travado — o trator sairia sozinho ao voltar para a aba.
-    const limpar = () => {
-      pressionadas.clear();
-      atualizar();
-    };
-
-    window.addEventListener("keydown", baixo);
-    window.addEventListener("keyup", cima);
-    window.addEventListener("blur", limpar);
-    return () => {
-      window.removeEventListener("keydown", baixo);
-      window.removeEventListener("keyup", cima);
-      window.removeEventListener("blur", limpar);
-    };
+    setVeiculo(copia);
+    setSensores(novos);
+    setDiagnostico(diagnosticar(novos, copia, falhaRef.current));
   }, []);
 
   /* ---------------- envio ao banco ---------------- */
@@ -269,6 +243,7 @@ function Campo3D() {
         setErroEnvio(
           "Wi-Fi derrubado pela falha injetada — nenhum pacote sai da placa, como em campo.",
         );
+        setLinhasSerial((l) => [...l.slice(-24), linhaSerial(a.sensores, false)]);
         return;
       }
       setTransmitindo(true);
@@ -283,13 +258,9 @@ function Campo3D() {
         );
         // Posição e CAN vão pelo contrato plano da querystring: o JSON aninhado
         // continua idêntico ao que o firmware REV J monta, sem invenção.
-        const extras = sede
-          ? extrasContratoPlano(
-              a.sensores,
-              a.veiculo,
-              localParaLatLon(a.veiculo.x, a.veiculo.z, sede.lat, sede.lon).lat,
-              localParaLatLon(a.veiculo.x, a.veiculo.z, sede.lat, sede.lon).lon,
-            )
+        const local = sede ? localParaLatLon(a.veiculo.x, a.veiculo.z, sede.lat, sede.lon) : null;
+        const extras = local
+          ? extrasContratoPlano(a.sensores, a.veiculo, local.lat, local.lon)
           : {};
         const qs = new URLSearchParams({
           id: deviceId.trim(),
@@ -304,6 +275,7 @@ function Campo3D() {
         const corpo = (await r.json()) as Record<string, unknown>;
         if (!vivo) return;
         setUltimaResposta(corpo);
+        setLinhasSerial((l) => [...l.slice(-24), linhaSerial(a.sensores, true)]);
         if (r.ok && corpo["ok"]) {
           setPacotes((n) => n + 1);
           setErroEnvio(null);
@@ -332,26 +304,11 @@ function Campo3D() {
     );
   };
 
-  const clima: Clima = { chuva, temperaturaAmbienteC: 31 - chuva * 3 - (horaDoDia < 7 ? 6 : 0) };
-  const s = amostra?.sensores ?? SENSORES_INICIAIS;
-  const diag = amostra?.diagnostico;
-
-  const botaoDirecao = (rotulo: string, aplicar: (v: boolean) => void) => (
-    <button
-      className="selo selo-neutro select-none py-2"
-      onPointerDown={() => aplicar(true)}
-      onPointerUp={() => aplicar(false)}
-      onPointerLeave={() => aplicar(false)}
-    >
-      {rotulo}
-    </button>
-  );
-
   return (
     <Shell>
       <Cabecalho
         titulo="Campo 3D"
-        descricao="Simulador com física real: suspensão por roda, modelo de pneu com escorregamento, transmissão e atrito que muda com o terreno. Tombar e atolar acontecem de verdade — e o pacote gerado é idêntico ao do firmware REV J, percorrendo o pipeline real até o banco."
+        descricao="Motor de jogo de verdade (Sketchbook, three.js + cannon-es) rodando uma fazenda: veículo de raycast com suspensão por roda, atrito lido do solo a cada passo e transmissão diesel. Tombar e atolar acontecem de fato — e o pacote gerado é idêntico ao do firmware REV J, percorrendo o pipeline real até o banco."
         acoes={
           <>
             <span className="selo selo-simulado">perfil {PERFIL_SIMULADOR}</span>
@@ -373,71 +330,77 @@ function Campo3D() {
       <div className="grid grid-cols-1 gap-4 xl:grid-cols-[minmax(0,1fr)_360px]">
         {/* ---------------- cena ---------------- */}
         <div className="space-y-3">
-          <div className="relative h-[68vh] min-h-[460px] overflow-hidden rounded-lg border border-linha bg-[oklch(0.21_0.016_250)]">
+          <div className="relative h-[70vh] min-h-[480px] overflow-hidden rounded-lg border border-linha">
             <Suspense
               fallback={
                 <div className="flex h-full items-center justify-center text-sm text-muted-foreground">
-                  Gerando o campo…
+                  Carregando o motor 3D…
                 </div>
               }
             >
-              {!pausado && (
-                <CampoCanvas
-                  comandos={comandos}
-                  clima={clima}
-                  falha={falha}
-                  transmitindo={transmitindo}
-                  aoAmostrar={aoAmostrar}
-                  reiniciarEm={reiniciarEm}
-                  modoCamera={modoCamera}
-                  horaDoDia={horaDoDia}
-                  veiculoRef={veiculoRef}
+              <TelaSimulador
+                maquina={maquina}
+                camera={modoCamera}
+                hora={horaDoDia}
+                chuva={chuva}
+                pausado={pausado}
+                implemento={implemento}
+                reiniciarEm={reiniciarEm}
+                aoAmostrar={aoAmostrar}
+              >
+                <HUD
+                  veiculo={veiculo}
+                  zona={diagnostico?.zona ?? "sede"}
+                  distanciaAguaM={diagnostico?.distanciaAguaM ?? 999}
+                  inclinacaoGraus={sensores.inclinacaoGraus}
+                  temperaturaMotorC={sensores.temperaturaMotorC}
+                  combustivelPct={sensores.combustivelPct}
+                  nomeMaquina={especificacao.nome}
+                  rpmCorte={2600}
+                  rpmPotencia={2200}
                 />
-              )}
+                <div className="pointer-events-none absolute right-3 top-3 rounded-md border border-linha bg-painel/85 p-1.5 backdrop-blur">
+                  <Minimapa x={veiculo.x} z={veiculo.z} rumo={veiculo.guinada} />
+                </div>
+
+                {/* Seletores */}
+                <div className="absolute left-3 top-3 flex flex-col gap-1.5">
+                  <div className="flex flex-wrap gap-1 rounded-md border border-linha bg-painel/85 p-1 backdrop-blur">
+                    {CATALOGO_MAQUINAS.map((m) => (
+                      <button
+                        key={m.id}
+                        onClick={() => setMaquina(m.id)}
+                        className={`selo ${maquina === m.id ? "selo-ia" : "selo-neutro"}`}
+                      >
+                        {m.nome}
+                      </button>
+                    ))}
+                  </div>
+                  <div className="flex flex-wrap gap-1 rounded-md border border-linha bg-painel/85 p-1 backdrop-blur">
+                    {CAMERAS.map((c) => (
+                      <button
+                        key={c.id}
+                        onClick={() => setModoCamera(c.id)}
+                        className={`selo ${modoCamera === c.id ? "selo-ia" : "selo-neutro"}`}
+                        title="Alternar câmera de cabine com a tecla V"
+                      >
+                        {c.rotulo}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+
+                <div className="pointer-events-none absolute bottom-3 left-1/2 hidden -translate-x-1/2 rounded bg-painel/80 px-2 py-1 text-[10px] text-muted-foreground md:block">
+                  clique na cena para capturar o mouse · W/S acelera e freia · A/D esterça · espaço
+                  trava · V cabine · F desce da máquina · Shift+R reinicia
+                </div>
+              </TelaSimulador>
             </Suspense>
             {pausado && (
-              <div className="flex h-full items-center justify-center text-sm text-muted-foreground">
+              <div className="pointer-events-none absolute inset-0 flex items-center justify-center bg-black/40 text-sm text-white">
                 Simulação pausada.
               </div>
             )}
-
-            {amostra && !pausado && (
-              <>
-                <HUD
-                  veiculo={amostra.veiculo}
-                  zona={amostra.diagnostico.zona}
-                  distanciaAguaM={amostra.diagnostico.distanciaAguaM}
-                  inclinacaoGraus={amostra.sensores.inclinacaoGraus}
-                  temperaturaMotorC={amostra.sensores.temperaturaMotorC}
-                  combustivelPct={amostra.sensores.combustivelPct}
-                />
-                <div className="pointer-events-none absolute right-3 top-3 rounded-md border border-linha bg-painel/85 p-1.5 backdrop-blur">
-                  <Minimapa
-                    x={amostra.veiculo.x}
-                    z={amostra.veiculo.z}
-                    rumo={amostra.veiculo.guinada}
-                  />
-                </div>
-              </>
-            )}
-
-            {/* Seletor de câmera */}
-            <div className="absolute left-3 top-3 flex gap-1 rounded-md border border-linha bg-painel/85 p-1 backdrop-blur">
-              {CAMERAS.map((c) => (
-                <button
-                  key={c.id}
-                  onClick={() => setModoCamera(c.id)}
-                  className={`selo ${modoCamera === c.id ? "selo-ia" : "selo-neutro"}`}
-                  title="Alternar com a tecla C"
-                >
-                  {c.rotulo}
-                </button>
-              ))}
-            </div>
-
-            <div className="pointer-events-none absolute right-3 bottom-3 rounded bg-painel/80 px-2 py-1 text-[10px] text-muted-foreground">
-              W/S acelera e freia · A/D esterça · Q/E troca marcha · espaço trava · C troca câmera
-            </div>
           </div>
 
           {/* Controles */}
@@ -445,38 +408,32 @@ function Campo3D() {
             <Painel
               titulo={
                 <span className="flex items-center gap-1.5 text-xs">
-                  <Gamepad2 className="size-3.5" aria-hidden /> Direção
+                  <Tractor className="size-3.5" aria-hidden /> Máquina
                 </span>
               }
             >
-              <div className="grid grid-cols-3 gap-1.5 text-center text-xs">
-                <span />
-                {botaoDirecao("▲ W", (v) => (comandos.current.acelerador = v ? 1 : 0))}
-                <span />
-                {botaoDirecao("◀ A", (v) => (comandos.current.direcao = v ? -1 : 0))}
-                {botaoDirecao("▼ S", (v) => (comandos.current.freio = v ? 1 : 0))}
-                {botaoDirecao("▶ D", (v) => (comandos.current.direcao = v ? 1 : 0))}
-              </div>
-              <div className="mt-1.5 grid grid-cols-2 gap-1.5">
-                <button
-                  className="selo selo-neutro py-1.5"
-                  onClick={() => {
-                    comandos.current.trocaMarcha = -1;
-                    setTimeout(() => (comandos.current.trocaMarcha = 0), 30);
-                  }}
-                >
-                  Q −
-                </button>
-                <button
-                  className="selo selo-neutro py-1.5"
-                  onClick={() => {
-                    comandos.current.trocaMarcha = 1;
-                    setTimeout(() => (comandos.current.trocaMarcha = 0), 30);
-                  }}
-                >
-                  E +
-                </button>
-              </div>
+              <select
+                value={maquina}
+                onChange={(e) => setMaquina(e.target.value)}
+                className="h-9 w-full rounded-md border border-input bg-superficie px-2 text-sm"
+              >
+                {CATALOGO_MAQUINAS.map((m) => (
+                  <option key={m.id} value={m.id}>
+                    {m.nome}
+                  </option>
+                ))}
+              </select>
+              <label className="mt-2 flex items-center gap-2 text-[11px] text-muted-foreground">
+                <input
+                  type="checkbox"
+                  checked={implemento}
+                  onChange={(e) => setImplemento(e.target.checked)}
+                />
+                Implemento engatado (tecla F na cena troca o assento)
+              </label>
+              <p className="mt-1.5 text-[11px] text-muted-foreground">
+                O implemento cobra torque do motor: a temperatura sobe e a patinagem começa antes.
+              </p>
             </Painel>
 
             <Painel
@@ -554,9 +511,8 @@ function Campo3D() {
                 </span>
                 <span>24h</span>
               </div>
-              <p className="mt-1.5 flex items-center gap-1 text-[11px] text-muted-foreground">
-                <Camera className="size-3" aria-hidden /> À noite os faróis acendem e a temperatura
-                ambiente cai.
+              <p className="mt-1.5 text-[11px] text-muted-foreground">
+                À noite os faróis acendem sozinhos e a temperatura ambiente cai.
               </p>
             </Painel>
           </div>
@@ -565,12 +521,13 @@ function Campo3D() {
         {/* ---------------- lateral ---------------- */}
         <div className="space-y-3">
           <PainelESP32
-            sensores={s}
-            ocorrencias={diag?.ocorrencias ?? []}
+            sensores={sensores}
+            ocorrencias={diagnostico?.ocorrencias ?? []}
             semWifi={falha === "perda_wifi"}
-            alertaDispositivo={diag?.alertaDispositivo ?? false}
+            alertaDispositivo={diagnostico?.alertaDispositivo ?? false}
             transmitindo={transmitindo}
             pacotesEnviados={pacotes}
+            linhasSerial={linhasSerial}
           />
 
           <Painel
@@ -582,10 +539,7 @@ function Campo3D() {
           >
             <p className="mb-2 text-[11px] text-muted-foreground">
               Use o <strong>deviceId e o token</strong> de{" "}
-              <Link
-                to="/provisionamento"
-                className="text-primary underline-offset-4 hover:underline"
-              >
+              <Link to="/provisionamento" className="text-primary underline-offset-4 hover:underline">
                 /provisionamento
               </Link>
               . Os pacotes vão pelo endpoint público, iguais aos do hardware — mas com perfil{" "}
@@ -594,7 +548,7 @@ function Campo3D() {
             </p>
             {sede ? (
               <p className="mb-2 text-[11px] text-muted-foreground">
-                Posição ancorada na sede de <strong>{sede.nome}</strong> — o trator aparece no mapa
+                Posição ancorada na sede de <strong>{sede.nome}</strong> — a máquina aparece no mapa
                 operacional andando de verdade.
               </p>
             ) : (

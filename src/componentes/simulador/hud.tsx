@@ -1,19 +1,31 @@
-import { MOTOR, nomeMarcha, velocidadeKmh, type EstadoVeiculo } from "@/dominio/campo3d/veiculo";
+import { nomeMarcha, velocidadeKmh, type EstadoVeiculo } from "@/dominio/campo3d/veiculo";
 import { ROTULO_ZONA, type Zona } from "@/dominio/campo3d/terreno";
 
 /**
  * Painel de instrumentos sobre a cena.
  *
- * Mostra o que o operador de um trator olha: rotação, marcha, velocidade e as
- * condições que mudam a decisão dele (distância da água, patinagem, inclinação).
- * Cada número aqui é o mesmo que a SAM-001 está medindo e enviando — o HUD não
- * tem fonte própria de verdade.
+ * Mostra o que o operador de uma máquina agrícola olha: rotação, marcha,
+ * velocidade e as condições que mudam a decisão dele (distância da água,
+ * patinagem, inclinação). Cada número aqui é o mesmo que a SAM-001 está
+ * medindo e enviando — o HUD não tem fonte própria de verdade.
+ *
+ * Ele fica por cima do canvas em HTML, não dentro da cena 3D. Assim continua
+ * nítido em qualquer resolução, é lido por leitor de tela e não custa um único
+ * triângulo ao motor.
  */
 
 /** Conta-giros em arco, com faixa vermelha a partir da rotação de potência. */
-function Tacometro({ rpm }: { rpm: number }) {
+function Tacometro({
+  rpm,
+  rpmCorte,
+  rpmPotencia,
+}: {
+  rpm: number;
+  rpmCorte: number;
+  rpmPotencia: number;
+}) {
   const min = 0;
-  const max = MOTOR.rpmCorte;
+  const max = rpmCorte;
   const fracao = Math.max(0, Math.min(1, (rpm - min) / (max - min)));
   // Arco de 240°, começando em 150° (canto inferior esquerdo).
   const ANG_INICIO = 150;
@@ -33,7 +45,7 @@ function Tacometro({ rpm }: { rpm: number }) {
     return `M ${x1} ${y1} A ${r} ${r} 0 ${grande} 1 ${x2} ${y2}`;
   };
 
-  const inicioVermelho = (MOTOR.rpmPotenciaMax - min) / (max - min);
+  const inicioVermelho = (rpmPotencia - min) / (max - min);
   const [px, py] = ponto(fracao, raio - 4);
 
   return (
@@ -87,6 +99,51 @@ function Tacometro({ rpm }: { rpm: number }) {
   );
 }
 
+/**
+ * Horizonte artificial.
+ *
+ * O número da inclinação diz quanto; este desenho diz para QUE LADO. Numa
+ * encosta é a diferença entre saber que está inclinado e saber que a roda que
+ * vai levantar é a de cima.
+ */
+function Inclinometro({ rolagem, arfagem }: { rolagem: number; arfagem: number }) {
+  const grausRolagem = (rolagem * 180) / Math.PI;
+  const deslocamento = Math.max(-26, Math.min(26, ((arfagem * 180) / Math.PI) * 1.1));
+  const critico = Math.abs(grausRolagem) > 25;
+  return (
+    <svg viewBox="0 0 64 64" className="size-14" role="img" aria-label="Inclinação da máquina">
+      <defs>
+        <clipPath id="hud-recorte">
+          <circle cx={32} cy={32} r={26} />
+        </clipPath>
+      </defs>
+      <circle cx={32} cy={32} r={26} fill="#1b2b3a" />
+      <g clipPath="url(#hud-recorte)">
+        <g transform={`rotate(${-grausRolagem} 32 32) translate(0 ${deslocamento})`}>
+          <rect x={-30} y={32} width={124} height={70} fill="#6b5533" />
+          <rect x={-30} y={-38} width={124} height={70} fill="#2c5f86" />
+          <line x1={-30} y1={32} x2={94} y2={32} stroke="#e8edf2" strokeWidth={1.4} />
+        </g>
+      </g>
+      <path
+        d="M 18 32 L 27 32 M 46 32 L 37 32 M 32 27 L 32 32"
+        stroke={critico ? "var(--risco-critico)" : "var(--primary)"}
+        strokeWidth={2.2}
+        strokeLinecap="round"
+        fill="none"
+      />
+      <circle
+        cx={32}
+        cy={32}
+        r={26}
+        fill="none"
+        stroke={critico ? "var(--risco-critico)" : "var(--linha)"}
+        strokeWidth={2}
+      />
+    </svg>
+  );
+}
+
 /** Barra horizontal com faixa de alerta — usada para carga, patinagem e água. */
 function Barra({
   rotulo,
@@ -135,6 +192,10 @@ export function HUD({
   inclinacaoGraus,
   temperaturaMotorC,
   combustivelPct,
+  nomeMaquina,
+  rpmCorte,
+  rpmPotencia,
+  implemento,
 }: {
   veiculo: EstadoVeiculo;
   zona: Zona;
@@ -142,6 +203,10 @@ export function HUD({
   inclinacaoGraus: number;
   temperaturaMotorC: number;
   combustivelPct: number;
+  nomeMaquina: string;
+  rpmCorte: number;
+  rpmPotencia: number;
+  implemento?: string;
 }) {
   const kmh = Math.abs(velocidadeKmh(veiculo));
   const rodasNoAr = veiculo.rodas.filter((r) => !r.noChao).length;
@@ -150,7 +215,7 @@ export function HUD({
     <div className="pointer-events-none absolute inset-x-0 bottom-0 flex items-end justify-between gap-3 p-3">
       {/* Instrumentos principais */}
       <div className="flex items-end gap-2 rounded-lg border border-linha bg-painel/85 p-2 backdrop-blur">
-        <Tacometro rpm={veiculo.rpm} />
+        <Tacometro rpm={veiculo.rpm} rpmCorte={rpmCorte} rpmPotencia={rpmPotencia} />
         <div className="pb-1">
           <p className="numero text-4xl font-semibold leading-none tabular-nums">
             {kmh.toFixed(0)}
@@ -161,12 +226,24 @@ export function HUD({
               {nomeMarcha(veiculo.marcha)}
             </span>
             {veiculo.travado && <span className="selo selo-alto">freio</span>}
+            {veiculo.implemento && <span className="selo selo-ia">TDF</span>}
           </div>
+        </div>
+        <div className="pb-1 pl-1">
+          <Inclinometro rolagem={veiculo.rolagem} arfagem={veiculo.arfagem} />
         </div>
       </div>
 
       {/* Condições */}
       <div className="w-52 space-y-1.5 rounded-lg border border-linha bg-painel/85 p-2.5 backdrop-blur">
+        <div>
+          <p className="truncate text-[11px] font-semibold">{nomeMaquina}</p>
+          {implemento && (
+            <p className="truncate text-[9px] text-muted-foreground">
+              {implemento} · {veiculo.implemento ? "engatado" : "desengatado"}
+            </p>
+          )}
+        </div>
         <div className="flex items-center justify-between">
           <span className="text-[10px] font-medium">{ROTULO_ZONA[zona]}</span>
           {veiculo.tombado && <span className="selo selo-critico">TOMBOU</span>}
