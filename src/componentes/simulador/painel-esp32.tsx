@@ -373,12 +373,7 @@ function Placa({
       {/* LEDs de bordo */}
       <g>
         <circle cx={PLACA.x + 22} cy={PLACA.y + 96} r={3.4} fill="#e5484d">
-          <animate
-            attributeName="opacity"
-            values="1;0.75;1"
-            dur="2.4s"
-            repeatCount="indefinite"
-          />
+          <animate attributeName="opacity" values="1;0.75;1" dur="2.4s" repeatCount="indefinite" />
         </circle>
         <text x={PLACA.x + 28} y={PLACA.y + 99} fontSize={5.6} fill="#8fb8a4">
           PWR
@@ -628,8 +623,8 @@ export function PainelESP32({
         </div>
         <MonitorSerial linhas={linhasSerial} />
         <p className="mt-1.5 text-[10px] text-muted-foreground">
-          Limiares do <code className="numero">config.h</code>: {LIMIARES_FIRMWARE.temperaturaC} °C ·{" "}
-          {LIMIARES_FIRMWARE.umidadePct} % · {LIMIARES_FIRMWARE.inclinacaoGraus}° ·{" "}
+          Limiares do <code className="numero">config.h</code>: {LIMIARES_FIRMWARE.temperaturaC} °C
+          · {LIMIARES_FIRMWARE.umidadePct} % · {LIMIARES_FIRMWARE.inclinacaoGraus}° ·{" "}
           {LIMIARES_FIRMWARE.vibracaoG} g
         </p>
         {limiarBaixoDemais && (

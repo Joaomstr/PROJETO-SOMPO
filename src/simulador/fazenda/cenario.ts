@@ -259,7 +259,14 @@ function galpao(largura: number, altura: number, profundidade: number, cor: numb
   const parede = 0.34;
 
   for (const lado of [-1, 1]) {
-    g.add(pos(chapaM(parede, altura, profundidade, cor), (lado * (largura - parede)) / 2, altura / 2, 0));
+    g.add(
+      pos(
+        chapaM(parede, altura, profundidade, cor),
+        (lado * (largura - parede)) / 2,
+        altura / 2,
+        0,
+      ),
+    );
   }
   g.add(pos(chapaM(largura, altura, parede, cor), 0, altura / 2, -(profundidade - parede) / 2));
   // A frente fica aberta: dá para entrar com o trator, e mostra o vão.
@@ -273,7 +280,9 @@ function galpao(largura: number, altura: number, profundidade: number, cor: numb
       ),
     );
   }
-  g.add(pos(blocoM(largura, 0.6, parede * 2, COR.branco), 0, altura - 0.3, (profundidade - parede) / 2));
+  g.add(
+    pos(blocoM(largura, 0.6, parede * 2, COR.branco), 0, altura - 0.3, (profundidade - parede) / 2),
+  );
 
   for (const lado of [-1, 1]) {
     const agua = chapaM(largura * 0.56, 0.22, profundidade + 1.2, COR.cinzaEscuro);
@@ -288,7 +297,9 @@ function galpao(largura: number, altura: number, profundidade: number, cor: numb
 
 function silo(raio: number, altura: number): THREE.Group {
   const g = new THREE.Group();
-  g.add(pos(cilindro(raio, altura, COR.cinza, { metalico: true, segmentos: 24 }), 0, altura / 2, 0));
+  g.add(
+    pos(cilindro(raio, altura, COR.cinza, { metalico: true, segmentos: 24 }), 0, altura / 2, 0),
+  );
   // Anéis de chapa corrugada: sem eles o silo é um tubo liso sem escala.
   for (let i = 1; i < Math.floor(altura / 1.4); i++) {
     const anel = new THREE.Mesh(
@@ -517,15 +528,23 @@ function cercas(): THREE.Group {
       );
       if (i < passos) {
         const p2 = (i + 1) / passos;
-        const px = ESTRADA.x1 + (ESTRADA.x2 - ESTRADA.x1) * p2 + Math.cos(ang) * lado * (ESTRADA.largura * 0.85);
-        const pz = ESTRADA.z1 + (ESTRADA.z2 - ESTRADA.z1) * p2 - Math.sin(ang) * lado * (ESTRADA.largura * 0.85);
+        const px =
+          ESTRADA.x1 +
+          (ESTRADA.x2 - ESTRADA.x1) * p2 +
+          Math.cos(ang) * lado * (ESTRADA.largura * 0.85);
+        const pz =
+          ESTRADA.z1 +
+          (ESTRADA.z2 - ESTRADA.z1) * p2 -
+          Math.sin(ang) * lado * (ESTRADA.largura * 0.85);
         const meioY = (y + alturaEm(px, pz)) / 2;
         const comp = Math.hypot(px - x, pz - z);
         for (const h of [0.55, 1.15]) {
           arames.push(
             new THREE.Matrix4().compose(
               new THREE.Vector3((x + px) / 2, meioY + h, (z + pz) / 2),
-              new THREE.Quaternion().setFromEuler(new THREE.Euler(0, Math.atan2(px - x, pz - z), 0)),
+              new THREE.Quaternion().setFromEuler(
+                new THREE.Euler(0, Math.atan2(px - x, pz - z), 0),
+              ),
               new THREE.Vector3(1, 1, comp),
             ),
           );

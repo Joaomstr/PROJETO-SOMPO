@@ -116,6 +116,48 @@ export function limparMateriais(): void {
 /* Peças                                                               */
 /* ------------------------------------------------------------------ */
 
+/**
+ * Deixa a geometria no formato que a fusão aceita misturar.
+ *
+ * O `mergeGeometries` do three exige que TODAS as geometrias tenham o mesmo
+ * conjunto de atributos e o mesmo modo de indexação. Ele não avisa em tempo de
+ * compilação: quando diverge, simplesmente devolve `null`.
+ *
+ * E divergem: a `RoundedBoxGeometry` desfaz o índice na hora de arredondar as
+ * quinas (`this.index = null`), enquanto a `CylinderGeometry` dos pinos vem
+ * indexada. Sem normalizar, cada peça saía com geometria nula e a cena inteira
+ * morria no primeiro quadro com "Cannot read properties of null (reading
+ * 'morphAttributes')".
+ *
+ * A normalização é para o formato mais simples possível: sem índice e só com
+ * posição e normal. Coordenada de textura não serve para nada aqui — as peças
+ * são plástico de cor chapada.
+ */
+function paraFusao(g: THREE.BufferGeometry): THREE.BufferGeometry {
+  const plana = g.index ? g.toNonIndexed() : g;
+  if (plana !== g) g.dispose();
+  plana.deleteAttribute("uv");
+  plana.deleteAttribute("uv1");
+  return plana;
+}
+
+/**
+ * Funde uma lista de geometrias, com rede de proteção.
+ *
+ * Se a fusão falhar mesmo assim, é melhor desenhar só a primeira parte do que
+ * devolver `null` e derrubar o renderizador inteiro.
+ */
+function fundir(partes: THREE.BufferGeometry[]): THREE.BufferGeometry {
+  if (partes.length === 1) return partes[0]!;
+  const junta = mergeGeometries(partes, false);
+  if (!junta) {
+    console.error("Peça: geometrias incompatíveis na fusão; desenhando só o corpo.");
+    return partes[0]!;
+  }
+  partes.forEach((g) => g.dispose());
+  return junta;
+}
+
 export interface OpcoesPeca extends OpcoesMaterial {
   /** Largura em pinos (eixo X). */
   larguraPinos: number;
@@ -147,7 +189,7 @@ export function peca(opcoes: OpcoesPeca): THREE.Mesh {
   );
 
   const partes: THREE.BufferGeometry[] = [
-    new RoundedBoxGeometry(largura, altura, profundidade, 2, raio),
+    paraFusao(new RoundedBoxGeometry(largura, altura, profundidade, 2, raio)),
   ];
 
   if (!opcoes.semPinos) {
@@ -159,7 +201,7 @@ export function peca(opcoes: OpcoesPeca): THREE.Mesh {
     const pino = new THREE.CylinderGeometry(RAIO_PINO, RAIO_PINO * 0.98, ALTURA_PINO, 12);
     for (let ix = 0; ix < nx; ix++) {
       for (let iz = 0; iz < nz; iz++) {
-        const g = pino.clone();
+        const g = paraFusao(pino.clone());
         g.translate(
           (ix - (nx - 1) / 2) * PASSO,
           altura / 2 + ALTURA_PINO / 2 - 0.001,
@@ -171,8 +213,7 @@ export function peca(opcoes: OpcoesPeca): THREE.Mesh {
     pino.dispose();
   }
 
-  const geometria = partes.length === 1 ? partes[0]! : mergeGeometries(partes, false)!;
-  if (partes.length > 1) partes.forEach((g) => g.dispose());
+  const geometria = fundir(partes);
 
   const malha = new THREE.Mesh(geometria, material(opcoes.cor, opcoes));
   malha.castShadow = true;
@@ -320,11 +361,10 @@ export function roda(
         .multiply(new THREE.Matrix4().makeTranslation(lado * largura * 0.25, raio * 0.97, 0))
         .multiply(new THREE.Matrix4().makeRotationX(lado * 0.5));
       g.applyMatrix4(m);
-      partes.push(g);
+      partes.push(paraFusao(g));
     }
   }
-  const garrasMalha = new THREE.Mesh(mergeGeometries(partes, false)!, material(COR.preto, {}));
-  partes.forEach((g) => g.dispose());
+  const garrasMalha = new THREE.Mesh(fundir(partes), material(COR.preto, {}));
   garrasMalha.castShadow = true;
   grupo.add(garrasMalha);
 

@@ -208,7 +208,12 @@ export function TelaSimulador({
           <BotaoComando rotulo="◀" codigo="KeyA" simulador={simulador} />
           <BotaoComando rotulo="▼" codigo="KeyS" simulador={simulador} />
           <BotaoComando rotulo="▶" codigo="KeyD" simulador={simulador} />
-          <BotaoComando rotulo="freio" codigo="Space" simulador={simulador} className="col-span-3" />
+          <BotaoComando
+            rotulo="freio"
+            codigo="Space"
+            simulador={simulador}
+            className="col-span-3"
+          />
         </div>
       )}
 
