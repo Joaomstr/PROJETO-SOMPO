@@ -392,7 +392,7 @@ function Campo3D() {
 
                 <div className="pointer-events-none absolute bottom-3 left-1/2 hidden -translate-x-1/2 rounded bg-painel/80 px-2 py-1 text-[10px] text-muted-foreground md:block">
                   clique na cena para capturar o mouse · W/S acelera e freia · A/D esterça · espaço
-                  trava · V cabine · F desce da máquina · Shift+R reinicia
+                  trava · V cabine · F engata o implemento · Shift+R reinicia
                 </div>
               </TelaSimulador>
             </Suspense>
@@ -429,7 +429,7 @@ function Campo3D() {
                   checked={implemento}
                   onChange={(e) => setImplemento(e.target.checked)}
                 />
-                Implemento engatado (tecla F na cena troca o assento)
+                Implemento engatado (tecla F na cena faz o mesmo)
               </label>
               <p className="mt-1.5 text-[11px] text-muted-foreground">
                 O implemento cobra torque do motor: a temperatura sobe e a patinagem começa antes.

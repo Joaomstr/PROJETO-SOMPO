@@ -123,10 +123,13 @@ export class MaquinaAgricola extends Car {
     }
     this.gearsMaxSpeeds = tabela;
     this.maxGears = esp.marchas.length - 2;
-    // Força de tração: o `Car` divide por marcha, então este é o valor da 1ª.
-    // 2,4 m/s² é a aceleração que uma máquina agrícola realmente entrega em
-    // piso firme; acima disso a roda só patina.
-    this.engineForce = esp.massaKg * 2.4;
+    // Força de tração. O `Car` divide por marcha, então este é o valor da 1ª —
+    // e é a última marcha que manda no dimensionamento: nela a força cai para
+    // `engineForce / maxGears` e ainda precisa vencer a resistência ao
+    // rolamento, que num solo agrícola já custa ~0,055 × peso (perto de 1,8 kN
+    // num trator de 3,4 t). Com o valor antigo a última marcha empatava com o
+    // arrasto e a máquina simplesmente não ganhava velocidade.
+    this.engineForce = esp.massaKg * 9;
     this.maxSteerVal = esp.estercoMaxRad;
   }
 
@@ -315,6 +318,31 @@ export class MaquinaAgricola extends Car {
       const rpm = peca.rpm * (peca.comImplemento ? 1 : 0.35 + fracaoRpm);
       peca.objeto.rotation[peca.eixo] += (rpm / 60) * Math.PI * 2 * timeStep;
     }
+  }
+
+  /* ------------------------------------------------------------------ */
+  /* Teclado                                                            */
+  /* ------------------------------------------------------------------ */
+
+  /**
+   * F engata e desengata o implemento — não desce da máquina.
+   *
+   * No Sketchbook, F é `exitVehicle`: o personagem sai pela porta com uma
+   * animação que depende de portas e pontos de entrada exportados do Blender.
+   * As máquinas daqui são montadas em código e não têm porta, e a saída
+   * derrubava o laço de quadro inteiro — a tela congelava.
+   *
+   * A saída a pé não é o produto: o que este simulador precisa demonstrar é a
+   * máquina trabalhando e a placa medindo. Então F passa a fazer o que a
+   * própria interface já anuncia — engatar a tomada de força — e o caminho que
+   * quebrava deixa de existir em vez de ficar escondido atrás de um try.
+   */
+  public override handleKeyboardEvent(event: KeyboardEvent, code: string, pressed: boolean): void {
+    if (code === "KeyF") {
+      if (pressed && !event.repeat) this.definirImplemento(!this.implementoLigado);
+      return;
+    }
+    super.handleKeyboardEvent(event, code, pressed);
   }
 
   /* ------------------------------------------------------------------ */

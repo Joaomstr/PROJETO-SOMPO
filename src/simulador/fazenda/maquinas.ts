@@ -403,7 +403,7 @@ export function montarTrator(): ModeloMaquina {
       rpmCorte: 2600,
       torqueMaxNm: 310,
     },
-    marchas: [-90, 0, 216, 128, 76, 45, 26],
+    marchas: [-90, 0, 180, 110, 68, 42, 26, 16],
     estercoMaxRad: 0.62,
     alturaCgM: 1.02,
     suspensao: {
@@ -554,7 +554,7 @@ export function montarColheitadeira(): ModeloMaquina {
       rpmCorte: 2400,
       torqueMaxNm: 1150,
     },
-    marchas: [-120, 0, 240, 140, 84, 48],
+    marchas: [-90, 0, 200, 110, 60, 34, 25],
     estercoMaxRad: 0.72,
     alturaCgM: 1.72,
     suspensao: {
@@ -681,7 +681,7 @@ export function montarPulverizador(): ModeloMaquina {
       rpmCorte: 2500,
       torqueMaxNm: 720,
     },
-    marchas: [-100, 0, 190, 112, 66, 38, 22],
+    marchas: [-80, 0, 180, 105, 60, 34, 17],
     estercoMaxRad: 0.68,
     alturaCgM: 1.95,
     suspensao: {
@@ -801,7 +801,7 @@ export function montarCarregadeira(): ModeloMaquina {
       rpmCorte: 2450,
       torqueMaxNm: 560,
     },
-    marchas: [-95, 0, 200, 118, 70, 42],
+    marchas: [-70, 0, 160, 90, 45, 24, 14],
     estercoMaxRad: 0.75,
     alturaCgM: 1.1,
     suspensao: {

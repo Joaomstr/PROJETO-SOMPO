@@ -73,6 +73,8 @@ export class Sky extends THREE.Object3D implements IUpdatable
 	private skyMesh: THREE.Mesh;
 	private skyMaterial: THREE.ShaderMaterial;
 	private fog: THREE.FogExp2;
+	private pmrem: THREE.PMREMGenerator;
+	private ambiente: THREE.Texture | null = null;
 
 	private world: World;
 
@@ -133,9 +135,12 @@ export class Sky extends THREE.Object3D implements IUpdatable
 		});
 		this.csm.fade = true;
 
+		this.pmrem = new THREE.PMREMGenerator(world.renderer);
+
 		this.refreshSunPosition();
 		this.refreshSunColor();
 		this.refreshFog();
+		this.refreshEnvironment();
 
 		world.graphicsWorld.add(this);
 		world.registerUpdatable(this);
@@ -150,6 +155,9 @@ export class Sky extends THREE.Object3D implements IUpdatable
 
 	public dispose(): void
 	{
+		this.pmrem.dispose();
+		this.ambiente?.dispose();
+		this.world.graphicsWorld.environment = null;
 		this.csm.dispose();
 		this.skyMesh.geometry.dispose();
 		this.skyMaterial.dispose();
@@ -188,13 +196,53 @@ export class Sky extends THREE.Object3D implements IUpdatable
 		const cor = new THREE.Color(0xffb066).lerp(new THREE.Color(0xfff4e0), Math.min(1, altura * 1.8));
 		if (this._rain > 0) cor.lerp(new THREE.Color(0x9fb0bd), this._rain * 0.7);
 
-		const intensidade = (0.25 + altura * 2.1) * (1 - this._rain * 0.62);
+		// A cascata divide a luz entre tres mapas; o valor por luz precisa ser
+		// o da luz inteira, senao o dia fica com cara de fim de tarde nublado.
+		const intensidade = (0.6 + altura * 3.4) * (1 - this._rain * 0.55);
 		for (const luz of this.csm.lights)
 		{
 			luz.color.copy(cor);
 			luz.intensity = intensidade;
 		}
-		this.world.renderer.toneMappingExposure = 0.95 + altura * 0.25 - this._rain * 0.2;
+		this.world.renderer.toneMappingExposure = 1.15 + altura * 0.35 - this._rain * 0.25;
+		this.refreshEnvironment();
+	}
+
+	/**
+	 * Reflexo do ceu, pre-filtrado, como iluminacao ambiente da cena.
+	 *
+	 * Sem isto o `MeshStandardMaterial` so recebe a luz direta do sol e a
+	 * hemisferica: tudo que esta na sombra fica quase preto e o plastico das
+	 * pecas perde o brilho — o dia inteiro parece nublado. Com o ceu virando
+	 * mapa de ambiente, a sombra recebe a luz do ceu, que e o que acontece de
+	 * verdade num campo aberto.
+	 *
+	 * O custo e um render fora do laco, so quando o sol muda — nao por quadro.
+	 */
+	public refreshEnvironment(): void
+	{
+		if (this.pmrem === undefined) return;
+
+		const copia = new THREE.Mesh(
+			new THREE.SphereGeometry(10, 16, 8),
+			new THREE.ShaderMaterial({
+				uniforms: THREE.UniformsUtils.clone(this.skyMaterial.uniforms),
+				fragmentShader: SkyShader.fragmentShader,
+				vertexShader: SkyShader.vertexShader,
+				side: THREE.BackSide
+			})
+		);
+		const cena = new THREE.Scene();
+		cena.add(copia);
+
+		const alvo = this.pmrem.fromScene(cena);
+		this.ambiente?.dispose();
+		this.ambiente = alvo.texture;
+		this.world.graphicsWorld.environment = alvo.texture;
+		this.world.graphicsWorld.environmentIntensity = 0.85;
+
+		copia.geometry.dispose();
+		(copia.material as THREE.Material).dispose();
 	}
 
 	public refreshFog(): void
