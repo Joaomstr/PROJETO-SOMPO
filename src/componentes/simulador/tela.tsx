@@ -26,6 +26,8 @@ export interface PropsTela {
   hora: number;
   /** Intensidade da chuva (0..1). */
   chuva: number;
+  /** Exposição da cena (0,3..2,5). 1 = iluminação original do Sketchbook. */
+  brilho: number;
   pausado: boolean;
   implemento: boolean;
   /** Marca de tempo: mudar este valor devolve a máquina à sede. */
@@ -69,6 +71,7 @@ export function TelaSimulador({
   camera,
   hora,
   chuva,
+  brilho,
   pausado,
   implemento,
   reiniciarEm,
@@ -113,6 +116,7 @@ export function TelaSimulador({
         simulador.current = instancia;
         instancia.definirHora(hora);
         instancia.definirChuva(chuva);
+        instancia.definirBrilho(brilho);
         instancia.definirCamera(camera);
         instancia.definirImplemento(implemento);
         setPronto(true);
@@ -149,6 +153,10 @@ export function TelaSimulador({
   useEffect(() => {
     if (pronto) simulador.current?.definirChuva(chuva);
   }, [chuva, pronto]);
+
+  useEffect(() => {
+    if (pronto) simulador.current?.definirBrilho(brilho);
+  }, [brilho, pronto]);
 
   useEffect(() => {
     if (pronto) simulador.current?.definirImplemento(implemento);

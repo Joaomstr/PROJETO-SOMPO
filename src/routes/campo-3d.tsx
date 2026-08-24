@@ -9,6 +9,7 @@ import {
   RotateCcw,
   Send,
   Sun,
+  SunDim,
   Tractor,
   TriangleAlert,
 } from "lucide-react";
@@ -139,6 +140,7 @@ function Campo3D() {
   const [falha, setFalha] = useState<FalhaInjetada>("nenhuma");
   const [chuva, setChuva] = useState(0);
   const [horaDoDia, setHoraDoDia] = useState(14);
+  const [brilho, setBrilho] = useState(1);
   const [implemento, setImplemento] = useState(false);
   const [pausado, setPausado] = useState(false);
   const [reiniciarEm, setReiniciarEm] = useState(0);
@@ -343,6 +345,7 @@ function Campo3D() {
                 camera={modoCamera}
                 hora={horaDoDia}
                 chuva={chuva}
+                brilho={brilho}
                 pausado={pausado}
                 implemento={implemento}
                 reiniciarEm={reiniciarEm}
@@ -483,6 +486,33 @@ function Campo3D() {
               </div>
               <p className="mt-1.5 text-[11px] text-muted-foreground">
                 A chuva reduz o atrito disponível, encharca o solo e satura o DHT22.
+              </p>
+            </Painel>
+
+            <Painel
+              titulo={
+                <span className="flex items-center gap-1.5 text-xs">
+                  <SunDim className="size-3.5" aria-hidden /> Brilho
+                </span>
+              }
+            >
+              <input
+                type="range"
+                min={0.4}
+                max={2}
+                step={0.05}
+                value={brilho}
+                onChange={(e) => setBrilho(Number(e.target.value))}
+                className="w-full"
+                aria-label="Brilho da cena"
+              />
+              <div className="mt-1 flex justify-between text-[11px] text-muted-foreground">
+                <span>escuro</span>
+                <span className="numero">{brilho.toFixed(2)}×</span>
+                <span>claro</span>
+              </div>
+              <p className="mt-1.5 text-[11px] text-muted-foreground">
+                Exposição da câmera. Em 1,00× a cena fica com a iluminação do motor original.
               </p>
             </Painel>
 

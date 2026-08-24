@@ -24,6 +24,20 @@ import { IUpdatable } from '../interfaces/IUpdatable';
  */
 export class Sky extends THREE.Object3D implements IUpdatable
 {
+	/**
+	 * Fator de conversao das intensidades do Sketchbook original.
+	 *
+	 * O Sketchbook foi escrito para three r120, onde a luz ainda era a
+	 * "legada": a partir do r155 o renderizador passou a ser fisicamente
+	 * correto e a MESMA intensidade rende π vezes menos. Era essa a razao de a
+	 * cena estar escura — os numeros do original (sol 2,5 e hemisferica
+	 * 0,3–0,9) estavam sendo usados crus num renderizador novo. Multiplicados
+	 * por π, a iluminacao volta a ser pixel por pixel a do projeto original.
+	 */
+	private static readonly LUZ_LEGADA = Math.PI;
+	/** Sol a pino: o `lightIntensity: 2.5` do Sketchbook, convertido. */
+	private static readonly SOL_ZENITE = 2.5 * Sky.LUZ_LEGADA;
+
 	public updateOrder: number = 5;
 
 	public sunPosition: THREE.Vector3 = new THREE.Vector3();
@@ -62,13 +76,24 @@ export class Sky extends THREE.Object3D implements IUpdatable
 		return this._rain;
 	}
 
+	/** Exposicao da cena. 1 = a do Sketchbook original. */
+	set brilho(value: number) {
+		this._brilho = THREE.MathUtils.clamp(value, 0.3, 2.5);
+		this.refreshSunColor();
+	}
+
+	get brilho(): number {
+		return this._brilho;
+	}
+
 	private _phi: number = 50;
 	private _theta: number = 145;
 	private _rain: number = 0;
+	private _brilho: number = 1;
 
 	private hemiLight: THREE.HemisphereLight;
-	private maxHemiIntensity: number = 0.9;
-	private minHemiIntensity: number = 0.3;
+	private maxHemiIntensity: number = 0.9 * Sky.LUZ_LEGADA;
+	private minHemiIntensity: number = 0.3 * Sky.LUZ_LEGADA;
 
 	private skyMesh: THREE.Mesh;
 	private skyMaterial: THREE.ShaderMaterial;
@@ -123,7 +148,7 @@ export class Sky extends THREE.Object3D implements IUpdatable
 
 		this.csm = new CSM({
 			maxFar: 320,
-			lightIntensity: 2.2,
+			lightIntensity: Sky.SOL_ZENITE,
 			cascades: 3,
 			shadowMapSize: 2048,
 			camera: world.camera,
@@ -196,15 +221,15 @@ export class Sky extends THREE.Object3D implements IUpdatable
 		const cor = new THREE.Color(0xffb066).lerp(new THREE.Color(0xfff4e0), Math.min(1, altura * 1.8));
 		if (this._rain > 0) cor.lerp(new THREE.Color(0x9fb0bd), this._rain * 0.7);
 
-		// A cascata divide a luz entre tres mapas; o valor por luz precisa ser
-		// o da luz inteira, senao o dia fica com cara de fim de tarde nublado.
-		const intensidade = (0.6 + altura * 3.4) * (1 - this._rain * 0.55);
+		// No zenite a luz e exatamente a do Sketchbook; o resto do dia so desce
+		// a partir dai. O Sketchbook tinha sol fixo, aqui a hora e regulavel.
+		const intensidade = Sky.SOL_ZENITE * (0.25 + altura * 0.75) * (1 - this._rain * 0.55);
 		for (const luz of this.csm.lights)
 		{
 			luz.color.copy(cor);
 			luz.intensity = intensidade;
 		}
-		this.world.renderer.toneMappingExposure = 1.15 + altura * 0.35 - this._rain * 0.25;
+		this.world.renderer.toneMappingExposure = this._brilho * (1 - this._rain * 0.15);
 		this.refreshEnvironment();
 	}
 
@@ -239,7 +264,7 @@ export class Sky extends THREE.Object3D implements IUpdatable
 		this.ambiente?.dispose();
 		this.ambiente = alvo.texture;
 		this.world.graphicsWorld.environment = alvo.texture;
-		this.world.graphicsWorld.environmentIntensity = 0.85;
+		this.world.graphicsWorld.environmentIntensity = 0.5;
 
 		copia.geometry.dispose();
 		(copia.material as THREE.Material).dispose();

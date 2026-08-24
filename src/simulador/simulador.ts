@@ -240,6 +240,11 @@ export class Simulador {
     this.maquina?.definirLuzes(hora < 6.6 || hora > 17.6);
   }
 
+  /** Exposicao da cena. 1 = a iluminacao original do Sketchbook. */
+  definirBrilho(brilho: number): void {
+    this.world.sky.brilho = brilho;
+  }
+
   definirChuva(chuva: number): void {
     this.world.sky.rain = chuva;
     this.chuva.definirIntensidade(chuva);
