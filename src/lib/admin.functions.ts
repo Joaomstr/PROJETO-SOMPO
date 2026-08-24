@@ -199,45 +199,27 @@ export const testarIntegracao = createServerFn({ method: "POST" })
           return `Traccar acessível${j.version ? ` (versão ${j.version})` : ""}.`;
         }
         case "ia": {
-          const provedor = String(v["provedor"] ?? "lovable");
-          const modelo = String(v["modelo"] ?? "google/gemini-3.5-flash");
-          if (provedor === "openai" || provedor === "anthropic") {
-            const chave = String(v["chaveApi"] ?? "");
-            if (!chave) throw new Error(`Chave de API do provedor ${provedor} não cadastrada.`);
-            if (provedor === "openai") {
-              const r = await comTempo("https://api.openai.com/v1/models", {
-                headers: { Authorization: `Bearer ${chave}` },
-              });
-              const j = (await r.json()) as { data?: unknown[] };
-              return `OpenAI autenticada: ${j.data?.length ?? 0} modelos disponíveis.`;
-            }
-            const r = await comTempo("https://api.anthropic.com/v1/models", {
-              headers: { "x-api-key": chave, "anthropic-version": "2023-06-01" },
+          const provedor = String(v["provedor"] ?? "determinístico");
+          if (provedor !== "openai" && provedor !== "anthropic") {
+            throw new Error(
+              "Nenhum provedor de IA generativa configurado. Escolha OpenAI ou Anthropic, " +
+                "com chave própria, para que haja o que testar.",
+            );
+          }
+          const chave = String(v["chaveApi"] ?? "");
+          if (!chave) throw new Error(`Chave de API do provedor ${provedor} não cadastrada.`);
+          if (provedor === "openai") {
+            const r = await comTempo("https://api.openai.com/v1/models", {
+              headers: { Authorization: `Bearer ${chave}` },
             });
             const j = (await r.json()) as { data?: unknown[] };
-            return `Anthropic autenticada: ${j.data?.length ?? 0} modelos disponíveis.`;
+            return `OpenAI autenticada: ${j.data?.length ?? 0} modelos disponíveis.`;
           }
-          const chave = process.env["LOVABLE_API_KEY"];
-          if (!chave) throw new Error("Gateway de IA gerenciado indisponível neste ambiente.");
-          const r = await comTempo(
-            "https://ai.gateway.lovable.dev/v1/chat/completions",
-            {
-              method: "POST",
-              headers: {
-                "Content-Type": "application/json",
-                "Lovable-API-Key": chave,
-                "X-Lovable-AIG-SDK": "fetch",
-              },
-              body: JSON.stringify({
-                model: modelo,
-                messages: [{ role: "user", content: "responda apenas: ok" }],
-                max_tokens: 8,
-              }),
-            },
-            30000,
-          );
-          const j = (await r.json()) as { choices?: Array<{ message?: { content?: string } }> };
-          return `Modelo ${modelo} respondeu: "${(j.choices?.[0]?.message?.content ?? "").trim().slice(0, 40)}"`;
+          const r = await comTempo("https://api.anthropic.com/v1/models", {
+            headers: { "x-api-key": chave, "anthropic-version": "2023-06-01" },
+          });
+          const j = (await r.json()) as { data?: unknown[] };
+          return `Anthropic autenticada: ${j.data?.length ?? 0} modelos disponíveis.`;
         }
         case "hardware": {
           const { count } = await supabaseAdmin

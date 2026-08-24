@@ -250,7 +250,7 @@ function Configuracoes() {
             <div className="grid grid-cols-1 gap-3 lg:grid-cols-2">
               <CartaoIntegracao
                 titulo="Provedor de IA generativa"
-                descricao="OpenAI ou Anthropic com chave própria, ou o gateway gerenciado (Lovable AI). Sem provedor configurado, o sistema nunca quebra — cai para a lógica determinística já existente."
+                descricao="OpenAI ou Anthropic, sempre com chave própria. Sem provedor configurado, o sistema nunca quebra — cai para a lógica determinística já existente."
                 ativo={ativos["ia"] ?? true}
                 onToggleAtivo={(v) => setAtivos((s) => ({ ...s, ia: v }))}
                 ultimoTeste={resultadoTeste["ia"]}
@@ -263,13 +263,13 @@ function Configuracoes() {
                   <label className="block text-xs text-muted-foreground">
                     Provedor
                     <select
-                      value={String(edicoes["ia"]?.["provedor"] ?? "lovable")}
+                      value={String(edicoes["ia"]?.["provedor"] ?? "determinístico")}
                       onChange={(e) =>
                         setEdicoes((s) => ({ ...s, ia: { ...s["ia"], provedor: e.target.value } }))
                       }
                       className="mt-1 h-9 w-full rounded-md border border-input bg-superficie px-2 text-sm"
                     >
-                      <option value="lovable">Gateway gerenciado (Lovable AI)</option>
+                      <option value="determinístico">Nenhum — lógica determinística</option>
                       <option value="openai">OpenAI (chave própria)</option>
                       <option value="anthropic">Anthropic (chave própria)</option>
                     </select>

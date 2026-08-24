@@ -1,5 +1,5 @@
 /**
- * IA generativa real (OpenAI / Anthropic / gateway gerenciado Lovable).
+ * IA generativa real (OpenAI ou Anthropic, sempre com chave propria).
  *
  * Regra inegociável do projeto: a plataforma NUNCA quebra por falta de IA.
  * Sem provedor configurado, sem chave, ou com custo diário estourado, as
@@ -12,7 +12,7 @@ import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
 
 export interface ResultadoIA {
   texto: string;
-  provedor: "openai" | "anthropic" | "lovable" | "determinístico";
+  provedor: "openai" | "anthropic" | "determinístico";
   modelo: string;
   real: boolean;
   motivoFallback?: string;
@@ -71,7 +71,7 @@ async function registrarChamada(
 }
 
 async function chamarProvedor(cfg: ConfigIA, sistema: string, usuario: string): Promise<string> {
-  const provedor = cfg.provedor ?? "lovable";
+  const provedor = cfg.provedor ?? "determinístico";
   const maxTokens = cfg.maxTokens ?? 700;
   const temperatura = cfg.temperatura ?? 0.2;
 
@@ -122,30 +122,12 @@ async function chamarProvedor(cfg: ConfigIA, sistema: string, usuario: string): 
       .trim();
   }
 
-  // Gateway gerenciado (Lovable AI) — mesmo caminho já validado em testarIntegracao.
-  const chave = process.env["LOVABLE_API_KEY"];
-  if (!chave)
-    throw new Error("Gateway de IA gerenciado indisponível neste ambiente (sem LOVABLE_API_KEY).");
-  const r = await fetch("https://ai.gateway.lovable.dev/v1/chat/completions", {
-    method: "POST",
-    headers: {
-      "Content-Type": "application/json",
-      "Lovable-API-Key": chave,
-      "X-Lovable-AIG-SDK": "fetch",
-    },
-    body: JSON.stringify({
-      model: cfg.modelo || "google/gemini-3.5-flash",
-      temperature: temperatura,
-      max_tokens: maxTokens,
-      messages: [
-        { role: "system", content: sistema },
-        { role: "user", content: usuario },
-      ],
-    }),
-  });
-  if (!r.ok) throw new Error(`Gateway de IA respondeu ${r.status}`);
-  const j = (await r.json()) as { choices?: Array<{ message?: { content?: string } }> };
-  return (j.choices?.[0]?.message?.content ?? "").trim();
+  // Sem gateway gerenciado: o projeto so fala com provedor de chave propria.
+  // Quem chega aqui cai no determinístico via `executar`, que trata o erro.
+  throw new Error(
+    `Provedor de IA "${provedor}" não é atendido. Configure OpenAI ou Anthropic, ` +
+      `com chave própria, em /configuracoes → Provedores de IA.`,
+  );
 }
 
 async function executar(
@@ -171,8 +153,14 @@ async function executar(
   const cfg = (linha?.valor ?? {}) as ConfigIA;
   if (linha?.ativo === false) return fallback("Provedor de IA desativado em /configuracoes.");
 
-  const provedor = cfg.provedor ?? "lovable";
-  if ((provedor === "openai" || provedor === "anthropic") && !cfg.chaveApi) {
+  const provedor = cfg.provedor ?? "determinístico";
+  if (provedor !== "openai" && provedor !== "anthropic") {
+    return fallback(
+      "Nenhum provedor de IA generativa configurado. Escolha OpenAI ou Anthropic, com chave " +
+        "própria, em /configuracoes → Provedores de IA.",
+    );
+  }
+  if (!cfg.chaveApi) {
     return fallback(
       `Nenhuma chave de API cadastrada para ${provedor}. Configure em /configuracoes → Provedores de IA.`,
     );
