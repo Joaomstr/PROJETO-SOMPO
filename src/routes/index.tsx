@@ -179,11 +179,18 @@ function Login() {
 
           <form className="mt-5 space-y-3" onSubmit={(e) => void entrar(e)}>
             <label className="block text-xs font-medium text-muted-foreground">
-              E-mail
+              Usuário ou e-mail
+              {/*
+                É `text`, não `email`: o acesso local aceita um nome simples
+                (`admin`), e com `type="email"` o próprio navegador barrava o
+                envio antes de o formulário chegar a conferir a credencial. O
+                caminho do Supabase segue exigindo e-mail — quem erra o formato
+                recebe a recusa dele, que é onde a validação de verdade mora.
+              */}
               <input
                 value={email}
                 onChange={(e) => setEmail(e.target.value)}
-                type="email"
+                type="text"
                 required
                 autoFocus
                 className="mt-1 h-10 w-full rounded-md border border-input bg-superficie px-3 text-sm text-foreground"

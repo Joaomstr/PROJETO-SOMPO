@@ -194,14 +194,15 @@ function AcessoLocal() {
           )}
         </Painel>
 
-        <Painel titulo="Trocar e-mail e senha">
+        <Painel titulo="Trocar usuário e senha">
           <div className="space-y-3">
             <label className="block text-xs text-muted-foreground">
-              E-mail de acesso
+              Usuário de acesso
+              {/* `text` e não `email`: o padrão de fábrica é `admin`, sem @. */}
               <input
                 value={email}
                 onChange={(e) => setEmail(e.target.value)}
-                type="email"
+                type="text"
                 autoComplete="username"
                 className="mt-1 h-9 w-full rounded-md border border-input bg-superficie px-2 text-sm"
               />

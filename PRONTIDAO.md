@@ -37,11 +37,26 @@ Senha : AgroRisco#2026!VqTz
 Criado pela migração `20260810090100_superadmin_seed.sql`. **Troque a senha no
 primeiro acesso** (Supabase → Authentication, ou "Esqueci minha senha").
 
-Há também um **acesso local** (`/acesso-local`) que abre a interface sem o
-Supabase. Ele serve para navegar, não para operar: nenhuma ação de servidor
-funciona por ele, e a tela avisa isso explicitamente. É deliberado — se ele
-liberasse as funções de administração, qualquer pessoa com a URL pública teria
-escrita no banco.
+Há também um **acesso local** que abre a interface sem o Supabase:
+
+```
+Usuário: admin
+Senha  : admin
+```
+
+Ele serve para navegar, não para operar: nenhuma ação de servidor funciona por
+ele, e a tela avisa isso explicitamente. É deliberado — se ele liberasse as
+funções de administração, qualquer pessoa com a URL pública teria escrita no
+banco.
+
+> **O portal está aberto.** `admin`/`admin` é adivinhável e o site é público.
+> Isso é uma escolha de operação, para a demonstração ser direta, e o limite
+> continua valendo: quem entra por aqui navega, não escreve. Para fechar,
+> defina `VITE_ACESSO_LOCAL_EMAIL` e `VITE_ACESSO_LOCAL_HASH` na Vercel — gere
+> o hash com `bun run scripts/gerar-hash.ts <senha>` — ou troque pela própria
+> tela `/acesso-local`, que vale só naquele navegador. Note que nenhum dos dois
+> caminhos torna a credencial secreta: quem confere a senha é o navegador, e o
+> hash viaja no bundle de qualquer forma.
 
 ## 3. Cadastrar a operação real — `/fazendas`
 

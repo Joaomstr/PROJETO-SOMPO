@@ -27,26 +27,46 @@
  *      troca (fica em localStorage), e vale na hora, sem redeploy.
  *   2. Pelas variáveis de ambiente VITE_ACESSO_LOCAL_EMAIL e
  *      VITE_ACESSO_LOCAL_HASH na Vercel — vale para todo mundo, em qualquer
- *      dispositivo, e é o único jeito de a credencial não ficar no bundle
- *      público. Exige redeploy. Gere o hash com `bun run scripts/gerar-hash.ts`.
+ *      dispositivo. Exige redeploy. Gere o hash com
+ *      `bun run scripts/gerar-hash.ts`.
+ *
+ * O QUE A VARIÁVEL DE AMBIENTE NÃO FAZ: esconder o hash. Uma versão anterior
+ * deste comentário dizia que ela era "o único jeito de a credencial não ficar
+ * no bundle público", e isso está errado. Tudo com prefixo `VITE_` é embutido
+ * no JavaScript do cliente pelo próprio Vite — e teria de ser, porque quem
+ * confere a senha é o navegador, aqui neste arquivo. Enquanto a conferência
+ * for no cliente, o hash chega ao cliente. A variável serve para trocar a
+ * credencial sem mexer no código, não para torná-la secreta.
  */
 
 const CHAVE_STORAGE = "sompo.acesso.local.v1";
 const ITERACOES = 150000;
 
 /**
- * Credencial padrão de fábrica.
+ * Credencial padrão de fábrica: usuário `admin`, senha `admin`.
  *
- * ATENÇÃO: este hash viaja no bundle JavaScript, que é público em
- * https://projeto-sompo.vercel.app. Enquanto a senha padrão estiver em uso,
- * trate o site como aberto a quem souber a senha do repositório. Trocar por
- * VITE_ACESSO_LOCAL_HASH na Vercel resolve isso de verdade.
+ * ATENÇÃO — e agora vale mais do que antes: esta é uma credencial adivinhável
+ * num site público (https://projeto-sompo.vercel.app). Trate o portal como
+ * ABERTO a qualquer visitante. O que segura o estrago é o alcance do acesso
+ * local, descrito no topo deste arquivo: ele destrava a navegação e nada mais.
+ * Toda `serverFn` continua exigindo JWT do Supabase e papel de admin conferido
+ * no banco, então ninguém escreve na base por esta porta.
+ *
+ * Foi uma escolha deliberada de operação, para a demonstração ser direta. Para
+ * fechar de novo, troque por VITE_ACESSO_LOCAL_EMAIL / VITE_ACESSO_LOCAL_HASH
+ * na Vercel (gere o hash com `bun run scripts/gerar-hash.ts`) — mas veja a
+ * ressalva sobre bundle na função `credencialAtual`.
  */
-const EMAIL_PADRAO = "admin@agrorisco.local";
+const USUARIO_PADRAO = "admin";
 const HASH_PADRAO =
-  "pbkdf2$150000$k8mBeXsPAfe5OFHaZCtTnA==$DHmV41Ifxucr7WEIrSI6BmtHJqUselmvco8RSap9fNc=";
+  "pbkdf2$150000$omoFyaJRwpqzUDPqv5Xf+Q==$JKCTzaUSmKlLANFKfiOVJ2KODZcr91IC+C8G6j6uq4w=";
 
 export interface CredencialLocal {
+  /**
+   * Identificador de quem entra. Chama-se `email` porque o mesmo campo da tela
+   * alimenta o `signInWithPassword` do Supabase, que exige e-mail — mas o
+   * acesso local só compara texto, então aceita um nome simples como `admin`.
+   */
   email: string;
   /** Formato: pbkdf2$<iteracoes>$<saltBase64>$<hashBase64>. Senha em texto puro nunca é gravada. */
   hash: string;
@@ -159,7 +179,7 @@ export function credencialAtual(): CredencialLocal {
     return { email: emailEnv, hash: hashEnv, origem: "variavel-de-ambiente" };
   }
 
-  return { email: EMAIL_PADRAO, hash: HASH_PADRAO, origem: "padrao" };
+  return { email: USUARIO_PADRAO, hash: HASH_PADRAO, origem: "padrao" };
 }
 
 /** true quando ainda estamos na credencial de fábrica — a tela avisa o usuário. */
