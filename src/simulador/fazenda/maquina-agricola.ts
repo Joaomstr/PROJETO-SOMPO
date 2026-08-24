@@ -3,12 +3,7 @@ import * as CANNON from "cannon-es";
 import { Car } from "../sketchbook/vehicles/Car";
 import { Vehicle } from "../sketchbook/vehicles/Vehicle";
 import type { World } from "../sketchbook/world/World";
-import {
-  atritoEm,
-  distanciaAguaM,
-  NIVEL_AGUA,
-  rolamentoEm,
-} from "@/dominio/campo3d/terreno";
+import { atritoEm, distanciaAguaM, NIVEL_AGUA, rolamentoEm } from "@/dominio/campo3d/terreno";
 import {
   INDICE_NEUTRO,
   criarEstadoVeiculo,
@@ -52,6 +47,8 @@ export class MaquinaAgricola extends Car {
   private raioRoda: number;
   private implementoLigado = false;
   private luzesLigadas = false;
+  /** Teto de impulso do freio de serviço pedido pelo operador (N·s por roda). */
+  private freioComandadoNs = 0;
   private velocidadeAnterior = new CANNON.Vec3();
   private aceleracaoFiltrada = new THREE.Vector3(0, G, 0);
   private tempoTombado = 0;
@@ -138,6 +135,30 @@ export class MaquinaAgricola extends Car {
   /* ------------------------------------------------------------------ */
 
   /**
+   * Freio de serviço — guardado aqui, aplicado no passo da física.
+   *
+   * Duas coisas precisavam mudar em relação ao que o `Car` faz.
+   *
+   * O FILTRO. O carro de demonstração do Sketchbook freia com
+   * `setBrake(força, "rwd")`, porque ele tem tração traseira. Aqui nenhuma
+   * roda é `rwd`: o catálogo marca cada roda como `awd` (motriz) ou `none`.
+   * O filtro não casava com nenhuma roda de nenhuma máquina, então o pedal
+   * não chegava a lugar algum — enquanto `update()` seguia publicando
+   * `freio: 1` e `travado: true` na telemetria. O pacote REV J afirmava uma
+   * frenagem que a física nunca viu. O filtro é ignorado de propósito: o
+   * freio de uma máquina agrícola age nas rodas do eixo motriz, que são
+   * exatamente as que interessam aqui.
+   *
+   * O DESTINO. O valor não vai direto para `wheelInfos`, porque
+   * `physicsPreStep` reescreve `brake` a cada passo para cobrar a resistência
+   * ao rolamento. Guardar o comando e somá-lo lá é o que faz as duas coisas
+   * conviverem: o solo cobra sempre, o operador cobra quando pisa.
+   */
+  public override setBrake(forca: number, _filtroTracao?: string): void {
+    this.freioComandadoNs = forca;
+  }
+
+  /**
    * Antes de cada passo: o solo decide quanta força a roda consegue devolver.
    *
    * É o gancho que o Sketchbook já usava para o esterçamento; aqui ele ganha o
@@ -157,10 +178,25 @@ export class MaquinaAgricola extends Car {
 
       info.frictionSlip = esp.suspensao.atritoBase * atritoEm(x, z);
 
-      // Resistência ao rolamento: o solo cobra torque só para atravessar.
-      // No cannon o freio é um TETO DE IMPULSO, por isso a força vira F·dt.
+      /*
+       * Resistência ao rolamento: o solo cobra torque só para atravessar.
+       * No cannon o freio é um TETO DE IMPULSO, por isso a força vira F·dt.
+       *
+       * Este valor é ATRIBUÍDO a cada passo, nunca acumulado. A primeira
+       * versão fazia `if (info.brake < arrasto) info.brake = arrasto`, e como
+       * nada no cannon nem no Sketchbook zera `brake` entre quadros, o campo
+       * virava uma catraca: guardava o maior arrasto já visto e nunca descia.
+       * O pico vinha do próprio nascimento da máquina — a tela a solta meio
+       * metro acima do solo, a suspensão encaixa um transiente de ~44 kN numa
+       * roda só, e o trator passava o resto da sessão arrastando 9,6 kN em vez
+       * dos 1,8 kN que o solo agrícola cobra. Não era um detalhe: com esse
+       * arrasto a 4ª marcha empatava, a máquina perdia velocidade dentro da
+       * marcha, o câmbio descia, cada troca custava 0,2 s de força zero e
+       * realimentava a perda. Em 30 s de acelerador a fundo o trator fazia
+       * 2,5 km/h com 57 subidas e 56 descidas de marcha.
+       */
       const arrasto = rolamentoEm(x, z) * info.suspensionForce * dt;
-      if (info.brake < arrasto) info.brake = arrasto;
+      info.brake = this.freioComandadoNs + arrasto;
     }
 
     /* ---- água ---- */
@@ -252,7 +288,7 @@ export class MaquinaAgricola extends Car {
     /* ---- motor ---- */
     const emRe = this.speed < -0.15;
     const marchaAtual = emRe ? 0 : this.gear;
-    const relacao = emRe ? esp.marchas[0]! : esp.marchas[this.gear + 1] ?? esp.marchas[2]!;
+    const relacao = emRe ? esp.marchas[0]! : (esp.marchas[this.gear + 1] ?? esp.marchas[2]!);
     const rpmDaRoda =
       (Math.abs(this.speed) / this.raioRoda) * Math.abs(relacao) * (60 / (2 * Math.PI));
     const acelerando = this.actions["throttle"]?.isPressed || this.actions["reverse"]?.isPressed;
@@ -375,6 +411,7 @@ export class MaquinaAgricola extends Car {
     this.collision.torque.setZero();
     this.tempoTombado = 0;
     this.gear = 1;
+    this.freioComandadoNs = 0;
     this.rpmAtual = this.modelo.especificacao.motor.rpmMinimo;
     for (let i = 0; i < this.rayCastVehicle.wheelInfos.length; i++) {
       this.rayCastVehicle.applyEngineForce(0, i);
