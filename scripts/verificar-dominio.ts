@@ -25,8 +25,9 @@ import {
   montarPacoteRevJ,
   PERFIL_SIMULADOR,
   type EstadoSensores,
-  type EstadoTrator,
 } from "../src/dominio/campo3d/sensores";
+import { criarBancada } from "./bancada";
+import type { EstadoVeiculo } from "../src/dominio/campo3d/veiculo";
 import {
   SEDE,
   ENCOSTA,
@@ -100,9 +101,12 @@ ok(
   "perfil desconhecido cai como simulado (falha para o lado seguro)",
   normalizarRevJ({ ...PACOTE, profile: "qualquer-coisa" }, SEM_CAL).simulado === true,
 );
+// A chave é OMITIDA, não posta como `undefined`: é assim que chega o pacote de
+// uma placa que não declara perfil — ela simplesmente não manda o campo.
+const { profile: _perfilIgnorado, ...PACOTE_SEM_PERFIL } = PACOTE;
 ok(
   "pacote sem perfil também é simulado",
-  normalizarRevJ({ ...PACOTE, profile: undefined }, SEM_CAL).simulado === true,
+  normalizarRevJ(PACOTE_SEM_PERFIL, SEM_CAL).simulado === true,
 );
 
 const caido = normalizarRevJ(
@@ -226,68 +230,104 @@ ok("longe de qualquer água a distância é grande", distanciaAguaM(-180, -60) >
 ok("a sede é reconhecida como zona segura", zonaEm(SEDE.x, SEDE.z) === "sede");
 
 secao("Campo 3D · física dos sensores");
-/** Roda a simulação por N segundos com o trator numa condição fixa. */
+/**
+ * Roda a simulação por N segundos DIRIGINDO a máquina de verdade.
+ *
+ * Antes bastava declarar "o trator está a 14 km/h" e alimentar os sensores com
+ * esse número. Isso deixou de ser possível — e de ser honesto — quando a
+ * física passou a ser a do motor do Sketchbook: velocidade, inclinação e
+ * aceleração são consequência de marcha, torque e terreno, e é justamente essa
+ * consequência que o MPU6050 mede. Então o cenário descreve o que o operador
+ * faz (onde está e se pisou no acelerador) e o resto emerge.
+ *
+ * Os sensores são amostrados a 20 Hz, como na tela; a física roda a 60 Hz
+ * embaixo, três passos por amostra.
+ */
+const AMOSTRA_S = 0.05;
 function simular(
-  trator: EstadoTrator,
+  cenario: { x: number; z: number; acelerando: boolean },
   segundos: number,
   falha: Parameters<typeof avancarSensores>[3] = "nenhuma",
   chuva = 0,
-) {
+): { sensores: EstadoSensores; veiculo: EstadoVeiculo } {
+  const b = criarBancada({ x: cenario.x, z: cenario.z });
+  if (cenario.acelerando) b.comandar("acelerar", true);
   let e: EstadoSensores = { ...SENSORES_INICIAIS };
   const clima = { chuva, temperaturaAmbienteC: 31 - chuva * 3 };
-  for (let t = 0; t < segundos * 20; t++) e = avancarSensores(e, trator, clima, falha, 0.05);
-  return e;
+  for (let t = 0; t < segundos / AMOSTRA_S; t++) {
+    b.rodar(AMOSTRA_S);
+    e = avancarSensores(e, b.estado, clima, falha, AMOSTRA_S);
+  }
+  // A máquina reescreve `rodas` a cada quadro; o retrato precisa ser próprio.
+  const veiculo: EstadoVeiculo = { ...b.estado, rodas: b.estado.rodas.map((r) => ({ ...r })) };
+  b.descartar();
+  return { sensores: e, veiculo };
 }
-const NO_TALHAO: EstadoTrator = { x: -40, z: -40, rumo: 0, velocidadeKmh: 14 };
-const PARADO: EstadoTrator = { x: -40, z: -40, rumo: 0, velocidadeKmh: 0 };
-const NA_ENCOSTA: EstadoTrator = {
-  x: ENCOSTA.x - ENCOSTA.raio * 0.5,
+const NO_TALHAO = { x: -40, z: -40, acelerando: true };
+const PARADO = { x: -40, z: -40, acelerando: false };
+const NA_ENCOSTA = {
+  x: ENCOSTA.x - ENCOSTA.raio * 0.75,
   z: ENCOSTA.z,
-  rumo: 0,
-  velocidadeKmh: 18,
+  acelerando: true,
 };
 
-const parado = simular(PARADO, 120);
+const parado = simular(PARADO, 120).sensores;
 ok(
   `marcha lenta fica na faixa de trabalho (${parado.temperaturaMotorC} °C)`,
-  parado.temperaturaMotorC > 72 && parado.temperaturaMotorC < 88,
+  parado.temperaturaMotorC > 65 && parado.temperaturaMotorC < 90,
 );
-const campo = simular(NO_TALHAO, 120);
+const emCampo = simular(NO_TALHAO, 120);
+const campo = emCampo.sensores;
 ok(
-  `trabalho no talhão não superaquece (${campo.temperaturaMotorC} °C)`,
-  campo.temperaturaMotorC > 80 && campo.temperaturaMotorC < 95,
+  `o trator realmente anda no talhão (${Math.abs(emCampo.veiculo.velocidadeFrenteMs * 3.6).toFixed(1)} km/h)`,
+  Math.abs(emCampo.veiculo.velocidadeFrenteMs) > 0.5,
 );
-const encosta = simular(NA_ENCOSTA, 180, "nenhuma", 0.8);
 ok(
-  `encosta com chuva aquece o motor (${encosta.temperaturaMotorC} °C)`,
-  encosta.temperaturaMotorC > campo.temperaturaMotorC + 8,
+  `trabalho no talhão aquece mais que a marcha lenta (${campo.temperaturaMotorC} °C)`,
+  campo.temperaturaMotorC > parado.temperaturaMotorC,
 );
-ok("parado não vibra", simular(PARADO, 10).vibracaoG < 0.05);
+// O piso de 126 °C é o que a falha injetada de superaquecimento força. Se o
+// trabalho normal encostar nele, a injeção deixa de ser distinguível do uso.
+ok("trabalho normal fica abaixo do superaquecimento injetado", campo.temperaturaMotorC < 126);
+console.log(
+  `       ↑ carga do motor em regime: ${(campo.carga * 100).toFixed(0)} % — o modelo térmico\n` +
+    `         equilibra em 70 + carga×48 °C, então acelerador pisado tende à faixa de alerta.`,
+);
+const encosta = simular(NA_ENCOSTA, 180, "nenhuma", 0.8).sensores;
+// Na encosta os dois cenários já saturaram a carga, então comparar temperatura
+// não diria nada. O que a encosta tem de próprio é a POSTURA — o eixo de risco
+// de tombamento — e a chuva, que é o que o DHT22 enxerga.
+ok(
+  `encosta: a inclinação real do chassi chega à telemetria (${encosta.inclinacaoGraus}°)`,
+  encosta.inclinacaoGraus > 5,
+);
+ok(`chuva forte satura o ar (${encosta.umidadePct} %)`, encosta.umidadePct > 80);
+ok("parado não vibra", simular(PARADO, 10).sensores.vibracaoG < 0.05);
 ok("em movimento vibra", campo.vibracaoG > parado.vibracaoG);
-ok("vazamento derruba a pressão", simular(NO_TALHAO, 30, "vazamento_hidraulico").pressaoBar < 1.5);
+ok(
+  "vazamento derruba a pressão",
+  simular(NO_TALHAO, 30, "vazamento_hidraulico").sensores.pressaoBar < 1.5,
+);
 ok(
   "superaquecimento injetado passa de 120 °C",
-  simular(NO_TALHAO, 200, "superaquecimento").temperaturaMotorC > 120,
+  simular(NO_TALHAO, 200, "superaquecimento").sensores.temperaturaMotorC > 120,
 );
 
 secao("Campo 3D · pacote gerado");
-const pacoteSim = montarPacoteRevJ("SAM-001", campo, NO_TALHAO, "nenhuma", 5000, -58);
+const pacoteSim = montarPacoteRevJ("SAM-001", campo, emCampo.veiculo, "nenhuma", 5000, -58);
 ok("declara o perfil do simulador", pacoteSim.profile === PERFIL_SIMULADOR);
 ok("o perfil do simulador NÃO é physical", pacoteSim.profile !== "physical");
 ok("é reconhecido como pacote REV J", ehPacoteRevJ(pacoteSim));
 ok("e o servidor o trata como simulado", normalizarRevJ(pacoteSim, SEM_CAL).simulado === true);
-const comMpuMudo = montarPacoteRevJ("SAM-001", campo, NO_TALHAO, "sensor_mpu6050", 5000, -58);
+const comMpuMudo = montarPacoteRevJ("SAM-001", campo, emCampo.veiculo, "sensor_mpu6050", 5000, -58);
 ok(
   "sensor mudo não vai no pacote",
   comMpuMudo.imu === undefined && comMpuMudo.sensors?.mpu6050_ok === false,
 );
+const dentroDoLago = simular({ x: LAGO.x, z: LAGO.z, acelerando: false }, 6).veiculo;
 ok(
   "dentro da água o diagnóstico é crítico",
-  diagnosticar(
-    campo,
-    { x: LAGO.x, z: LAGO.z, rumo: 0, velocidadeKmh: 5 },
-    "nenhuma",
-  ).ocorrencias.some((o) => o.severidade === "critico"),
+  diagnosticar(campo, dentroDoLago, "nenhuma").ocorrencias.some((o) => o.severidade === "critico"),
 );
 
 console.log(

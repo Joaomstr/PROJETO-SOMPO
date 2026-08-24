@@ -108,14 +108,34 @@ Segredos de servidor (Vercel → Settings → Environment Variables):
 ```bash
 bun install
 bun run dev              # http://localhost:8080
-bun run verificar:fisica # 8 cenários da física do simulador
-bun run lint
+bun run verificar        # tradutor REV J, modelo de risco e sensores
+bun run verificar:fisica # 9 cenários da física do simulador
 bun run build
 ```
 
-`verificar:fisica` roda a dinâmica do veículo sem navegador e confere o que o
-projeto depende de ser real: a suspensão sustentar exatamente o peso, o
-acelerômetro ler 1 g parado e nivelado, o trator acelerar e frear, patinar na
-várzea, acompanhar o relevo sem capotar sozinho e transferir carga entre os
-lados na curva. Foi ele que pegou os erros de sinal do modelo — vale rodar
-antes de qualquer commit que toque em `src/dominio/campo3d/`.
+Os dois `verificar` rodam **o simulador de produção**, sem navegador. Isso é
+possível porque `scripts/bancada.ts` monta o mesmo mundo que a tela monta — a
+mesma fazenda com colisão, a mesma máquina do catálogo, o mesmo laço de quadro
+do Sketchbook — criando o `World` sem executar o construtor, que é a única
+parte que exige WebGL. Não há reimplementação da física em lugar nenhum: se o
+motor mudar, a bancada muda junto.
+
+`verificar:fisica` confere o que o projeto depende de ser real: a suspensão
+sustentar exatamente o peso, o acelerômetro ler 1 g parado e nivelado, o solo
+cobrar resistência ao rolamento proporcional à carga, o trator acelerar até a
+velocidade de transporte sem o câmbio caçar marcha, o freio chegar às rodas,
+patinar na várzea, acompanhar o relevo sem capotar sozinho, transferir carga
+entre os lados na curva e repetir tudo de forma determinística.
+
+`verificar` cobre a tradução do payload REV J, a calibração do modelo de risco
+e a física dos sensores — e nesta parte também dirige a máquina de verdade, em
+vez de declarar uma velocidade.
+
+Vale rodar os dois antes de qualquer commit que toque em
+`src/dominio/campo3d/` ou em `src/simulador/`.
+
+> `bun run lint` hoje acusa milhares de erros de formatação nos arquivos
+> importados do Sketchbook (`src/simulador/sketchbook/`), que usam tabulação
+> enquanto o Prettier do projeto usa espaços. É ruído conhecido, anterior a
+> qualquer mudança recente: para checar o seu código, aponte o eslint para os
+> arquivos que você tocou.

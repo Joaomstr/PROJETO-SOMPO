@@ -13,3 +13,6 @@
   `.env` versionado ou bundle.
 - Migrações: adicionar arquivo novo em `supabase/migrations/` E refletir no
   consolidado `supabase/consolidado/schema-completo.sql`.
+- Mexeu em `src/dominio/campo3d/` ou `src/simulador/`: rode `bun run verificar`
+  e `bun run verificar:fisica`. Eles montam o simulador de produção sem
+  navegador (`scripts/bancada.ts`) — nunca reimplemente a física para testá-la.
