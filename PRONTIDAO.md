@@ -154,3 +154,54 @@ Vale rodar os dois antes de qualquer commit que toque em
 > enquanto o Prettier do projeto usa espaços. É ruído conhecido, anterior a
 > qualquer mudança recente: para checar o seu código, aponte o eslint para os
 > arquivos que você tocou.
+
+---
+
+## Quando o deploy falha sem log
+
+Esta seção existe porque o mesmo diagnóstico já foi refeito do zero várias
+vezes, e cada volta custou commits que não consertaram nada.
+
+**A assinatura.** `BUILD_FAILED` com `"Resource provisioning failed"`, deploy
+morrendo em ~600 ms, **zero linhas de log**. Zero linhas é a informação
+principal: o build não começou, o repositório nem chegou a ser clonado. Nada
+que esteja no código pode causar isso, porque nada do código foi lido ainda.
+
+**O que já foi verificado e não é a causa** — não repetir:
+
+- O código. `VERCEL=1 bun run build` passa e gera `.vercel/output` no formato
+  Build Output API v3, e `tsc --noEmit` passa limpo. (`bun run verificar` tem
+  um caso vermelho, o da inclinação na encosta, parado em 3,9° desde o
+  `167f8c8` — que é o commit que ressuscitou a bancada, então ele nasceu
+  vermelho. Não chega perto do deploy: um build que nem clona o repositório
+  não roda bancada nenhuma.)
+- A versão do Node. O projeto está em 24.x e o último deploy verde rodou em
+  `nodejs24.x`. Fixar `engines.node` só cria conflito novo.
+- O preset de framework. Já trocado para "Other"; o `vercel.json` descreve o
+  build inteiro.
+- Commit vazio para redisparar. Já foram quatro. Redisparar o mesmo conteúdo
+  contra um bloqueio de plataforma dá o mesmo resultado.
+
+**Onde a causa está.** No estado do projeto na Vercel, não no repositório. A
+API responde `live: false`, e — este é o ponto — chamar
+`POST /v1/projects/{id}/unpause` retorna `paused: false` **sem alterar o
+`updatedAt` do projeto**: o despause é aceito e não surte efeito. Um despause
+que não pega não é uma pausa que o dono ligou; é bloqueio acima disso. A conta
+(`sompo2`) está no plano **Hobby**, onde o motivo usual é limite de uso
+atingido — e isso só aparece no painel, em Settings → Billing / Usage, para
+quem é dono da conta. Nenhuma ferramenta de API expõe esse motivo.
+
+**A produção não caiu — congelou.** <https://projeto-sompo.vercel.app>
+continua servindo normalmente o último deploy verde. O que não acontece é a
+publicação de commits novos. Para saber qual versão está no ar sem depender do
+painel, olhe uma mudança conhecida no HTML servido; por exemplo, o campo de
+usuário do `/entrar` era `type="email"` até `a9673f3` e virou `type="text"`
+depois dele.
+
+**Por que dois endereços se comportam diferente.** A proteção de deploy está
+em `ssoProtection: all_except_custom_domains`. Então
+`projeto-sompo-sompo2.vercel.app` e `projeto-sompo-git-main-sompo2.vercel.app`
+respondem 302 para o login da Vercel, enquanto `projeto-sompo.vercel.app`
+responde 200 para qualquer pessoa. Os dois primeiros estarem "fora do ar" para
+um visitante é a proteção funcionando, não o deploy quebrado — não confundir
+os dois sintomas.
