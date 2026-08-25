@@ -50,8 +50,18 @@ export default defineConfig(async ({ command }) => {
   const plugins: PluginOption[] = [
     tailwindcss(),
     tsConfigPaths({ projects: ["./tsconfig.json"] }),
-    // Redireciona a entrada de servidor do TanStack Start para src/server.ts
+    // Redireciona a entrada de servidor do TanStack Start para src/server.js
     // (nosso invólucro de erro de SSR) — o nitro compila a partir dela.
+    //
+    // O gerador de rotas aceita `.jsx` e `.tsx` lado a lado, então as telas em
+    // JavaScript e a do Campo 3D em TypeScript convivem sem configuração.
+    //
+    // O `routeTree.gen.ts` continua sendo TypeScript, e isso NÃO é escolha: o
+    // plugin do Start anexa ao final do arquivo um `declare module` que registra
+    // o tipo do router, e o anexa incondicionalmente — a opção `disableTypes`
+    // do gerador não o alcança. Ligá-la produz um `.js` com TypeScript dentro,
+    // que o build recusa. É arquivo gerado, não código de tela; deixá-lo em TS
+    // custa menos que reescrever a saída do plugin a cada build.
     tanstackStart({ server: { entry: "server" } }),
   ];
 

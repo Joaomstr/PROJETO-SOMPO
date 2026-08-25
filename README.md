@@ -9,9 +9,16 @@ trilha de auditoria completa.
 
 ## Stack
 
-- **Frontend/SSR**: TanStack Start (React 19, Vite, Nitro) + Tailwind CSS 4
+- **Frontend/SSR**: TanStack Start (React 19, Vite, Nitro) + Tailwind CSS 4,
+  em **JavaScript** (`.js`/`.jsx`) — telas, componentes, domínio, server
+  functions e o endpoint público de ingestão. Os contratos que atravessam
+  módulo são descritos em JSDoc (`src/dominio/tipos.js`).
 - **Banco/Auth/Realtime**: Supabase (PostgreSQL + RLS)
-- **3D**: three.js + @react-three/fiber (simulador de campo dirigível)
+- **3D**: three.js + @react-three/fiber (simulador de campo dirigível), em
+  **TypeScript** — `src/simulador/`, `src/dominio/campo3d/`,
+  `src/dominio/rev-j.ts`, `src/componentes/simulador/` e a tela
+  `src/routes/campo-3d.tsx`. É o único TypeScript do `src/`, junto do
+  `routeTree.gen.ts`, que é gerado.
 - **Hardware**: SAM-001 REV J (firmware em `firmware/sam-001-rev-j/`)
 - **Deploy**: Vercel (push na `main` publica em produção)
 

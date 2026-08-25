@@ -2,6 +2,8 @@
   "include": [
     "src/**/*.ts",
     "src/**/*.tsx",
+    "src/**/*.js",
+    "src/**/*.jsx",
     "scripts/**/*.ts",
     "vite.config.ts",
     "eslint.config.js"
@@ -15,6 +17,16 @@
 
     "moduleResolution": "Bundler",
     "allowImportingTsExtensions": true,
+
+    // O front é JavaScript e o Campo 3D é TypeScript, e os dois se importam:
+    // `campo-3d.tsx` puxa o layout e o estado, que são .jsx. `allowJs` deixa o
+    // compilador atravessar essa fronteira em vez de recusar o import.
+    //
+    // `checkJs` fica desligado de propósito. Sem ele o editor continua lendo o
+    // JSDoc e completando a partir dele; com ele ligado, 19 mil linhas sem
+    // anotação virariam erro e o aviso que importa some no meio do ruído.
+    "allowJs": true,
+    "checkJs": false,
     "verbatimModuleSyntax": false,
     "noEmit": true,
 
