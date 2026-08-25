@@ -207,8 +207,8 @@ motivo de bloqueio de conta.
 deploy verde. O que não acontece é a publicação de commits novos, então o
 sintoma é o site parecer velho, não o site sumir. Para saber qual versão está no ar sem depender do
 painel, olhe uma mudança conhecida no HTML servido; por exemplo, o campo de
-usuário do `/entrar` era `type="email"` até `a9673f3` e virou `type="text"`
-depois dele.
+usuário da tela de entrada — que é a raiz `/`, não existe rota `/entrar` — era
+`type="email"` até `a9673f3` e virou `type="text"` depois dele.
 
 **Por que dois endereços se comportam diferente.** A proteção de deploy está
 em `ssoProtection: all_except_custom_domains`. Então
