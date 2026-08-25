@@ -179,21 +179,33 @@ que esteja no código pode causar isso, porque nada do código foi lido ainda.
   `nodejs24.x`. Fixar `engines.node` só cria conflito novo.
 - O preset de framework. Já trocado para "Other"; o `vercel.json` descreve o
   build inteiro.
-- Commit vazio para redisparar. Já foram quatro. Redisparar o mesmo conteúdo
-  contra um bloqueio de plataforma dá o mesmo resultado.
+- Commit vazio para redisparar. Já foram quatro. Enquanto o projeto está
+  pausado, redisparar o mesmo conteúdo dá o mesmo resultado — o que faltava
+  era despausar, não recomeçar o build.
 
-**Onde a causa está.** No estado do projeto na Vercel, não no repositório. A
-API responde `live: false`, e — este é o ponto — chamar
-`POST /v1/projects/{id}/unpause` retorna `paused: false` **sem alterar o
-`updatedAt` do projeto**: o despause é aceito e não surte efeito. Um despause
-que não pega não é uma pausa que o dono ligou; é bloqueio acima disso. A conta
-(`sompo2`) está no plano **Hobby**, onde o motivo usual é limite de uso
-atingido — e isso só aparece no painel, em Settings → Billing / Usage, para
-quem é dono da conta. Nenhuma ferramenta de API expõe esse motivo.
+**A causa era o projeto pausado, e a cura é uma chamada.** O estado está na
+Vercel, não no repositório: projeto pausado tem a Production Deployment
+bloqueada, e o bloqueio acontece antes do clone — daí os zero logs.
+`POST /v1/projects/{id}/unpause` resolve. Depois de chamá-lo, o primeiro push
+construiu em **22 segundos** e ficou `READY`, no mesmo conteúdo que vinha
+morrendo em 600 ms.
 
-**A produção não caiu — congelou.** <https://projeto-sompo.vercel.app>
-continua servindo normalmente o último deploy verde. O que não acontece é a
-publicação de commits novos. Para saber qual versão está no ar sem depender do
+**Não acredite no campo `live` para saber se pegou.** Este é o detalhe que
+custa uma tarde. Depois do despause bem-sucedido, `GET /v1/projects/{id}`
+continuou respondendo `live: false`, com o `updatedAt` congelado no horário do
+último deploy que falhou. Ler isso como "o despause não surtiu efeito" é o
+erro natural — e leva a inventar causas mais graves, como bloqueio de conta ou
+limite de uso do plano Hobby. A única leitura confiável é **disparar um deploy
+e olhar o estado dele**: se sair do provisionamento e virar `BUILDING`, pegou.
+
+Se um dia o despause realmente não pegar, aí sim o caminho é o painel do dono
+da conta, em Settings → Billing / Usage — nenhuma ferramenta de API expõe
+motivo de bloqueio de conta.
+
+**Enquanto durar, a produção não caiu — congelou.**
+<https://projeto-sompo.vercel.app> continua servindo normalmente o último
+deploy verde. O que não acontece é a publicação de commits novos, então o
+sintoma é o site parecer velho, não o site sumir. Para saber qual versão está no ar sem depender do
 painel, olhe uma mudança conhecida no HTML servido; por exemplo, o campo de
 usuário do `/entrar` era `type="email"` até `a9673f3` e virou `type="text"`
 depois dele.
