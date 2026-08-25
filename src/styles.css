@@ -287,6 +287,11 @@
       background-color 120ms ease,
       color 120ms ease;
   }
+  /* Comprimida: só o ícone, centrado, sem o recuo que existia para o rótulo. */
+  [data-nav="comprimida"] .nav-item {
+    justify-content: center;
+    padding-inline: 0;
+  }
   .nav-item:hover {
     background-color: var(--color-superficie-alta);
     color: var(--color-foreground);

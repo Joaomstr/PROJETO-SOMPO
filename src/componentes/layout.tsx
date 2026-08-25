@@ -1,5 +1,5 @@
 import { Link, useNavigate, useRouterState } from "@tanstack/react-router";
-import { useState, type ReactNode } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import {
   Activity,
   AlertTriangle,
@@ -17,6 +17,8 @@ import {
   LogOut,
   Map,
   Menu,
+  PanelLeftClose,
+  PanelLeftOpen,
   Radar,
   ScrollText,
   Settings,
@@ -195,6 +197,8 @@ const NAV: ItemNav[] = [
 ];
 
 const GRUPOS = ["Operação", "Inteligência", "Sompo", "Campo", "Administração"];
+/** Preferência de barra comprimida, lembrada entre sessões. */
+const CHAVE_NAV = "sompo.nav.comprimida.v1";
 const PERFIS_VISUALIZACAO: Array<{ id: Perfil; rotulo: string }> = [
   { id: "admin", rotulo: "Administrador" },
   { id: "gestor", rotulo: "Gestor de frota" },
@@ -211,6 +215,27 @@ export function Shell({ children, rail }: { children: ReactNode; rail?: ReactNod
   const rota = useRouterState({ select: (s) => s.location.pathname });
   const [aberto, setAberto] = useState(false);
   const [trocaAberta, setTrocaAberta] = useState(false);
+  /**
+   * Barra lateral comprimida a só os ícones.
+   *
+   * Nasce aberta e é lida do armazenamento DEPOIS da montagem, nunca durante:
+   * esta tela é renderizada no servidor, onde `localStorage` não existe, e ler
+   * ali quebraria a hidratação — o servidor produziria uma largura e o
+   * navegador outra.
+   */
+  const [comprimida, setComprimida] = useState(false);
+
+  useEffect(() => {
+    setComprimida(localStorage.getItem(CHAVE_NAV) === "1");
+  }, []);
+
+  function alternarCompressao() {
+    setComprimida((v) => {
+      const proximo = !v;
+      localStorage.setItem(CHAVE_NAV, proximo ? "1" : "0");
+      return proximo;
+    });
+  }
 
   const perfil = estado.sessao?.perfil ?? "gestor";
   const real = estado.sessao?.real ?? false;
@@ -227,16 +252,32 @@ export function Shell({ children, rail }: { children: ReactNode; rail?: ReactNod
   return (
     <div className="min-h-screen bg-background">
       <aside
-        className={`fixed inset-y-0 left-0 z-40 w-60 border-r border-linha bg-painel transition-transform lg:translate-x-0 ${aberto ? "translate-x-0" : "-translate-x-full"}`}
+        data-nav={comprimida ? "comprimida" : "aberta"}
+        className={`fixed inset-y-0 left-0 z-40 border-r border-linha bg-painel transition-[transform,width] duration-200 lg:translate-x-0 ${comprimida ? "w-[4.25rem]" : "w-60"} ${aberto ? "translate-x-0" : "-translate-x-full"}`}
       >
-        <div className="flex h-14 items-center gap-2 border-b border-linha px-4">
-          <ShieldCheck className="size-5 text-primary" aria-hidden />
-          <div className="leading-tight">
-            <p className="text-sm font-semibold">Agro Risco</p>
-            <p className="text-[10px] uppercase tracking-widest text-muted-foreground">
-              Challenge Sompo
-            </p>
-          </div>
+        <div
+          className={`flex h-14 items-center gap-2 border-b border-linha ${comprimida ? "justify-center px-2" : "px-4"}`}
+        >
+          <ShieldCheck className="size-5 shrink-0 text-primary" aria-hidden />
+          {!comprimida && (
+            <>
+              <div className="min-w-0 leading-tight">
+                <p className="truncate text-sm font-semibold">Agro Risco</p>
+                <p className="text-[10px] uppercase tracking-widest text-muted-foreground">
+                  Challenge Sompo
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={alternarCompressao}
+                className="ml-auto hidden rounded-md p-1 text-muted-foreground hover:bg-superficie-alta hover:text-foreground lg:block"
+                aria-label="Comprimir barra lateral"
+                title="Comprimir barra lateral"
+              >
+                <PanelLeftClose className="size-4" aria-hidden />
+              </button>
+            </>
+          )}
         </div>
         <nav
           className="flex h-[calc(100vh-3.5rem)] flex-col gap-4 overflow-y-auto p-3 pb-8"
@@ -247,9 +288,13 @@ export function Shell({ children, rail }: { children: ReactNode; rail?: ReactNod
             if (!doGrupo.length) return null;
             return (
               <div key={g}>
-                <p className="px-2 pb-1 text-[10px] font-semibold uppercase tracking-widest text-muted-foreground/70">
-                  {g}
-                </p>
+                {comprimida ? (
+                  <div className="mx-auto mb-1 h-px w-6 bg-linha" aria-hidden />
+                ) : (
+                  <p className="px-2 pb-1 text-[10px] font-semibold uppercase tracking-widest text-muted-foreground/70">
+                    {g}
+                  </p>
+                )}
                 <div className="space-y-0.5">
                   {doGrupo.map((i) => (
                     <Link
@@ -257,11 +302,23 @@ export function Shell({ children, rail }: { children: ReactNode; rail?: ReactNod
                       to={i.para}
                       className="nav-item"
                       onClick={() => setAberto(false)}
+                      title={comprimida ? i.rotulo : undefined}
                     >
-                      <i.icone className="size-4 shrink-0" aria-hidden />
-                      <span className="flex-1 truncate">{i.rotulo}</span>
-                      {i.para === "/alertas" && naoLidos > 0 && (
-                        <span className="selo selo-critico numero">{naoLidos}</span>
+                      <span className="relative shrink-0">
+                        <i.icone className="size-4" aria-hidden />
+                        {/* Comprimida não cabe o número: vira ponto, que ainda
+                            avisa que existe alerta por ler. */}
+                        {comprimida && i.para === "/alertas" && naoLidos > 0 && (
+                          <span className="absolute -right-1 -top-1 size-2 rounded-full bg-critico" />
+                        )}
+                      </span>
+                      {!comprimida && (
+                        <>
+                          <span className="flex-1 truncate">{i.rotulo}</span>
+                          {i.para === "/alertas" && naoLidos > 0 && (
+                            <span className="selo selo-critico numero">{naoLidos}</span>
+                          )}
+                        </>
                       )}
                     </Link>
                   ))}
@@ -270,26 +327,46 @@ export function Shell({ children, rail }: { children: ReactNode; rail?: ReactNod
             );
           })}
           <div className="mt-auto space-y-2 border-t border-linha pt-3">
-            <Link to="/condutor" className="nav-item">
-              <Tractor className="size-4" aria-hidden /> Experiência do condutor
+            <Link
+              to="/condutor"
+              className="nav-item"
+              title={comprimida ? "Experiência do condutor" : undefined}
+            >
+              <Tractor className="size-4 shrink-0" aria-hidden />
+              {!comprimida && "Experiência do condutor"}
             </Link>
             <Botao
               variante="fantasma"
               tamanho="sm"
-              className="w-full justify-start"
+              className={comprimida ? "w-full justify-center px-0" : "w-full justify-start"}
+              {...(comprimida ? { titulo: "Sair" } : {})}
               onClick={() => {
                 if (real) void supabase.auth.signOut();
                 motor?.sair();
                 void navigate({ to: "/" });
               }}
             >
-              <LogOut className="size-4" aria-hidden /> Sair
+              <LogOut className="size-4 shrink-0" aria-hidden />
+              {!comprimida && "Sair"}
             </Botao>
+            {comprimida && (
+              <button
+                type="button"
+                onClick={alternarCompressao}
+                className="hidden w-full justify-center rounded-md p-1.5 text-muted-foreground hover:bg-superficie-alta hover:text-foreground lg:flex"
+                aria-label="Expandir barra lateral"
+                title="Expandir barra lateral"
+              >
+                <PanelLeftOpen className="size-4" aria-hidden />
+              </button>
+            )}
           </div>
         </nav>
       </aside>
 
-      <div className="lg:pl-60">
+      <div
+        className={`transition-[padding] duration-200 ${comprimida ? "lg:pl-[4.25rem]" : "lg:pl-60"}`}
+      >
         <header className="sticky top-0 z-30 flex h-14 items-center gap-3 border-b border-linha bg-painel/95 px-4 backdrop-blur">
           <button
             className="lg:hidden"
