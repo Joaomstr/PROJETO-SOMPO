@@ -425,7 +425,15 @@ export function Shell({ children, rail }) {
           </div>
         </aside>
 
-        <main className="min-w-0" id="conteudo">
+        {/*
+         * `data-rota` existe para o CSS poder tratar uma tela sem que ela
+         * precise saber disso. Hoje só o Campo 3D usa: os painéis do simulador
+         * têm largura calculada para fonte proporcional, e a pixelada — bem
+         * mais larga no mesmo corpo — fazia o HUD invadir o velocímetro.
+         * Corrigir ali dentro exigiria editar arquivos do 3D, que estão
+         * fechados; escopar por fora resolve sem encostar neles.
+         */}
+        <main className="min-w-0" id="conteudo" data-rota={rota}>
           {children}
         </main>
 

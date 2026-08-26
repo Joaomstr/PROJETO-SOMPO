@@ -5,18 +5,53 @@
 @custom-variant dark (&:is(.dark *));
 
 /*
+ * A Press Start 2P vive no próprio projeto, em public/fontes/. São 22 KB nos
+ * dois arquivos, e hospedar evita que a identidade inteira do portal dependa
+ * de uma chamada ao Google Fonts que pode falhar — sem a fonte, o visual 8 bits
+ * simplesmente não existe, então ela não é enfeite opcional.
+ */
+@font-face {
+  font-family: "Press Start 2P";
+  font-style: normal;
+  font-weight: 400;
+  font-display: swap;
+  src: url("/fontes/press-start-2p-latin.woff2") format("woff2");
+  unicode-range:
+    U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329,
+    U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+}
+@font-face {
+  font-family: "Press Start 2P";
+  font-style: normal;
+  font-weight: 400;
+  font-display: swap;
+  src: url("/fontes/press-start-2p-latin-ext.woff2") format("woff2");
+  unicode-range:
+    U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+0304, U+0308, U+0329,
+    U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C0, U+2113, U+2C60-2C7F,
+    U+A720-A7FF;
+}
+
+/*
  * DESIGN SYSTEM — Plataforma de Risco Agrícola (Challenge Sompo)
- * Direção: portal de desenvolvedor dos anos 2010 — fundo claro, faixa de
- * navegação verde, títulos em azul de link, acentos laranja, caixas retangulares
- * de borda fina e tipografia pequena e densa.
+ * Direção: NES.css — 8 bits. Fonte pixelada, borda preta grossa com o canto
+ * recortado, cor chapada sem degradê e nenhum canto arredondado.
  *
- * A direção anterior era o oposto: base escura de sala de controle com acento
- * ciano. O que sobreviveu à troca foi a regra que importa: cor nunca é o único
- * portador de significado — todo estado de risco vem acompanhado de rótulo e
- * ícone, e continua legível para quem não distingue as matizes.
+ * A biblioteca NES.css NÃO é importada, de propósito: os dois arquivos que ela
+ * publica embutem o Reboot do Bootstrap, que redefine tag por tag e brigaria
+ * com o preflight do Tailwind e com as mais de mil classes utilitárias que as
+ * telas usam. O que veio dela é o que caracteriza o estilo, copiado fiel:
  *
- * Os tons de risco foram refeitos, não apenas reaproveitados: os antigos eram
- * claros para brilhar sobre fundo escuro e, sobre branco, ficariam ilegíveis.
+ *  - a borda: `border-image` de um SVG 5x5 que desenha só os quatro pixels de
+ *    canto (--px-*), com slice/width 2 e outset 2. É o recorte em escada.
+ *  - a paleta: #209cee, #92cc41, #f7d51d, #e76e55 sobre #212529.
+ *  - a fonte: Press Start 2P.
+ *
+ * Assim as 24 telas herdam o estilo sem serem tocadas, porque continuam
+ * montadas sobre .painel, .tabela, .selo e os componentes compartilhados.
+ *
+ * A regra que atravessou todas as trocas de pele continua valendo: cor nunca é
+ * o único portador de significado — todo estado de risco vem com rótulo e ícone.
  */
 
 @theme inline {
@@ -26,9 +61,16 @@
   --radius-xl: calc(var(--radius) + 4px);
   --radius-2xl: calc(var(--radius) + 8px);
 
-  /* Sans do portal clássico: Arial/Helvetica, não a grotesca de produto. */
-  --font-sans: Arial, "Helvetica Neue", Helvetica, Verdana, sans-serif;
-  --font-mono: Consolas, "Courier New", ui-monospace, monospace;
+  --font-sans: "Press Start 2P", "Courier New", monospace;
+  --font-mono: "IBM Plex Mono", ui-monospace, monospace;
+
+  /*
+   * A borda do NES.css. O SVG desenha quatro pixels — (2,1), (1,2), (3,2) e
+   * (2,3) — e o border-image os estica pelas quatro bordas, deixando o canto
+   * vazado. Cor vai embutida no arquivo, então cada tom precisa do seu.
+   */
+  --px-escuro: url('data:image/svg+xml;utf8,<svg version="1.1" width="5" height="5" xmlns="http://www.w3.org/2000/svg"><path d="M2 1 h1 v1 h-1 z M1 2 h1 v1 h-1 z M3 2 h1 v1 h-1 z M2 3 h1 v1 h-1 z" fill="rgb(33,37,41)"/></svg>');
+  --px-claro: url('data:image/svg+xml;utf8,<svg version="1.1" width="5" height="5" xmlns="http://www.w3.org/2000/svg"><path d="M2 1 h1 v1 h-1 z M1 2 h1 v1 h-1 z M3 2 h1 v1 h-1 z M2 3 h1 v1 h-1 z" fill="rgb(255,255,255)"/></svg>');
 
   --color-background: var(--background);
   --color-foreground: var(--foreground);
@@ -93,68 +135,69 @@
   --color-sidebar-border: var(--linha);
   --color-sidebar-ring: var(--ring);
 
-  /* Caixa de portal antigo: contorno resolve, sombra quase não existe. */
-  --shadow-painel: 0 1px 2px 0 oklch(0 0 0 / 0.06);
-  --shadow-flutuante: 0 6px 18px -6px oklch(0 0 0 / 0.28);
+  /* Sombra em 8 bits é deslocamento chapado, nunca desfoque. */
+  --shadow-painel: none;
+  --shadow-flutuante: 4px 4px 0 0 var(--linha);
 }
 
 :root {
-  /* Cantos quase retos: a referência é toda caixa retangular. */
-  --radius: 0.1875rem;
+  /* Não existe canto arredondado em 8 bits. */
+  --radius: 0rem;
 
-  --background: oklch(0.955 0.002 250);
-  --foreground: oklch(0.27 0.008 250);
+  --background: oklch(0.94 0.002 250);
+  --foreground: oklch(0.24 0.01 260);
   --superficie: oklch(1 0 0);
-  --superficie-alta: oklch(0.968 0.003 250);
-  --painel: oklch(0.985 0.002 250);
-  --linha: oklch(0.87 0.004 250);
+  --superficie-alta: oklch(0.96 0.002 250);
+  --painel: oklch(0.97 0.002 250);
+  --linha: oklch(0.24 0.01 260);
 
   --card: oklch(1 0 0);
-  --card-foreground: oklch(0.27 0.008 250);
+  --card-foreground: oklch(0.24 0.01 260);
   --popover: oklch(1 0 0);
-  --popover-foreground: oklch(0.27 0.008 250);
+  --popover-foreground: oklch(0.24 0.01 260);
 
-  /* Azul de link: é ele que dá o ar de portal de conteúdo técnico. */
-  --primary: oklch(0.5 0.115 245);
+  /* As quatro cores do NES.css, na ordem em que ele as nomeia. */
+  --primary: oklch(0.65 0.16 245); /* #209cee */
   --primary-foreground: oklch(1 0 0);
-  --secondary: oklch(0.95 0.004 250);
-  --secondary-foreground: oklch(0.3 0.008 250);
-  --muted: oklch(0.955 0.003 250);
-  --muted-foreground: oklch(0.5 0.008 250);
-  --accent: oklch(0.94 0.006 250);
-  --accent-foreground: oklch(0.27 0.008 250);
-  --destructive: oklch(0.53 0.2 27);
+  --sucesso: oklch(0.79 0.19 135); /* #92cc41 */
+  --aviso: oklch(0.87 0.18 96); /* #f7d51d */
+  --erro: oklch(0.66 0.16 32); /* #e76e55 */
+
+  --secondary: oklch(0.96 0.002 250);
+  --secondary-foreground: oklch(0.24 0.01 260);
+  --muted: oklch(0.96 0.002 250);
+  --muted-foreground: oklch(0.45 0.01 260);
+  --accent: oklch(0.92 0.004 250);
+  --accent-foreground: oklch(0.24 0.01 260);
+  --destructive: oklch(0.66 0.16 32);
   --destructive-foreground: oklch(1 0 0);
 
-  --border: oklch(0.87 0.004 250);
-  --input: oklch(0.83 0.005 250);
-  --ring: oklch(0.5 0.115 245);
+  --border: oklch(0.24 0.01 260);
+  --input: oklch(0.24 0.01 260);
+  --ring: oklch(0.65 0.16 245);
 
-  /* Faixa de navegação verde, com um tom acima para o estado ativo. */
-  --barra: oklch(0.62 0.13 148);
-  --barra-alta: oklch(0.56 0.13 148);
+  --barra: oklch(0.65 0.16 245);
+  --barra-alta: oklch(0.55 0.16 250);
   --barra-foreground: oklch(1 0 0);
+  --destaque: oklch(0.66 0.16 32);
+  --destaque-fraco: oklch(0.95 0.04 32);
 
-  /* Laranja de chamada — o "baixe agora" da referência. */
-  --destaque: oklch(0.66 0.17 52);
-  --destaque-fraco: oklch(0.95 0.04 62);
+  /* Risco nas quatro cores do NES, do verde ao vermelho. */
+  --risco-baixo: oklch(0.55 0.15 140);
+  --risco-moderado: oklch(0.55 0.12 85);
+  --risco-alto: oklch(0.55 0.16 45);
+  --risco-critico: oklch(0.52 0.2 28);
+  --risco-baixo-fraco: oklch(0.9 0.11 135);
+  --risco-moderado-fraco: oklch(0.93 0.14 96);
+  --risco-alto-fraco: oklch(0.87 0.09 55);
+  --risco-critico-fraco: oklch(0.83 0.09 32);
 
-  /* Escurecidos para contrastar com o branco; os antigos eram claros de propósito. */
-  --risco-baixo: oklch(0.52 0.13 155);
-  --risco-moderado: oklch(0.58 0.13 78);
-  --risco-alto: oklch(0.55 0.16 48);
-  --risco-critico: oklch(0.5 0.2 26);
-  --risco-baixo-fraco: oklch(0.94 0.04 155);
-  --risco-moderado-fraco: oklch(0.95 0.05 85);
-  --risco-alto-fraco: oklch(0.95 0.045 55);
-  --risco-critico-fraco: oklch(0.95 0.035 26);
-
-  --ia: oklch(0.48 0.15 285);
-  --ia-fraco: oklch(0.95 0.03 285);
-  --simulado: oklch(0.5 0.16 320);
-  --simulado-fraco: oklch(0.95 0.03 320);
-  --degradado: oklch(0.53 0.012 250);
-  --agua: oklch(0.5 0.12 240);
+  --ia: oklch(0.45 0.19 300);
+  --ia-fraco: oklch(0.9 0.06 300);
+  --simulado: oklch(0.48 0.2 330);
+  --simulado-fraco: oklch(0.91 0.06 330);
+  --degradado: oklch(0.5 0.01 260);
+  --agua: oklch(0.55 0.15 245);
 }
 
 @layer base {
@@ -163,13 +206,35 @@
   }
   html {
     color-scheme: light;
+    /*
+     * A Press Start 2P é bem mais larga que uma sans normal no mesmo corpo, e
+     * as telas usam text-xs/text-sm em rem. Encolher a raiz reduz todas de uma
+     * vez e mantém a densidade que um painel operacional precisa — mexer tela
+     * por tela seria a alternativa, em 24 arquivos.
+     */
+    font-size: 12px;
   }
   body {
     background-color: var(--color-background);
     color: var(--color-foreground);
     font-family: var(--font-sans);
-    font-feature-settings: "tnum" 1;
-    -webkit-font-smoothing: antialiased;
+    line-height: 1.7;
+    /* Suavizar arredonda o pixel: é exatamente o que não se quer aqui. */
+    -webkit-font-smoothing: none;
+    -moz-osx-font-smoothing: unset;
+  }
+  /* Ícone e imagem em pixel art não podem ser interpolados ao escalar. */
+  img,
+  svg {
+    image-rendering: pixelated;
+  }
+  input,
+  select,
+  textarea {
+    font-family: var(--font-sans);
+    border: 4px solid var(--color-linha) !important;
+    border-radius: 0 !important;
+    background-color: var(--color-superficie);
   }
   :focus-visible {
     outline: 2px solid var(--color-ring);
@@ -180,9 +245,9 @@
     height: 10px;
   }
   ::-webkit-scrollbar-thumb {
-    background: oklch(0.78 0.005 250);
+    background: var(--color-linha);
     border-radius: 0;
-    border: 2px solid var(--color-background);
+    border: 3px solid var(--color-background);
   }
   /* Link de conteúdo é azul e sublinha ao passar o mouse, como no portal antigo. */
   a:hover {
@@ -192,11 +257,12 @@
 
 @layer components {
   /* ---- Cartão / painel padrão ---- */
+  /* O contêiner do NES: borda preta de 4px, canto reto, sem sombra. */
   .painel {
     background-color: var(--color-superficie);
-    border: 1px solid var(--color-linha);
-    border-radius: var(--radius-sm);
-    box-shadow: var(--shadow-painel);
+    border: 4px solid var(--color-linha);
+    border-radius: 0;
+    box-shadow: none;
   }
   /* Faixa cinza com filete embaixo: o cabeçalho de caixa da referência. */
   .painel-cabecalho {
@@ -204,14 +270,13 @@
     align-items: center;
     justify-content: space-between;
     gap: 0.75rem;
-    padding: 0.5rem 0.75rem;
+    padding: 0.6rem 0.75rem;
     background-color: var(--color-painel);
-    border-bottom: 1px solid var(--color-linha);
+    border-bottom: 4px solid var(--color-linha);
   }
   .painel-titulo {
-    font-size: 0.75rem;
-    font-weight: 700;
-    letter-spacing: 0.04em;
+    font-size: 0.7rem;
+    letter-spacing: 0;
     text-transform: uppercase;
     color: var(--color-foreground);
   }
@@ -232,80 +297,73 @@
     z-index: 10;
     background-color: var(--color-painel);
     text-align: left;
-    font-weight: 600;
-    font-size: 0.6875rem;
-    letter-spacing: 0.07em;
+    font-size: 0.62rem;
+    letter-spacing: 0;
     text-transform: uppercase;
-    color: var(--color-muted-foreground);
-    padding: 0.5rem 0.75rem;
-    border-bottom: 1px solid var(--color-linha);
+    color: var(--color-foreground);
+    padding: 0.5rem 0.6rem;
+    border-bottom: 4px solid var(--color-linha);
     white-space: nowrap;
   }
+  /* Célula do NES: filete grosso à direita e embaixo, como uma grade de jogo. */
   .tabela tbody td {
-    padding: 0.4rem 0.75rem;
-    border-bottom: 1px solid color-mix(in oklab, var(--color-linha) 70%, transparent);
+    padding: 0.5rem 0.6rem;
+    border-right: 4px solid var(--color-linha);
+    border-bottom: 4px solid var(--color-linha);
     vertical-align: middle;
   }
-  /* Zebra: a lista da referência alterna branco e cinza levíssimo. */
-  .tabela tbody tr:nth-child(even) {
-    background-color: var(--color-superficie-alta);
+  .tabela tbody td:last-child {
+    border-right: 0;
   }
   .tabela tbody tr:hover {
-    background-color: var(--color-destaque-fraco);
+    background-color: var(--color-accent);
   }
 
   /* ---- Selos ---- */
+  /* Selo = etiqueta chapada com contorno preto, sem canto e sem transparência. */
   .selo {
     display: inline-flex;
     align-items: center;
     gap: 0.3rem;
-    border-radius: var(--radius-sm);
-    border: 1px solid transparent;
-    padding: 0.1rem 0.5rem;
-    font-size: 0.6875rem;
-    font-weight: 600;
-    letter-spacing: 0.02em;
+    border-radius: 0;
+    border: 3px solid var(--color-linha);
+    padding: 0.15rem 0.4rem;
+    font-size: 0.6rem;
+    letter-spacing: 0;
+    line-height: 1.5;
     white-space: nowrap;
   }
   .selo-baixo {
     background: var(--color-risco-baixo-fraco);
-    color: var(--color-risco-baixo);
-    border-color: color-mix(in oklab, var(--color-risco-baixo) 40%, transparent);
+    color: oklch(0.28 0.09 140);
   }
   .selo-moderado {
     background: var(--color-risco-moderado-fraco);
-    color: var(--color-risco-moderado);
-    border-color: color-mix(in oklab, var(--color-risco-moderado) 40%, transparent);
+    color: oklch(0.3 0.09 85);
   }
   .selo-alto {
     background: var(--color-risco-alto-fraco);
-    color: var(--color-risco-alto);
-    border-color: color-mix(in oklab, var(--color-risco-alto) 40%, transparent);
+    color: oklch(0.3 0.12 45);
   }
   .selo-critico {
-    background: var(--color-risco-critico-fraco);
-    color: var(--color-risco-critico);
-    border-color: color-mix(in oklab, var(--color-risco-critico) 45%, transparent);
+    background: var(--color-risco-critico);
+    color: oklch(1 0 0);
   }
   .selo-ia {
-    background: var(--color-ia-fraco);
-    color: var(--color-ia);
-    border-color: color-mix(in oklab, var(--color-ia) 40%, transparent);
+    background: var(--color-ia);
+    color: oklch(1 0 0);
   }
   .selo-simulado {
-    background: var(--color-simulado-fraco);
-    color: var(--color-simulado);
-    border-color: color-mix(in oklab, var(--color-simulado) 40%, transparent);
+    background: var(--color-simulado);
+    color: oklch(1 0 0);
   }
   .selo-degradado {
     background: var(--color-muted);
     color: var(--color-degradado);
-    border-color: var(--color-linha);
   }
   .selo-neutro {
     background: var(--color-muted);
-    color: var(--color-muted-foreground);
-    border-color: var(--color-linha);
+    color: var(--color-foreground);
   }
 
   /* ---- Navegação lateral ---- */
@@ -313,9 +371,9 @@
     display: flex;
     align-items: center;
     gap: 0.625rem;
-    border-radius: var(--radius-sm);
-    padding: 0.35rem 0.625rem;
-    font-size: 0.8125rem;
+    border-radius: 0;
+    padding: 0.35rem 0.5rem;
+    font-size: 0.7rem;
     color: var(--color-foreground);
     transition:
       background-color 120ms ease,
@@ -328,26 +386,30 @@
   }
   .nav-item:hover {
     background-color: var(--color-accent);
-    color: var(--color-primary);
   }
+  /* Item ativo = seleção de menu de jogo: bloco chapado, texto invertido. */
   .nav-item[data-status="active"] {
-    background-color: color-mix(in oklab, var(--color-primary) 10%, transparent);
-    color: var(--color-primary);
-    font-weight: 700;
-    box-shadow: inset 3px 0 0 0 var(--color-destaque);
+    background-color: var(--color-primary);
+    color: var(--color-primary-foreground);
   }
 
   /* ---- Skeleton ---- */
+  /* Sem degradê: em 8 bits a espera pisca em bloco, não desliza em rampa. */
   .esqueleto {
-    background: linear-gradient(
-      90deg,
-      var(--color-superficie) 25%,
-      var(--color-superficie-alta) 50%,
-      var(--color-superficie) 75%
-    );
-    background-size: 200% 100%;
-    animation: deslizar 1.4s ease-in-out infinite;
-    border-radius: var(--radius-sm);
+    background-color: var(--color-accent);
+    border: 3px solid var(--color-linha);
+    border-radius: 0;
+    animation: piscar 1.1s steps(2, end) infinite;
+  }
+  @keyframes piscar {
+    0%,
+    50% {
+      opacity: 1;
+    }
+    51%,
+    100% {
+      opacity: 0.45;
+    }
   }
   @keyframes deslizar {
     0% {
@@ -382,10 +444,10 @@
     justify-content: space-between;
     gap: 1rem;
     flex-wrap: wrap;
-    /* O degradê é o que datava a referência; chapado perde a época. */
-    background: linear-gradient(180deg, oklch(0.69 0.13 148) 0%, oklch(0.58 0.135 148) 100%);
-    border-bottom: 3px solid oklch(0.46 0.11 148);
-    color: oklch(1 0 0);
+    /* Cor chapada: degradê não existe numa paleta de 8 bits. */
+    background-color: var(--color-barra);
+    border-bottom: 4px solid var(--color-linha);
+    color: var(--color-barra-foreground);
   }
   .barra-menu,
   .barra-direita {
@@ -396,34 +458,20 @@
   .barra-item {
     display: inline-flex;
     align-items: center;
-    gap: 0.3rem;
-    height: 2.25rem;
+    gap: 0.35rem;
+    height: 2.5rem;
     padding-inline: 0.7rem;
-    font-size: 0.75rem;
-    font-weight: 700;
-    color: oklch(1 0 0);
+    font-size: 0.65rem;
+    color: var(--color-barra-foreground);
     white-space: nowrap;
-    text-shadow: 0 1px 0 oklch(0.4 0.1 148 / 0.55);
   }
   .barra-item:hover {
-    background-color: oklch(0 0 0 / 0.13);
+    background-color: var(--color-barra-alta);
   }
+  /* Seleção invertida, como cursor de menu de jogo. */
   .barra-item[data-status="active"] {
-    background-color: oklch(0 0 0 / 0.22);
-    box-shadow: inset 0 -3px 0 0 var(--color-destaque);
-  }
-  .barra-busca {
-    display: inline-flex;
-    align-items: center;
-    gap: 0.3rem;
-    align-self: center;
-    margin-inline: 0.5rem;
-    padding: 0.15rem 0.45rem;
-    background-color: oklch(1 0 0);
-    border: 1px solid oklch(0.45 0.1 148);
-    border-radius: var(--radius-sm);
-    font-size: 0.7rem;
-    color: var(--color-muted-foreground);
+    background-color: var(--color-linha);
+    color: var(--color-barra-foreground);
   }
 
   /* ---- 2. Faixa da marca e das ações ---- */
@@ -433,19 +481,18 @@
     align-items: center;
     justify-content: space-between;
     gap: 0.75rem 1.25rem;
-    padding: 0.5rem 0.75rem;
+    padding: 0.6rem 0.75rem;
     background-color: var(--color-superficie);
-    border-bottom: 1px solid var(--color-linha);
+    border-bottom: 4px solid var(--color-linha);
   }
   .marca-nome {
-    font-size: 1.4rem;
-    font-weight: 700;
-    line-height: 1.05;
-    letter-spacing: -0.02em;
+    font-size: 1rem;
+    line-height: 1.4;
+    letter-spacing: 0;
     color: var(--color-primary);
   }
   .marca-tagline {
-    font-size: 0.6875rem;
+    font-size: 0.6rem;
     color: var(--color-muted-foreground);
   }
   .acoes-portal {
@@ -458,8 +505,7 @@
     display: inline-flex;
     align-items: center;
     gap: 0.3rem;
-    font-size: 0.75rem;
-    font-weight: 700;
+    font-size: 0.62rem;
     color: var(--color-primary);
     white-space: nowrap;
   }
@@ -480,27 +526,26 @@
   }
   @media (min-width: 1024px) {
     .corpo-portal {
-      grid-template-columns: 13.5rem minmax(0, 1fr);
+      grid-template-columns: 16.5rem minmax(0, 1fr);
     }
     .corpo-portal[data-rail="sim"] {
-      grid-template-columns: 13.5rem minmax(0, 1fr) 20rem;
+      grid-template-columns: 16.5rem minmax(0, 1fr) 22rem;
     }
   }
 
   /* ---- 4. Caixa da coluna esquerda ---- */
   .caixa {
     background-color: var(--color-superficie);
-    border: 1px solid var(--color-linha);
-    border-radius: var(--radius-sm);
-    margin-bottom: 0.6rem;
+    border: 4px solid var(--color-linha);
+    border-radius: 0;
+    margin-bottom: 0.75rem;
   }
   .caixa-titulo {
-    padding: 0.3rem 0.6rem;
+    padding: 0.4rem 0.6rem;
     background-color: var(--color-painel);
-    border-bottom: 1px solid var(--color-linha);
-    font-size: 0.6875rem;
-    font-weight: 700;
-    letter-spacing: 0.05em;
+    border-bottom: 4px solid var(--color-linha);
+    font-size: 0.6rem;
+    letter-spacing: 0;
     text-transform: uppercase;
     color: var(--color-foreground);
   }
@@ -511,16 +556,17 @@
     display: flex;
     align-items: center;
     gap: 0.4rem;
-    padding: 0.16rem 0;
-    font-size: 0.75rem;
+    padding: 0.3rem 0.3rem;
+    font-size: 0.58rem;
+    line-height: 1.45;
     color: var(--color-primary);
   }
   .caixa-lista a:hover {
-    text-decoration: underline;
+    background-color: var(--color-accent);
   }
   .caixa-lista a[data-status="active"] {
-    font-weight: 700;
-    color: var(--color-destaque);
+    background-color: var(--color-primary);
+    color: var(--color-primary-foreground);
   }
 
   /* ---- 5. Cabeçalho de conteúdo: título, abas e filtros ---- */
@@ -530,32 +576,75 @@
     align-items: flex-end;
     justify-content: space-between;
     gap: 0.5rem 0.75rem;
-    padding-bottom: 0.4rem;
-    margin-bottom: 0.75rem;
-    border-bottom: 1px solid var(--color-linha);
+    padding-bottom: 0.6rem;
+    margin-bottom: 0.9rem;
+    border-bottom: 4px solid var(--color-linha);
   }
   .titulo-portal {
-    font-size: 1.4rem;
-    font-weight: 700;
-    line-height: 1.15;
+    font-size: 1rem;
+    line-height: 1.5;
     color: var(--color-foreground);
   }
-  /* Aba verde de canto: o par "Popular Links / New links" da referência. */
+  /*
+   * O botão do NES.css: a borda não é `border`, é `border-image` de um SVG que
+   * desenha só os quatro pixels de canto. É isso que produz o recorte em
+   * escada em vez de um retângulo.
+   */
+  .botao-pixel {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 0.35rem;
+    padding: 0.4rem 0.7rem;
+    border-style: solid;
+    border-width: 4px;
+    border-radius: 0;
+    border-image-slice: 2;
+    border-image-width: 2;
+    border-image-repeat: stretch;
+    border-image-outset: 2;
+    border-image-source: var(--px-escuro);
+    background-color: var(--color-superficie);
+    color: var(--color-foreground);
+    font-size: 0.62rem;
+    line-height: 1.5;
+    white-space: nowrap;
+  }
+  .botao-pixel:hover:not(:disabled) {
+    filter: brightness(0.94);
+  }
+  /* Afunda ao clicar, como botão de console. */
+  .botao-pixel:active:not(:disabled) {
+    transform: translateY(2px);
+  }
+  .botao-pixel:disabled {
+    cursor: not-allowed;
+    opacity: 0.55;
+  }
   .aba-verde {
     display: inline-flex;
     align-items: center;
     gap: 0.3rem;
-    padding: 0.25rem 0.65rem;
-    border: 1px solid oklch(0.6 0.13 148);
-    border-radius: var(--radius-sm);
-    background: linear-gradient(180deg, oklch(1 0 0) 0%, oklch(0.95 0.035 148) 100%);
-    font-size: 0.7rem;
-    font-weight: 700;
-    color: oklch(0.42 0.11 148);
+    padding: 0.35rem 0.6rem;
+    border: 4px solid var(--color-linha);
+    border-radius: 0;
+    background-color: var(--color-superficie);
+    font-size: 0.6rem;
+    color: var(--color-foreground);
     white-space: nowrap;
   }
   .aba-verde:hover {
-    background: linear-gradient(180deg, oklch(0.97 0.03 148) 0%, oklch(0.91 0.06 148) 100%);
+    background-color: var(--color-accent);
+  }
+
+  /*
+   * O conteúdo do Campo 3D fica fora da fonte pixelada. A moldura do portal —
+   * faixa azul, coluna, título — continua em 8 bits; o que volta ao normal é o
+   * miolo da tela, onde os painéis da SAM-001 e o HUD têm medidas próprias.
+   */
+  main[data-rota="/campo-3d"],
+  main[data-rota="/campo-3d"] :is(input, select, textarea) {
+    font-family: var(--font-mono);
   }
 
   .numero {
