@@ -16,9 +16,11 @@ import {
   ListChecks,
   LogOut,
   Map,
+  Moon,
   Radar,
   ScrollText,
   Settings,
+  Sun,
   ShieldCheck,
   Tractor,
   Users,
@@ -215,6 +217,26 @@ const PERFIS_VISUALIZACAO = [
 ];
 
 /**
+ * Alterna claro/escuro gravando na raiz do documento.
+ *
+ * Não passa por estado do React de propósito. Quem pinta é o CSS, lendo
+ * `data-tema`; quem decide na carga é o script do `__root`. Manter uma cópia
+ * disso em `useState` só criaria uma segunda fonte de verdade para divergir da
+ * primeira — e obrigaria a tela a renderizar diferente no servidor.
+ */
+function alternarTema() {
+  const raiz = document.documentElement;
+  const proximo = raiz.dataset.tema === "escuro" ? "claro" : "escuro";
+  raiz.dataset.tema = proximo;
+  try {
+    localStorage.setItem("sompo.tema.v1", proximo);
+  } catch {
+    // Navegação privada recusa gravar. O tema vale para esta aba e pronto —
+    // não é motivo para interromper nada.
+  }
+}
+
+/**
  * Moldura de todas as telas: barra lateral, cabeçalho e área de conteúdo.
  *
  * @param {object} props
@@ -276,6 +298,18 @@ export function Shell({ children, rail }) {
               {criticos} crítico(s)
             </Link>
           )}
+          <button
+            type="button"
+            className="barra-item"
+            onClick={alternarTema}
+            title="Alternar entre tema claro e escuro"
+          >
+            {/* Só uma das metades fica visível; o CSS esconde a outra. */}
+            <Moon className="size-3.5 shrink-0 so-claro" aria-hidden />
+            <Sun className="size-3.5 shrink-0 so-escuro" aria-hidden />
+            <span className="so-claro">Escuro</span>
+            <span className="so-escuro">Claro</span>
+          </button>
           <Link to="/selecionar-unidade" className="barra-item">
             Trocar unidade
           </Link>

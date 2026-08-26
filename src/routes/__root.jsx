@@ -108,11 +108,28 @@ export const Route = createRootRouteWithContext()({
   errorComponent: ErrorComponent,
 });
 
+/**
+ * Decide o tema antes da primeira pintura.
+ *
+ * Precisa ser síncrono e no <head>: se a escolha só chegasse depois da
+ * hidratação, quem prefere escuro veria a tela branca piscar antes de escurecer
+ * — e é justamente essa pessoa que pediu para não ver branco.
+ *
+ * Ordem: o que a pessoa escolheu aqui antes; na falta disso, o que o sistema
+ * dela pede. `try` porque `localStorage` lança em navegação privada em alguns
+ * navegadores, e o tema não é motivo para derrubar a página.
+ */
+const DECIDIR_TEMA = `(function(){try{var t=localStorage.getItem("sompo.tema.v1");if(t!=="claro"&&t!=="escuro"){t=window.matchMedia("(prefers-color-scheme: dark)").matches?"escuro":"claro";}document.documentElement.dataset.tema=t;}catch(e){document.documentElement.dataset.tema="claro";}})();`;
+
 function RootShell({ children }) {
   return (
-    <html lang="pt-BR">
+    // `suppressHydrationWarning` porque o script acima grava `data-tema` na raiz
+    // antes de o React hidratar: o atributo existe no navegador e não no HTML
+    // que veio do servidor, e essa divergência é intencional.
+    <html lang="pt-BR" suppressHydrationWarning>
       <head>
         <HeadContent />
+        <script dangerouslySetInnerHTML={{ __html: DECIDIR_TEMA }} />
       </head>
       <body>
         {children}
