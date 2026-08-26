@@ -246,21 +246,21 @@ export function Shell({ children, rail }) {
         className={`fixed inset-y-0 left-0 z-40 border-r border-linha bg-painel transition-[transform,width] duration-200 lg:translate-x-0 ${comprimida ? "w-[4.25rem]" : "w-60"} ${aberto ? "translate-x-0" : "-translate-x-full"}`}
       >
         <div
-          className={`flex h-14 items-center gap-2 border-b border-linha ${comprimida ? "justify-center px-2" : "px-4"}`}
+          className={`flex h-14 items-center gap-2 bg-barra text-barra-foreground ${comprimida ? "justify-center px-2" : "px-4"}`}
         >
-          <ShieldCheck className="size-5 shrink-0 text-primary" aria-hidden />
+          <ShieldCheck className="size-5 shrink-0" aria-hidden />
           {!comprimida && (
             <>
               <div className="min-w-0 leading-tight">
                 <p className="truncate text-sm font-semibold">Agro Risco</p>
-                <p className="text-[10px] uppercase tracking-widest text-muted-foreground">
+                <p className="text-[10px] uppercase tracking-widest text-barra-foreground/75">
                   Challenge Sompo
                 </p>
               </div>
               <button
                 type="button"
                 onClick={alternarCompressao}
-                className="ml-auto hidden rounded-md p-1 text-muted-foreground hover:bg-superficie-alta hover:text-foreground lg:block"
+                className="ml-auto hidden rounded-sm p-1 text-barra-foreground/75 hover:bg-barra-alta hover:text-barra-foreground lg:block"
                 aria-label="Comprimir barra lateral"
                 title="Comprimir barra lateral"
               >
@@ -357,7 +357,7 @@ export function Shell({ children, rail }) {
       <div
         className={`transition-[padding] duration-200 ${comprimida ? "lg:pl-[4.25rem]" : "lg:pl-60"}`}
       >
-        <header className="sticky top-0 z-30 flex h-14 items-center gap-3 border-b border-linha bg-painel/95 px-4 backdrop-blur">
+        <header className="sticky top-0 z-30 flex h-14 items-center gap-3 bg-barra px-4 text-barra-foreground">
           <button
             className="lg:hidden"
             onClick={() => setAberto((v) => !v)}
@@ -368,9 +368,9 @@ export function Shell({ children, rail }) {
           <div className="min-w-0 flex-1">
             <p className="truncate text-sm font-medium">
               {cliente?.nome ?? "Todos os clientes"}{" "}
-              <span className="text-muted-foreground">/</span> {fazenda?.nome ?? "—"}
+              <span className="text-barra-foreground/60">/</span> {fazenda?.nome ?? "—"}
             </p>
-            <p className="truncate text-[11px] text-muted-foreground">
+            <p className="truncate text-[11px] text-barra-foreground/75">
               {fazenda
                 ? `${fazenda.municipio}/${fazenda.uf} · ${fazenda.areaHa} ha`
                 : "Selecione uma unidade"}{" "}
@@ -394,7 +394,7 @@ export function Shell({ children, rail }) {
               Trocar unidade
             </Link>
           </div>
-          <div className="flex items-center gap-2 border-l border-linha pl-3">
+          <div className="flex items-center gap-2 border-l border-barra-foreground/25 pl-3">
             {autenticado && (
               <div className="relative">
                 <button
@@ -429,7 +429,7 @@ export function Shell({ children, rail }) {
               <p className="text-xs font-medium leading-tight">
                 {estado.sessao?.usuario.nome ?? "Visitante"}
               </p>
-              <p className="text-[10px] uppercase tracking-wide text-muted-foreground">
+              <p className="text-[10px] uppercase tracking-wide text-barra-foreground/75">
                 {perfil}
                 {real && " · superadmin real"}
                 {local && " · acesso local"}

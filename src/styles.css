@@ -6,9 +6,17 @@
 
 /*
  * DESIGN SYSTEM — Plataforma de Risco Agrícola (Challenge Sompo)
- * Direção: sóbria, operacional, alta densidade informacional, leitura à distância.
- * Base escura de sala de controle + acentos semânticos de risco.
- * Cor nunca é o único portador de significado: sempre acompanhada de rótulo/ícone.
+ * Direção: portal de desenvolvedor dos anos 2010 — fundo claro, faixa de
+ * navegação verde, títulos em azul de link, acentos laranja, caixas retangulares
+ * de borda fina e tipografia pequena e densa.
+ *
+ * A direção anterior era o oposto: base escura de sala de controle com acento
+ * ciano. O que sobreviveu à troca foi a regra que importa: cor nunca é o único
+ * portador de significado — todo estado de risco vem acompanhado de rótulo e
+ * ícone, e continua legível para quem não distingue as matizes.
+ *
+ * Os tons de risco foram refeitos, não apenas reaproveitados: os antigos eram
+ * claros para brilhar sobre fundo escuro e, sobre branco, ficariam ilegíveis.
  */
 
 @theme inline {
@@ -18,8 +26,9 @@
   --radius-xl: calc(var(--radius) + 4px);
   --radius-2xl: calc(var(--radius) + 8px);
 
-  --font-sans: "IBM Plex Sans", ui-sans-serif, system-ui, sans-serif;
-  --font-mono: "IBM Plex Mono", ui-monospace, monospace;
+  /* Sans do portal clássico: Arial/Helvetica, não a grotesca de produto. */
+  --font-sans: Arial, "Helvetica Neue", Helvetica, Verdana, sans-serif;
+  --font-mono: Consolas, "Courier New", ui-monospace, monospace;
 
   --color-background: var(--background);
   --color-foreground: var(--foreground);
@@ -41,6 +50,12 @@
   --color-input: var(--input);
   --color-ring: var(--ring);
   --color-ring-offset-background: var(--background);
+
+  --color-barra: var(--barra);
+  --color-barra-alta: var(--barra-alta);
+  --color-barra-foreground: var(--barra-foreground);
+  --color-destaque: var(--destaque);
+  --color-destaque-fraco: var(--destaque-fraco);
 
   --color-superficie: var(--superficie);
   --color-superficie-alta: var(--superficie-alta);
@@ -78,60 +93,68 @@
   --color-sidebar-border: var(--linha);
   --color-sidebar-ring: var(--ring);
 
-  --shadow-painel: 0 1px 0 0 var(--linha), 0 8px 24px -16px oklch(0 0 0 / 0.7);
-  --shadow-flutuante: 0 18px 48px -24px oklch(0 0 0 / 0.85);
+  /* Caixa de portal antigo: contorno resolve, sombra quase não existe. */
+  --shadow-painel: 0 1px 2px 0 oklch(0 0 0 / 0.06);
+  --shadow-flutuante: 0 6px 18px -6px oklch(0 0 0 / 0.28);
 }
 
 :root {
-  --radius: 0.5rem;
+  /* Cantos quase retos: a referência é toda caixa retangular. */
+  --radius: 0.1875rem;
 
-  --background: oklch(0.19 0.014 250);
-  --foreground: oklch(0.95 0.006 250);
-  --superficie: oklch(0.23 0.014 250);
-  --superficie-alta: oklch(0.27 0.016 250);
-  --painel: oklch(0.215 0.015 252);
-  --linha: oklch(0.33 0.016 252);
+  --background: oklch(0.955 0.002 250);
+  --foreground: oklch(0.27 0.008 250);
+  --superficie: oklch(1 0 0);
+  --superficie-alta: oklch(0.968 0.003 250);
+  --painel: oklch(0.985 0.002 250);
+  --linha: oklch(0.87 0.004 250);
 
-  --card: oklch(0.23 0.014 250);
-  --card-foreground: oklch(0.95 0.006 250);
-  --popover: oklch(0.25 0.015 250);
-  --popover-foreground: oklch(0.95 0.006 250);
+  --card: oklch(1 0 0);
+  --card-foreground: oklch(0.27 0.008 250);
+  --popover: oklch(1 0 0);
+  --popover-foreground: oklch(0.27 0.008 250);
 
-  --primary: oklch(0.68 0.14 175);
-  --primary-foreground: oklch(0.17 0.02 180);
-  --secondary: oklch(0.28 0.016 252);
-  --secondary-foreground: oklch(0.93 0.006 250);
-  --muted: oklch(0.26 0.014 252);
-  --muted-foreground: oklch(0.72 0.012 252);
-  --accent: oklch(0.3 0.02 252);
-  --accent-foreground: oklch(0.95 0.006 250);
-  --destructive: oklch(0.6 0.2 25);
-  --destructive-foreground: oklch(0.97 0.01 25);
+  /* Azul de link: é ele que dá o ar de portal de conteúdo técnico. */
+  --primary: oklch(0.5 0.115 245);
+  --primary-foreground: oklch(1 0 0);
+  --secondary: oklch(0.95 0.004 250);
+  --secondary-foreground: oklch(0.3 0.008 250);
+  --muted: oklch(0.955 0.003 250);
+  --muted-foreground: oklch(0.5 0.008 250);
+  --accent: oklch(0.94 0.006 250);
+  --accent-foreground: oklch(0.27 0.008 250);
+  --destructive: oklch(0.53 0.2 27);
+  --destructive-foreground: oklch(1 0 0);
 
-  --border: oklch(0.33 0.016 252);
-  --input: oklch(0.31 0.016 252);
-  --ring: oklch(0.68 0.14 175);
+  --border: oklch(0.87 0.004 250);
+  --input: oklch(0.83 0.005 250);
+  --ring: oklch(0.5 0.115 245);
 
-  --risco-baixo: oklch(0.75 0.14 165);
-  --risco-moderado: oklch(0.82 0.15 88);
-  --risco-alto: oklch(0.73 0.17 52);
-  --risco-critico: oklch(0.66 0.21 24);
-  --risco-baixo-fraco: oklch(0.32 0.05 165);
-  --risco-moderado-fraco: oklch(0.34 0.055 88);
-  --risco-alto-fraco: oklch(0.34 0.07 52);
-  --risco-critico-fraco: oklch(0.33 0.08 24);
+  /* Faixa de navegação verde, com um tom acima para o estado ativo. */
+  --barra: oklch(0.62 0.13 148);
+  --barra-alta: oklch(0.56 0.13 148);
+  --barra-foreground: oklch(1 0 0);
 
-  --ia: oklch(0.74 0.12 250);
-  --ia-fraco: oklch(0.31 0.05 258);
-  --simulado: oklch(0.78 0.11 305);
-  --simulado-fraco: oklch(0.31 0.05 305);
-  --degradado: oklch(0.72 0.03 250);
-  --agua: oklch(0.62 0.11 235);
-}
+  /* Laranja de chamada — o "baixe agora" da referência. */
+  --destaque: oklch(0.66 0.17 52);
+  --destaque-fraco: oklch(0.95 0.04 62);
 
-.dark {
-  --background: oklch(0.19 0.014 250);
-  --foreground: oklch(0.95 0.006 250);
+  /* Escurecidos para contrastar com o branco; os antigos eram claros de propósito. */
+  --risco-baixo: oklch(0.52 0.13 155);
+  --risco-moderado: oklch(0.58 0.13 78);
+  --risco-alto: oklch(0.55 0.16 48);
+  --risco-critico: oklch(0.5 0.2 26);
+  --risco-baixo-fraco: oklch(0.94 0.04 155);
+  --risco-moderado-fraco: oklch(0.95 0.05 85);
+  --risco-alto-fraco: oklch(0.95 0.045 55);
+  --risco-critico-fraco: oklch(0.95 0.035 26);
+
+  --ia: oklch(0.48 0.15 285);
+  --ia-fraco: oklch(0.95 0.03 285);
+  --simulado: oklch(0.5 0.16 320);
+  --simulado-fraco: oklch(0.95 0.03 320);
+  --degradado: oklch(0.53 0.012 250);
+  --agua: oklch(0.5 0.12 240);
 }
 
 @layer base {
@@ -139,7 +162,7 @@
     border-color: var(--color-border);
   }
   html {
-    color-scheme: dark;
+    color-scheme: light;
   }
   body {
     background-color: var(--color-background);
@@ -157,8 +180,13 @@
     height: 10px;
   }
   ::-webkit-scrollbar-thumb {
-    background: var(--color-linha);
-    border-radius: 8px;
+    background: oklch(0.78 0.005 250);
+    border-radius: 0;
+    border: 2px solid var(--color-background);
+  }
+  /* Link de conteúdo é azul e sublinha ao passar o mouse, como no portal antigo. */
+  a:hover {
+    text-decoration-color: currentColor;
   }
 }
 
@@ -167,23 +195,25 @@
   .painel {
     background-color: var(--color-superficie);
     border: 1px solid var(--color-linha);
-    border-radius: var(--radius-lg);
+    border-radius: var(--radius-sm);
     box-shadow: var(--shadow-painel);
   }
+  /* Faixa cinza com filete embaixo: o cabeçalho de caixa da referência. */
   .painel-cabecalho {
     display: flex;
     align-items: center;
     justify-content: space-between;
     gap: 0.75rem;
-    padding: 0.75rem 1rem;
+    padding: 0.5rem 0.75rem;
+    background-color: var(--color-painel);
     border-bottom: 1px solid var(--color-linha);
   }
   .painel-titulo {
     font-size: 0.75rem;
-    font-weight: 600;
-    letter-spacing: 0.09em;
+    font-weight: 700;
+    letter-spacing: 0.04em;
     text-transform: uppercase;
-    color: var(--color-muted-foreground);
+    color: var(--color-foreground);
   }
   .painel-corpo {
     padding: 1rem;
@@ -212,12 +242,16 @@
     white-space: nowrap;
   }
   .tabela tbody td {
-    padding: 0.5rem 0.75rem;
-    border-bottom: 1px solid color-mix(in oklab, var(--color-linha) 60%, transparent);
+    padding: 0.4rem 0.75rem;
+    border-bottom: 1px solid color-mix(in oklab, var(--color-linha) 70%, transparent);
     vertical-align: middle;
   }
-  .tabela tbody tr:hover {
+  /* Zebra: a lista da referência alterna branco e cinza levíssimo. */
+  .tabela tbody tr:nth-child(even) {
     background-color: var(--color-superficie-alta);
+  }
+  .tabela tbody tr:hover {
+    background-color: var(--color-destaque-fraco);
   }
 
   /* ---- Selos ---- */
@@ -225,7 +259,7 @@
     display: inline-flex;
     align-items: center;
     gap: 0.3rem;
-    border-radius: 999px;
+    border-radius: var(--radius-sm);
     border: 1px solid transparent;
     padding: 0.1rem 0.5rem;
     font-size: 0.6875rem;
@@ -279,10 +313,10 @@
     display: flex;
     align-items: center;
     gap: 0.625rem;
-    border-radius: var(--radius-md);
-    padding: 0.45rem 0.625rem;
+    border-radius: var(--radius-sm);
+    padding: 0.35rem 0.625rem;
     font-size: 0.8125rem;
-    color: var(--color-muted-foreground);
+    color: var(--color-foreground);
     transition:
       background-color 120ms ease,
       color 120ms ease;
@@ -293,13 +327,14 @@
     padding-inline: 0;
   }
   .nav-item:hover {
-    background-color: var(--color-superficie-alta);
-    color: var(--color-foreground);
+    background-color: var(--color-accent);
+    color: var(--color-primary);
   }
   .nav-item[data-status="active"] {
-    background-color: color-mix(in oklab, var(--color-primary) 16%, transparent);
-    color: var(--color-foreground);
-    box-shadow: inset 2px 0 0 0 var(--color-primary);
+    background-color: color-mix(in oklab, var(--color-primary) 10%, transparent);
+    color: var(--color-primary);
+    font-weight: 700;
+    box-shadow: inset 3px 0 0 0 var(--color-destaque);
   }
 
   /* ---- Skeleton ---- */
