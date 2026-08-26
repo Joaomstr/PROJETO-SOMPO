@@ -1,5 +1,5 @@
 import { Link, useNavigate, useRouterState } from "@tanstack/react-router";
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import {
   Activity,
   AlertTriangle,
@@ -9,15 +9,13 @@ import {
   Building2,
   ChevronDown,
   Cpu,
+  Plus,
   FileText,
   KeyRound,
   LayoutDashboard,
   ListChecks,
   LogOut,
   Map,
-  Menu,
-  PanelLeftClose,
-  PanelLeftOpen,
   Radar,
   ScrollText,
   Settings,
@@ -29,8 +27,7 @@ import {
 } from "lucide-react";
 import { useCatalogo, useEstado, useMotor } from "@/app/estado";
 import { supabase } from "@/integrations/supabase/client";
-import { SeloIA, SeloSintetico } from "./selos";
-import { Botao } from "./comuns";
+import { SeloSintetico } from "./selos";
 
 const NAV = [
   {
@@ -180,8 +177,35 @@ const NAV = [
 ];
 
 const GRUPOS = ["Operação", "Inteligência", "Sompo", "Campo", "Administração"];
-/** Preferência de barra comprimida, lembrada entre sessões. */
-const CHAVE_NAV = "sompo.nav.comprimida.v1";
+
+/**
+ * As seções que sobem para a faixa verde. O resto desce para as caixas da
+ * coluna esquerda — é a divisão da referência, onde o menu do topo carrega as
+ * seções e a coluna carrega as listas.
+ */
+const NA_BARRA = [
+  "/painel",
+  "/alertas",
+  "/mapa",
+  "/equipamentos",
+  "/ia",
+  "/campo-3d",
+  "/documentacao",
+];
+
+/**
+ * Atalhos da faixa branca, logo abaixo da marca. O primeiro é de criação e sai
+ * em laranja, como o "adicionar" da referência; os demais são navegação curta.
+ * Só aparece o que o perfil já podia acessar pelo menu.
+ */
+const ACOES = [
+  { para: "/fazendas", rotulo: "Cadastrar cliente", icone: Plus, destaque: true },
+  { para: "/provisionamento", rotulo: "Provisionar rastreador", icone: Cpu },
+  { para: "/dispositivos", rotulo: "Dispositivos", icone: Radar },
+  { para: "/relatorios", rotulo: "Relatórios", icone: ScrollText },
+  { para: "/auditoria", rotulo: "Auditoria", icone: FileText },
+  { para: "/configuracoes", rotulo: "Configurações", icone: Settings },
+];
 const PERFIS_VISUALIZACAO = [
   { id: "admin", rotulo: "Administrador" },
   { id: "gestor", rotulo: "Gestor de frota" },
@@ -203,30 +227,7 @@ export function Shell({ children, rail }) {
   const motor = useMotor();
   const navigate = useNavigate();
   const rota = useRouterState({ select: (s) => s.location.pathname });
-  const [aberto, setAberto] = useState(false);
   const [trocaAberta, setTrocaAberta] = useState(false);
-  /**
-   * Barra lateral comprimida a só os ícones.
-   *
-   * Nasce aberta e é lida do armazenamento DEPOIS da montagem, nunca durante:
-   * esta tela é renderizada no servidor, onde `localStorage` não existe, e ler
-   * ali quebraria a hidratação — o servidor produziria uma largura e o
-   * navegador outra.
-   */
-  const [comprimida, setComprimida] = useState(false);
-
-  useEffect(() => {
-    setComprimida(localStorage.getItem(CHAVE_NAV) === "1");
-  }, []);
-
-  function alternarCompressao() {
-    setComprimida((v) => {
-      const proximo = !v;
-      localStorage.setItem(CHAVE_NAV, proximo ? "1" : "0");
-      return proximo;
-    });
-  }
-
   const perfil = estado.sessao?.perfil ?? "gestor";
   const real = estado.sessao?.real ?? false;
   const local = estado.sessao?.origem === "local";
@@ -239,226 +240,210 @@ export function Shell({ children, rail }) {
   const naoLidos = estado.alertas.filter((a) => a.estado === "novo").length;
   const comSimulado = estado.estados.some((e) => e.telemetria.simulado);
 
+  const ativo = (caminho) => rota === caminho || rota.startsWith(caminho + "/");
+  const naBarra = itens.filter((i) => NA_BARRA.includes(i.para));
+  const naColuna = itens.filter((i) => !NA_BARRA.includes(i.para));
+  const permitido = new Set(itens.map((i) => i.para));
+  const acoes = ACOES.filter((a) => permitido.has(a.para));
+
+  function sair() {
+    if (real) void supabase.auth.signOut();
+    motor?.sair();
+    void navigate({ to: "/" });
+  }
+
   return (
     <div className="min-h-screen bg-background">
-      <aside
-        data-nav={comprimida ? "comprimida" : "aberta"}
-        className={`fixed inset-y-0 left-0 z-40 border-r border-linha bg-painel transition-[transform,width] duration-200 lg:translate-x-0 ${comprimida ? "w-[4.25rem]" : "w-60"} ${aberto ? "translate-x-0" : "-translate-x-full"}`}
-      >
-        <div
-          className={`flex h-14 items-center gap-2 bg-barra text-barra-foreground ${comprimida ? "justify-center px-2" : "px-4"}`}
-        >
-          <ShieldCheck className="size-5 shrink-0" aria-hidden />
-          {!comprimida && (
-            <>
-              <div className="min-w-0 leading-tight">
-                <p className="truncate text-sm font-semibold">Agro Risco</p>
-                <p className="text-[10px] uppercase tracking-widest text-barra-foreground/75">
-                  Challenge Sompo
-                </p>
-              </div>
-              <button
-                type="button"
-                onClick={alternarCompressao}
-                className="ml-auto hidden rounded-sm p-1 text-barra-foreground/75 hover:bg-barra-alta hover:text-barra-foreground lg:block"
-                aria-label="Comprimir barra lateral"
-                title="Comprimir barra lateral"
-              >
-                <PanelLeftClose className="size-4" aria-hidden />
-              </button>
-            </>
+      {/* 1 — Faixa de navegação: as seções principais, sempre visíveis. */}
+      <div className="barra-topo">
+        <nav className="barra-menu" aria-label="Navegação principal">
+          {naBarra.map((i) => (
+            <Link
+              key={i.para}
+              to={i.para}
+              className="barra-item"
+              data-status={ativo(i.para) ? "active" : undefined}
+            >
+              <i.icone className="size-3.5 shrink-0" aria-hidden />
+              {i.rotulo}
+            </Link>
+          ))}
+        </nav>
+        <div className="barra-direita">
+          {criticos > 0 && (
+            <Link to="/alertas" className="barra-item">
+              <AlertTriangle className="size-3.5 shrink-0" aria-hidden />
+              {criticos} crítico(s)
+            </Link>
+          )}
+          <Link to="/selecionar-unidade" className="barra-item">
+            Trocar unidade
+          </Link>
+          {autenticado ? (
+            <button type="button" className="barra-item" onClick={sair}>
+              <LogOut className="size-3.5 shrink-0" aria-hidden />
+              Sair
+            </button>
+          ) : (
+            <Link to="/" className="barra-item">
+              Entrar
+            </Link>
           )}
         </div>
-        <nav
-          className="flex h-[calc(100vh-3.5rem)] flex-col gap-4 overflow-y-auto p-3 pb-8"
-          aria-label="Navegação principal"
-        >
+      </div>
+
+      {/* 2 — Faixa da marca, com as ações de criação em destaque. */}
+      <div className="faixa-marca">
+        <div className="flex items-center gap-2">
+          <ShieldCheck className="size-7 shrink-0 text-primary" aria-hidden />
+          <div className="leading-tight">
+            <p className="marca-nome">Agro Risco</p>
+            <p className="marca-tagline">
+              Challenge Sompo · prevenção de perdas em equipamentos segurados
+            </p>
+          </div>
+        </div>
+        <div className="acoes-portal">
+          {acoes.map((a) => (
+            <Link
+              key={a.para}
+              to={a.para}
+              className="acao-portal"
+              data-destaque={a.destaque ? "sim" : undefined}
+            >
+              <a.icone className="size-3.5 shrink-0" aria-hidden />
+              {a.rotulo}
+            </Link>
+          ))}
+        </div>
+      </div>
+
+      {/* 3 — Corpo: coluna de caixas à esquerda, conteúdo à direita. */}
+      <div className="corpo-portal" data-rail={rail ? "sim" : undefined}>
+        <aside className="min-w-0" aria-label="Navegação secundária">
           {GRUPOS.map((g) => {
-            const doGrupo = itens.filter((i) => i.grupo === g);
+            const doGrupo = naColuna.filter((i) => i.grupo === g);
             if (!doGrupo.length) return null;
             return (
-              <div key={g}>
-                {comprimida ? (
-                  <div className="mx-auto mb-1 h-px w-6 bg-linha" aria-hidden />
-                ) : (
-                  <p className="px-2 pb-1 text-[10px] font-semibold uppercase tracking-widest text-muted-foreground/70">
-                    {g}
-                  </p>
-                )}
-                <div className="space-y-0.5">
+              <div className="caixa" key={g}>
+                <div className="caixa-titulo">{g}</div>
+                <div className="caixa-corpo caixa-lista">
                   {doGrupo.map((i) => (
                     <Link
                       key={i.para}
                       to={i.para}
-                      className="nav-item"
-                      onClick={() => setAberto(false)}
-                      title={comprimida ? i.rotulo : undefined}
+                      data-status={ativo(i.para) ? "active" : undefined}
                     >
-                      <span className="relative shrink-0">
-                        <i.icone className="size-4" aria-hidden />
-                        {/* Comprimida não cabe o número: vira ponto, que ainda
-                            avisa que existe alerta por ler. */}
-                        {comprimida && i.para === "/alertas" && naoLidos > 0 && (
-                          <span className="absolute -right-1 -top-1 size-2 rounded-full bg-critico" />
-                        )}
-                      </span>
-                      {!comprimida && (
-                        <>
-                          <span className="flex-1 truncate">{i.rotulo}</span>
-                          {i.para === "/alertas" && naoLidos > 0 && (
-                            <span className="selo selo-critico numero">{naoLidos}</span>
-                          )}
-                        </>
+                      <i.icone className="size-3.5 shrink-0" aria-hidden />
+                      <span className="truncate">{i.rotulo}</span>
+                      {i.para === "/alertas" && naoLidos > 0 && (
+                        <span className="selo selo-critico numero ml-auto">{naoLidos}</span>
                       )}
                     </Link>
                   ))}
+                  {/* O condutor não está no NAV (não é seção), mas pertence a Campo. */}
+                  {g === "Campo" && (
+                    <Link to="/condutor" data-status={ativo("/condutor") ? "active" : undefined}>
+                      <Tractor className="size-3.5 shrink-0" aria-hidden />
+                      Experiência do condutor
+                    </Link>
+                  )}
                 </div>
               </div>
             );
           })}
-          <div className="mt-auto space-y-2 border-t border-linha pt-3">
-            <Link
-              to="/condutor"
-              className="nav-item"
-              title={comprimida ? "Experiência do condutor" : undefined}
-            >
-              <Tractor className="size-4 shrink-0" aria-hidden />
-              {!comprimida && "Experiência do condutor"}
-            </Link>
-            <Botao
-              variante="fantasma"
-              tamanho="sm"
-              className={comprimida ? "w-full justify-center px-0" : "w-full justify-start"}
-              {...(comprimida ? { titulo: "Sair" } : {})}
-              onClick={() => {
-                if (real) void supabase.auth.signOut();
-                motor?.sair();
-                void navigate({ to: "/" });
-              }}
-            >
-              <LogOut className="size-4 shrink-0" aria-hidden />
-              {!comprimida && "Sair"}
-            </Botao>
-            {comprimida && (
-              <button
-                type="button"
-                onClick={alternarCompressao}
-                className="hidden w-full justify-center rounded-md p-1.5 text-muted-foreground hover:bg-superficie-alta hover:text-foreground lg:flex"
-                aria-label="Expandir barra lateral"
-                title="Expandir barra lateral"
-              >
-                <PanelLeftOpen className="size-4" aria-hidden />
-              </button>
-            )}
-          </div>
-        </nav>
-      </aside>
 
-      <div
-        className={`transition-[padding] duration-200 ${comprimida ? "lg:pl-[4.25rem]" : "lg:pl-60"}`}
-      >
-        <header className="sticky top-0 z-30 flex h-14 items-center gap-3 bg-barra px-4 text-barra-foreground">
-          <button
-            className="lg:hidden"
-            onClick={() => setAberto((v) => !v)}
-            aria-label="Abrir navegação"
-          >
-            <Menu className="size-5" />
-          </button>
-          <div className="min-w-0 flex-1">
-            <p className="truncate text-sm font-medium">
-              {cliente?.nome ?? "Todos os clientes"}{" "}
-              <span className="text-barra-foreground/60">/</span> {fazenda?.nome ?? "—"}
-            </p>
-            <p className="truncate text-[11px] text-barra-foreground/75">
-              {fazenda
-                ? `${fazenda.municipio}/${fazenda.uf} · ${fazenda.areaHa} ha`
-                : "Selecione uma unidade"}{" "}
-              ·{" "}
-              {estado.carregando
-                ? "sincronizando com o banco…"
-                : `${estado.estados.length} máquina(s) reportando`}
-            </p>
+          <div className="caixa">
+            <div className="caixa-titulo">Situação</div>
+            <div className="caixa-corpo flex flex-wrap gap-1.5">
+              <span className={`selo ${comSimulado ? "selo-simulado" : "selo-baixo"}`}>
+                {comSimulado ? "telemetria simulada" : "dados reais"}
+              </span>
+              <SeloSintetico />
+              {criticos > 0 && (
+                <Link to="/alertas" className="selo selo-critico">
+                  {criticos} crítico(s)
+                </Link>
+              )}
+            </div>
           </div>
-          <div className="hidden items-center gap-2 md:flex">
-            {criticos > 0 && (
-              <Link to="/alertas" className="selo selo-critico">
-                {criticos} crítico(s) agora
-              </Link>
-            )}
-            <span className={`selo ${comSimulado ? "selo-simulado" : "selo-baixo"}`}>
-              {comSimulado ? "frota com telemetria simulada" : "dados reais"}
-            </span>
-            <SeloSintetico />
-            <Link to="/selecionar-unidade" className="selo selo-neutro">
-              Trocar unidade
-            </Link>
-          </div>
-          <div className="flex items-center gap-2 border-l border-barra-foreground/25 pl-3">
-            {autenticado && (
-              <div className="relative">
-                <button
-                  onClick={() => setTrocaAberta((v) => !v)}
-                  className="selo selo-neutro"
-                  aria-haspopup="listbox"
-                  aria-expanded={trocaAberta}
-                  title="Trocar a lente de visualização sem sair da sessão real de superadmin"
-                >
-                  Visualizar como <ChevronDown className="size-3" aria-hidden />
-                </button>
-                {trocaAberta && (
-                  <div className="absolute right-0 top-full z-40 mt-1 w-48 rounded-md border border-linha bg-popover p-1 shadow-flutuante">
-                    {PERFIS_VISUALIZACAO.map((p) => (
-                      <button
-                        key={p.id}
-                        onClick={() => {
-                          motor?.definirPerfilVisualizacao(p.id);
-                          setTrocaAberta(false);
-                          void navigate({ to: p.id === "condutor" ? "/condutor" : "/painel" });
-                        }}
-                        className={`flex w-full items-center justify-between rounded px-2 py-1.5 text-left text-xs hover:bg-superficie-alta ${perfil === p.id ? "text-primary" : "text-foreground"}`}
-                      >
-                        {p.rotulo}
-                      </button>
-                    ))}
-                  </div>
-                )}
-              </div>
-            )}
-            <div className="hidden text-right sm:block">
-              <p className="text-xs font-medium leading-tight">
+
+          <div className="caixa">
+            <div className="caixa-titulo">Sessão</div>
+            <div className="caixa-corpo">
+              <p className="text-xs font-bold leading-tight">
                 {estado.sessao?.usuario.nome ?? "Visitante"}
               </p>
-              <p className="text-[10px] uppercase tracking-wide text-barra-foreground/75">
+              <p className="text-[10px] uppercase tracking-wide text-muted-foreground">
                 {perfil}
                 {real && " · superadmin real"}
                 {local && " · acesso local"}
               </p>
+              <p className="mt-1.5 text-[11px] leading-snug text-muted-foreground">
+                {cliente?.nome ?? "Todos os clientes"} / {fazenda?.nome ?? "—"}
+                <br />
+                {fazenda
+                  ? `${fazenda.municipio}/${fazenda.uf} · ${fazenda.areaHa} ha`
+                  : "Selecione uma unidade"}
+                <br />
+                {estado.carregando
+                  ? "sincronizando com o banco…"
+                  : `${estado.estados.length} máquina(s) reportando`}
+              </p>
+              {autenticado && (
+                <div className="relative mt-2">
+                  <button
+                    type="button"
+                    onClick={() => setTrocaAberta((v) => !v)}
+                    className="aba-verde"
+                    aria-haspopup="listbox"
+                    aria-expanded={trocaAberta}
+                    title="Trocar a lente de visualização sem sair da sessão real de superadmin"
+                  >
+                    Visualizar como <ChevronDown className="size-3" aria-hidden />
+                  </button>
+                  {trocaAberta && (
+                    <div className="absolute left-0 top-full z-40 mt-1 w-44 rounded-sm border border-linha bg-popover p-1 shadow-flutuante">
+                      {PERFIS_VISUALIZACAO.map((v) => (
+                        <button
+                          key={v.id}
+                          onClick={() => {
+                            motor?.definirPerfilVisualizacao(v.id);
+                            setTrocaAberta(false);
+                            void navigate({ to: v.id === "condutor" ? "/condutor" : "/painel" });
+                          }}
+                          className={`flex w-full items-center rounded-sm px-2 py-1 text-left text-xs hover:bg-superficie-alta ${perfil === v.id ? "font-bold text-primary" : "text-foreground"}`}
+                        >
+                          {v.rotulo}
+                        </button>
+                      ))}
+                    </div>
+                  )}
+                </div>
+              )}
             </div>
           </div>
-        </header>
+        </aside>
 
-        <div
-          className={rail ? "grid grid-cols-1 gap-4 p-4 xl:grid-cols-[minmax(0,1fr)_340px]" : "p-4"}
-        >
-          <main className="min-w-0" id="conteudo">
-            {children}
-          </main>
-          {rail && (
-            <aside className="min-w-0 space-y-4" aria-label="Insights da IA">
-              <div className="flex items-center gap-2">
-                <SeloIA texto="Rail de inteligência" />
-              </div>
-              {rail}
-            </aside>
-          )}
-        </div>
-        <footer className="border-t border-linha px-4 py-3 text-[11px] text-muted-foreground">
-          Protótipo acadêmico · Challenge Sompo Seguros · scores produzidos por modelo treinado
-          exclusivamente com dados sintéticos · telemetria do modo simulado não provém de hardware
-          físico. Rota atual: <span className="numero">{rota}</span>
-        </footer>
+        <main className="min-w-0" id="conteudo">
+          {children}
+        </main>
+
+        {rail && (
+          <aside className="min-w-0" aria-label="Insights da IA">
+            <div className="caixa">
+              <div className="caixa-titulo">Rail de inteligência</div>
+              <div className="caixa-corpo space-y-3">{rail}</div>
+            </div>
+          </aside>
+        )}
       </div>
+
+      <footer className="border-t border-linha px-3 py-3 text-[11px] text-muted-foreground">
+        Protótipo acadêmico · Challenge Sompo Seguros · scores produzidos por modelo treinado
+        exclusivamente com dados sintéticos · telemetria do modo simulado não provém de hardware
+        físico. Rota atual: <span className="numero">{rota}</span>
+      </footer>
     </div>
   );
 }
@@ -471,12 +456,19 @@ export function Shell({ children, rail }) {
  */
 export function Cabecalho({ titulo, descricao, acoes }) {
   return (
-    <div className="mb-4 flex flex-wrap items-end justify-between gap-3">
-      <div>
-        <h1 className="text-xl font-semibold tracking-tight">{titulo}</h1>
-        {descricao && <p className="mt-0.5 max-w-3xl text-xs text-muted-foreground">{descricao}</p>}
+    <>
+      {/*
+       * O par título-à-esquerda / botões-à-direita separado por um filete é o
+       * cabeçalho de listagem da referência. A descrição desce para fora dessa
+       * linha, como a faixa de filtros que fica logo abaixo do filete.
+       */}
+      <div className="cabecalho-portal">
+        <h1 className="titulo-portal">{titulo}</h1>
+        {acoes && <div className="flex flex-wrap items-center gap-1.5">{acoes}</div>}
       </div>
-      {acoes && <div className="flex flex-wrap items-center gap-2">{acoes}</div>}
-    </div>
+      {descricao && (
+        <p className="-mt-1 mb-3 max-w-4xl text-xs text-muted-foreground">{descricao}</p>
+      )}
+    </>
   );
 }

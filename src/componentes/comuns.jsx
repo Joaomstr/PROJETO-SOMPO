@@ -180,8 +180,10 @@ export function Botao({
   titulo,
   className = "",
 }) {
+  // Botão de portal da época: canto quase reto e um degradê de cima para baixo,
+  // em vez do retângulo chapado. É esse relevo leve que situa o visual.
   const base =
-    "inline-flex items-center justify-center gap-1.5 rounded-md border font-medium transition-colors disabled:cursor-not-allowed disabled:opacity-50";
+    "inline-flex items-center justify-center gap-1.5 rounded-sm border font-medium transition-colors disabled:cursor-not-allowed disabled:opacity-50";
   const v =
     variante === "primario"
       ? "border-primary bg-primary text-primary-foreground hover:bg-primary/90"
@@ -191,7 +193,7 @@ export function Botao({
           ? "border-ia/50 bg-ia-fraco text-ia hover:bg-ia/20"
           : variante === "fantasma"
             ? "border-transparent bg-transparent text-muted-foreground hover:bg-superficie-alta hover:text-foreground"
-            : "border-linha bg-superficie-alta text-foreground hover:bg-accent";
+            : "border-input bg-gradient-to-b from-white to-superficie-alta text-foreground hover:from-superficie-alta hover:to-accent";
   const t = tamanho === "sm" ? "h-7 px-2 text-xs" : "h-9 px-3 text-sm";
   return (
     <button

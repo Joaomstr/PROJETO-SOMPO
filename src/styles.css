@@ -367,6 +367,197 @@
     );
   }
 
+  /* =========================================================================
+   * Esqueleto do portal — o desenho da referência
+   *
+   * Não é tema, é estrutura: faixa de navegação em degradê verde no topo,
+   * faixa branca de marca com as ações em destaque, e o corpo em duas colunas
+   * onde a da esquerda é uma pilha de caixas com lista de links azuis.
+   * ========================================================================= */
+
+  /* ---- 1. Faixa de navegação ---- */
+  .barra-topo {
+    display: flex;
+    align-items: stretch;
+    justify-content: space-between;
+    gap: 1rem;
+    flex-wrap: wrap;
+    /* O degradê é o que datava a referência; chapado perde a época. */
+    background: linear-gradient(180deg, oklch(0.69 0.13 148) 0%, oklch(0.58 0.135 148) 100%);
+    border-bottom: 3px solid oklch(0.46 0.11 148);
+    color: oklch(1 0 0);
+  }
+  .barra-menu,
+  .barra-direita {
+    display: flex;
+    align-items: stretch;
+    flex-wrap: wrap;
+  }
+  .barra-item {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.3rem;
+    height: 2.25rem;
+    padding-inline: 0.7rem;
+    font-size: 0.75rem;
+    font-weight: 700;
+    color: oklch(1 0 0);
+    white-space: nowrap;
+    text-shadow: 0 1px 0 oklch(0.4 0.1 148 / 0.55);
+  }
+  .barra-item:hover {
+    background-color: oklch(0 0 0 / 0.13);
+  }
+  .barra-item[data-status="active"] {
+    background-color: oklch(0 0 0 / 0.22);
+    box-shadow: inset 0 -3px 0 0 var(--color-destaque);
+  }
+  .barra-busca {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.3rem;
+    align-self: center;
+    margin-inline: 0.5rem;
+    padding: 0.15rem 0.45rem;
+    background-color: oklch(1 0 0);
+    border: 1px solid oklch(0.45 0.1 148);
+    border-radius: var(--radius-sm);
+    font-size: 0.7rem;
+    color: var(--color-muted-foreground);
+  }
+
+  /* ---- 2. Faixa da marca e das ações ---- */
+  .faixa-marca {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.75rem 1.25rem;
+    padding: 0.5rem 0.75rem;
+    background-color: var(--color-superficie);
+    border-bottom: 1px solid var(--color-linha);
+  }
+  .marca-nome {
+    font-size: 1.4rem;
+    font-weight: 700;
+    line-height: 1.05;
+    letter-spacing: -0.02em;
+    color: var(--color-primary);
+  }
+  .marca-tagline {
+    font-size: 0.6875rem;
+    color: var(--color-muted-foreground);
+  }
+  .acoes-portal {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.9rem;
+  }
+  .acao-portal {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.3rem;
+    font-size: 0.75rem;
+    font-weight: 700;
+    color: var(--color-primary);
+    white-space: nowrap;
+  }
+  .acao-portal:hover {
+    text-decoration: underline;
+  }
+  .acao-portal[data-destaque="sim"] {
+    color: var(--color-destaque);
+  }
+
+  /* ---- 3. Corpo em duas colunas ---- */
+  .corpo-portal {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 0.75rem;
+    align-items: start;
+    padding: 0.75rem;
+  }
+  @media (min-width: 1024px) {
+    .corpo-portal {
+      grid-template-columns: 13.5rem minmax(0, 1fr);
+    }
+    .corpo-portal[data-rail="sim"] {
+      grid-template-columns: 13.5rem minmax(0, 1fr) 20rem;
+    }
+  }
+
+  /* ---- 4. Caixa da coluna esquerda ---- */
+  .caixa {
+    background-color: var(--color-superficie);
+    border: 1px solid var(--color-linha);
+    border-radius: var(--radius-sm);
+    margin-bottom: 0.6rem;
+  }
+  .caixa-titulo {
+    padding: 0.3rem 0.6rem;
+    background-color: var(--color-painel);
+    border-bottom: 1px solid var(--color-linha);
+    font-size: 0.6875rem;
+    font-weight: 700;
+    letter-spacing: 0.05em;
+    text-transform: uppercase;
+    color: var(--color-foreground);
+  }
+  .caixa-corpo {
+    padding: 0.45rem 0.6rem;
+  }
+  .caixa-lista a {
+    display: flex;
+    align-items: center;
+    gap: 0.4rem;
+    padding: 0.16rem 0;
+    font-size: 0.75rem;
+    color: var(--color-primary);
+  }
+  .caixa-lista a:hover {
+    text-decoration: underline;
+  }
+  .caixa-lista a[data-status="active"] {
+    font-weight: 700;
+    color: var(--color-destaque);
+  }
+
+  /* ---- 5. Cabeçalho de conteúdo: título, abas e filtros ---- */
+  .cabecalho-portal {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: flex-end;
+    justify-content: space-between;
+    gap: 0.5rem 0.75rem;
+    padding-bottom: 0.4rem;
+    margin-bottom: 0.75rem;
+    border-bottom: 1px solid var(--color-linha);
+  }
+  .titulo-portal {
+    font-size: 1.4rem;
+    font-weight: 700;
+    line-height: 1.15;
+    color: var(--color-foreground);
+  }
+  /* Aba verde de canto: o par "Popular Links / New links" da referência. */
+  .aba-verde {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.3rem;
+    padding: 0.25rem 0.65rem;
+    border: 1px solid oklch(0.6 0.13 148);
+    border-radius: var(--radius-sm);
+    background: linear-gradient(180deg, oklch(1 0 0) 0%, oklch(0.95 0.035 148) 100%);
+    font-size: 0.7rem;
+    font-weight: 700;
+    color: oklch(0.42 0.11 148);
+    white-space: nowrap;
+  }
+  .aba-verde:hover {
+    background: linear-gradient(180deg, oklch(0.97 0.03 148) 0%, oklch(0.91 0.06 148) 100%);
+  }
+
   .numero {
     font-variant-numeric: tabular-nums;
     font-family: var(--font-mono);
