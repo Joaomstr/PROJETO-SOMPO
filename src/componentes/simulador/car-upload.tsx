@@ -190,8 +190,8 @@ export function CarUpload({ fazendaId, aoAplicar }: PropsCarUpload) {
 
       setResumo({ linhas, avisos });
 
-      // REGRA, não botão: a IA varre a área do imóvel sozinha, em segundo
-      // plano — o resultado entra na cena quando chegar (30–90 s).
+      // Automático E correto: a IA varre só o imóvel, e cada detecção só
+      // pinta onde a foto concorda (portão de cor) — retângulo vira forma.
       void (async () => {
         const { refinarCoberturaAutomatica } = await import("@/dominio/campo3d/refino-auto");
         const r = await refinarCoberturaAutomatica();
@@ -203,8 +203,7 @@ export function CarUpload({ fazendaId, aoAplicar }: PropsCarUpload) {
                   ...atual.linhas,
                   r.ok
                     ? `IA (${r.resumo.modelo}): +${r.resumo.construcoes} construção(ões), ` +
-                      `${r.resumo.agua} área(s) de água, ${r.resumo.mata} mancha(s) de mata — ` +
-                      `cena com ${r.resumo.totalNaCena.construcoes} construções e ${r.resumo.totalNaCena.arvores} árvores`
+                      `${r.resumo.agua} área(s) de água, ${r.resumo.mata} mancha(s) de mata`
                     : `IA não rodou: ${r.motivo}`,
                 ],
               }

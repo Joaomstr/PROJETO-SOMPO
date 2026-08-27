@@ -133,15 +133,14 @@ function GemeoDigital() {
           } else {
             terreno.definirTexturaSatelite(foto);
           }
-          // A IA varre a área do imóvel sozinha — regra do gêmeo, sem botão.
+          // Automático E correto: portão de cor transforma o retângulo da IA
+          // em forma — só pinta onde a foto concorda.
           void (async () => {
             const { refinarCoberturaAutomatica } = await import("@/dominio/campo3d/refino-auto");
             const r = await refinarCoberturaAutomatica();
-            if (!vivo) return;
+            if (!vivo || !r.ok) return;
             setRefinoIA(
-              r.ok
-                ? `IA: ${r.resumo.construcoes} construção(ões), ${r.resumo.agua} água(s), ${r.resumo.mata} mata(s) somadas à cena`
-                : null,
+              `IA: ${r.resumo.construcoes} construção(ões), ${r.resumo.agua} água(s), ${r.resumo.mata} mata(s)`,
             );
           })();
         } catch (e) {

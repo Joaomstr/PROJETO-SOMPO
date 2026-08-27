@@ -57,7 +57,13 @@ export async function refinarCoberturaAutomatica(): Promise<
     const r = await refinarCoberturaIA({ data: { imagemDataUrl, ladoM: ladoAnalisadoM } });
     if (r.degradado) return { ok: false, motivo: r.detalhe ?? "refino indisponível" };
 
-    const nova = aplicarDeteccoesIA(base, r.deteccoes, `satélite + ${r.modelo}`, janela);
+    const nova = aplicarDeteccoesIA(
+      base,
+      r.deteccoes,
+      `satélite + ${r.modelo}`,
+      janela,
+      foto.celulas,
+    );
     definirCobertura(nova);
     return {
       ok: true,

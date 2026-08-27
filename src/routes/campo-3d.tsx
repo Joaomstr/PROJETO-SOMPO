@@ -240,36 +240,21 @@ function Campo3D() {
 
   /** Claude olha a imagem de satélite e acrescenta o que a cor não pegou. */
   const refinarComIA = async () => {
-    const foto = texturaSateliteMesmoOculta();
-    if (!foto) return;
     setIaOcupado(true);
     setIaErro(null);
     setIaInfo(null);
     try {
-      const { refinarCoberturaIA } = await import("@/dominio/campo3d/cobertura-ia.functions");
-      const r = await refinarCoberturaIA({
-        data: { imagemDataUrl: foto.dataUrl, ladoM: foto.ladoM },
-      });
-      if (r.degradado) {
-        setIaErro(r.detalhe ?? "O refino por IA não respondeu.");
+      const { refinarCoberturaAutomatica } = await import("@/dominio/campo3d/refino-auto");
+      const r = await refinarCoberturaAutomatica();
+      if (!r.ok) {
+        setIaErro(r.motivo);
         return;
       }
-      const { montarCobertura, aplicarDeteccoesIA } = await import("@/dominio/campo3d/cobertura");
-      const base = coberturaCampo() ?? montarCobertura(foto, "satélite");
-      if (!base) {
-        setIaErro("A imagem não trouxe a amostra de classificação — refaça o upload.");
-        return;
-      }
-      const nova = aplicarDeteccoesIA(base, r.deteccoes, `satélite + ${r.modelo}`);
-      definirCobertura(nova);
       setReiniciarEm(Date.now());
-      const c = r.deteccoes.filter((d) => d.classe === "construcao").length;
-      const m = r.deteccoes.filter((d) => d.classe === "arvores").length;
-      const a = r.deteccoes.filter((d) => d.classe === "agua").length;
       setIaInfo(
-        `${r.modelo}: ${r.deteccoes.length} detecção(ões) — ${c} construção(ões), ` +
-          `${m} mancha(s) de mata, ${a} de água. Cena: ${nova.construcoes.length} construções, ` +
-          `${nova.arvores.length} árvores.`,
+        `${r.resumo.modelo}: ${r.resumo.construcoes} construção(ões), ${r.resumo.agua} água(s), ` +
+          `${r.resumo.mata} mata(s) — cena com ${r.resumo.totalNaCena.construcoes} construções e ` +
+          `${r.resumo.totalNaCena.arvores} árvores`,
       );
     } catch (e) {
       setIaErro(e instanceof Error ? e.message : "Falha no refino por IA.");

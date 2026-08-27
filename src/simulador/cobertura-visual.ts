@@ -102,25 +102,58 @@ export function construirCoberturaVisual(): CoberturaVisual | null {
     descartaveis.push(corpo, telhado, matCorpo, matTelhado);
   }
 
-  /* ---- água detectada: uma lâmina por célula, rente ao chão ---- */
+  /* ---- água detectada: LÂMINA CONTÍNUA, nivelada por manchas ---- */
+  // O confete de quadradinhos vinha de cada célula boiar na PRÓPRIA altura do
+  // terreno — água de verdade é plana. Aqui as células viram uma malha só,
+  // com o nível QUANTIZADO em degraus de 75 cm: células vizinhas do mesmo
+  // degrau ficam coplanares (lago espelhado); um rio descendo o vale vira uma
+  // escada suave de lâminas, como açudes em sequência — não um tabuleiro.
   if (vis.agua && cobertura.agua.length) {
-    const lamina = new THREE.PlaneGeometry(cobertura.celulaM * 1.15, cobertura.celulaM * 1.15);
-    lamina.rotateX(-Math.PI / 2);
+    const meia = cobertura.celulaM * 0.58; // 16% de sobreposição fecha as juntas
+    const n = cobertura.agua.length;
+    const posicoes = new Float32Array(n * 4 * 3);
+    const indices = new Uint32Array(n * 6);
+    for (let i = 0; i < n; i++) {
+      const c = cobertura.agua[i]!;
+      const nivel = Math.round((alturaEm(c.x, c.z) + 0.14) / 0.75) * 0.75 + 0.06;
+      const b = i * 12;
+      posicoes.set(
+        [
+          c.x - meia,
+          nivel,
+          c.z - meia,
+          c.x + meia,
+          nivel,
+          c.z - meia,
+          c.x + meia,
+          nivel,
+          c.z + meia,
+          c.x - meia,
+          nivel,
+          c.z + meia,
+        ],
+        b,
+      );
+      indices.set([i * 4, i * 4 + 1, i * 4 + 2, i * 4, i * 4 + 2, i * 4 + 3], i * 6);
+    }
+    const geoAgua = new THREE.BufferGeometry();
+    geoAgua.setAttribute("position", new THREE.BufferAttribute(posicoes, 3));
+    geoAgua.setIndex(new THREE.BufferAttribute(indices, 1));
+    geoAgua.computeVertexNormals();
     const matAgua = new THREE.MeshStandardMaterial({
       color: "#2f6f86",
-      roughness: 0.18,
-      metalness: 0.15,
+      roughness: 0.15,
+      metalness: 0.2,
       transparent: true,
-      opacity: 0.8,
+      opacity: 0.85,
+      depthWrite: false,
+      side: THREE.DoubleSide,
     });
-    const celulas = cobertura.agua.map((c) => ({
-      ...c,
-      y: alturaEm(c.x, c.z) + 0.14,
-    }));
-    const malha = instanciar(lamina, matAgua, celulas);
-    malha.castShadow = false;
+    const malha = new THREE.Mesh(geoAgua, matAgua);
+    malha.receiveShadow = true;
+    malha.renderOrder = 1;
     grupo.add(malha);
-    descartaveis.push(lamina, matAgua);
+    descartaveis.push(geoAgua, matAgua);
   }
 
   return {

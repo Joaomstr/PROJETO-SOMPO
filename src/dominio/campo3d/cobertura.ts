@@ -239,6 +239,11 @@ export function aplicarDeteccoesIA(
   origem: string,
   /** Janela em metros locais quando a imagem analisada foi RECORTADA ao imóvel. */
   janela?: { minX: number; maxX: number; minZ: number; maxZ: number },
+  /** Amostra RGBA da imagem original — o portão de forma: a detecção só pinta
+   *  célula onde a COR concorda (água escura, mata verde). Sem ela, o
+   *  retângulo da IA viraria mancha — um rio que serpenteia inundaria o
+   *  próprio bounding box. */
+  amostra?: { res: number; rgba: Uint8ClampedArray },
 ): CoberturaCampo {
   const res = base.res;
   const celulaM = base.celulaM;
@@ -263,14 +268,16 @@ export function aplicarDeteccoesIA(
     if (d.classe === "construcao") {
       // Perto de uma já detectada (heurística ou IA anterior)? É a mesma.
       const repetida = construcoes.some(
-        (c) => Math.hypot(c.x - centro.x, c.z - centro.z) < Math.max(10, larguraM),
+        (c) => Math.hypot(c.x - centro.x, c.z - centro.z) < Math.max(12, larguraM * 0.8),
       );
       if (!repetida) {
         construcoes.push({
           x: centro.x,
           z: centro.z,
-          larguraM: Math.max(5, Math.min(40, larguraM)),
-          profundidadeM: Math.max(5, Math.min(40, alturaM)),
+          // O tamanho que o modelo VIU, sem inflar: casinha pequena continua
+          // pequena (piso de 4 m só para não sumir na cena).
+          larguraM: Math.max(4, Math.min(30, larguraM)),
+          profundidadeM: Math.max(4, Math.min(30, alturaM)),
         });
       }
       continue;
@@ -282,27 +289,53 @@ export function aplicarDeteccoesIA(
     const iz0 = Math.max(0, Math.floor((centro.z - alturaM / 2 + metade) / celulaM));
     const iz1 = Math.min(res - 1, Math.ceil((centro.z + alturaM / 2 + metade) / celulaM));
 
+    // O portão de cor: dentro do retângulo detectado, cada célula só muda se
+    // o pixel dela for compatível com a classe — é o que transforma bounding
+    // box em FORMA.
+    const corCompativel = (ix: number, iz: number): boolean => {
+      if (!amostra) return true;
+      const ax = Math.min(amostra.res - 1, Math.floor((ix / res) * amostra.res));
+      const az = Math.min(amostra.res - 1, Math.floor((iz / res) * amostra.res));
+      // linha 0 da amostra = norte = iz máximo
+      const pAmostra = ((amostra.res - 1 - az) * amostra.res + ax) * 4;
+      const vr = amostra.rgba[pAmostra]!;
+      const vg = amostra.rgba[pAmostra + 1]!;
+      const vb = amostra.rgba[pAmostra + 2]!;
+      const brilho = (vr + vg + vb) / 3;
+      if (codigo === 3) {
+        // Água: escura ou azulada — nunca verde vivo nem solo claro.
+        return brilho < 105 && !(vg > vr + 18 && vg > vb + 22) && !(brilho > 90 && vr > vb + 25);
+      }
+      // Mata: verde tem que dominar.
+      return vg > vr + 4 && vg > vb + 8;
+    };
+
     // ÁGUA da IA VENCE mata e vazio: açude esverdeado/barrento é o caso em que
     // a cor engana (vira "mata" na heurística) e a visão acerta. Só telhado
     // detectado não é sobrescrito. Mata da IA continua só preenchendo vazio.
-    if (codigo === 3) {
-      const dentroDoLago = (ax: number, az: number) =>
-        ax >= -metade + ix0 * celulaM &&
-        ax <= -metade + (ix1 + 1) * celulaM &&
-        az >= -metade + iz0 * celulaM &&
-        az <= -metade + (iz1 + 1) * celulaM;
-      // Árvore plantada onde agora é lago sai da cena.
-      for (let i = arvores.length - 1; i >= 0; i--) {
-        const a = arvores[i]!;
-        if (dentroDoLago(a.x, a.z)) arvores.splice(i, 1);
-      }
-    }
-
     for (let iz = iz0; iz <= iz1; iz++) {
       for (let ix = ix0; ix <= ix1; ix++) {
         const i = iz * res + ix;
         if (codigo === 3 ? classes[i] === 2 : classes[i] !== 0) continue;
+        if (!corCompativel(ix, iz)) continue;
         classes[i] = codigo;
+        // Árvore plantada onde a célula VIROU água sai da cena (célula a
+        // célula, nunca o retângulo inteiro).
+        if (codigo === 3) {
+          const cxIni = -metade + ix * celulaM;
+          const czIni = -metade + iz * celulaM;
+          for (let a = arvores.length - 1; a >= 0; a--) {
+            const arv = arvores[a]!;
+            if (
+              arv.x >= cxIni &&
+              arv.x < cxIni + celulaM &&
+              arv.z >= czIni &&
+              arv.z < czIni + celulaM
+            ) {
+              arvores.splice(a, 1);
+            }
+          }
+        }
         const x = -metade + (ix + hashCelula(ix, iz, 21)) * celulaM;
         const z = -metade + (iz + hashCelula(ix, iz, 22)) * celulaM;
         if (codigo === 1 && arvores.length < ARVORES_MAXIMO) {
