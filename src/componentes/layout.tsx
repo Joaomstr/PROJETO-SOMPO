@@ -79,27 +79,6 @@ const NAV: ItemNav[] = [
     grupo: "Operação",
   },
   {
-    para: "/ia",
-    rotulo: "Painel da IA",
-    icone: Bot,
-    perfis: ["gestor", "analista", "admin"],
-    grupo: "Inteligência",
-  },
-  {
-    para: "/ia/inbox",
-    rotulo: "Inbox de ações",
-    icone: ListChecks,
-    perfis: ["gestor", "analista", "admin"],
-    grupo: "Inteligência",
-  },
-  {
-    para: "/comparar",
-    rotulo: "Comparação",
-    icone: GitCompare,
-    perfis: ["gestor", "analista", "admin"],
-    grupo: "Inteligência",
-  },
-  {
     para: "/campo-3d",
     rotulo: "Campo 3D",
     icone: Boxes,
@@ -112,13 +91,6 @@ const NAV: ItemNav[] = [
     icone: Radar,
     perfis: ["gestor", "analista", "admin", "tecnico"],
     grupo: "Inteligência",
-  },
-  {
-    para: "/portfolio",
-    rotulo: "Portfólio Sompo",
-    icone: Building2,
-    perfis: ["analista", "admin"],
-    grupo: "Sompo",
   },
   {
     para: "/auditoria",
@@ -148,20 +120,6 @@ const NAV: ItemNav[] = [
     perfis: ["tecnico", "admin"],
     grupo: "Campo",
     somenteReal: true,
-  },
-  {
-    para: "/simulacao",
-    rotulo: "Central de simulação",
-    icone: Radar,
-    perfis: ["tecnico", "admin", "gestor", "analista"],
-    grupo: "Campo",
-  },
-  {
-    para: "/saude",
-    rotulo: "Saúde do sistema",
-    icone: Activity,
-    perfis: ["tecnico", "admin", "analista"],
-    grupo: "Campo",
   },
   {
     para: "/configuracoes",
@@ -211,7 +169,6 @@ const PERFIS_VISUALIZACAO: Array<{ id: Perfil; rotulo: string }> = [
   { id: "gestor", rotulo: "Gestor de frota" },
   { id: "analista", rotulo: "Analista Sompo" },
   { id: "tecnico", rotulo: "Técnico de campo" },
-  { id: "condutor", rotulo: "Condutor" },
 ];
 
 export function Shell({ children, rail }: { children: ReactNode; rail?: ReactNode }) {
@@ -334,14 +291,6 @@ export function Shell({ children, rail }: { children: ReactNode; rail?: ReactNod
             );
           })}
           <div className="mt-auto space-y-2 border-t border-linha pt-3">
-            <Link
-              to="/condutor"
-              className="nav-item"
-              title={comprimida ? "Experiência do condutor" : undefined}
-            >
-              <Tractor className="size-4 shrink-0" aria-hidden />
-              {!comprimida && "Experiência do condutor"}
-            </Link>
             <Botao
               variante="fantasma"
               tamanho="sm"
@@ -431,7 +380,7 @@ export function Shell({ children, rail }: { children: ReactNode; rail?: ReactNod
                         onClick={() => {
                           motor?.definirPerfilVisualizacao(p.id);
                           setTrocaAberta(false);
-                          void navigate({ to: p.id === "condutor" ? "/condutor" : "/painel" });
+                          void navigate({ to: "/painel" });
                         }}
                         className={`flex w-full items-center justify-between rounded px-2 py-1.5 text-left text-xs hover:bg-superficie-alta ${perfil === p.id ? "text-primary" : "text-foreground"}`}
                       >
@@ -470,10 +419,11 @@ export function Shell({ children, rail }: { children: ReactNode; rail?: ReactNod
             </aside>
           )}
         </div>
-        <footer className="border-t border-linha px-4 py-3 text-[11px] text-muted-foreground">
-          Protótipo acadêmico · Challenge Sompo Seguros · scores produzidos por modelo treinado
-          exclusivamente com dados sintéticos · telemetria do modo simulado não provém de hardware
-          físico. Rota atual: <span className="numero">{rota}</span>
+        <footer className="flex flex-wrap items-center gap-x-4 gap-y-1 border-t border-linha bg-painel px-4 py-1.5 text-[11px] text-muted-foreground">
+          <span>Agro Risco ERP · prevenção de perdas em frota segurada</span>
+          <span className="numero">{estado.estados.length} máquina(s)</span>
+          {comSimulado && <span className="selo selo-simulado">telemetria simulada em uso</span>}
+          <span className="numero ml-auto">{rota}</span>
         </footer>
       </div>
     </div>

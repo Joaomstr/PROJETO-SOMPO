@@ -5,10 +5,12 @@
 @custom-variant dark (&:is(.dark *));
 
 /*
- * DESIGN SYSTEM — Plataforma de Risco Agrícola (Challenge Sompo)
- * Direção: sóbria, operacional, alta densidade informacional, leitura à distância.
- * Base escura de sala de controle + acentos semânticos de risco.
- * Cor nunca é o único portador de significado: sempre acompanhada de rótulo/ícone.
+ * DESIGN SYSTEM — Agro Risco ERP (prevenção de perdas em frota agrícola segurada)
+ * Direção: ERP clássico de área de trabalho, na linha do Windows 7 — base clara,
+ * azul-aço institucional, cantos quase retos, densidade alta, 1 px de borda em
+ * tudo que é painel. Cor nunca é o único portador de significado: sempre
+ * acompanhada de rótulo/ícone. As telas 3D (simulador e gêmeo) mantêm o próprio
+ * visual; o que elas herdam daqui são só os painéis laterais.
  */
 
 @theme inline {
@@ -18,8 +20,8 @@
   --radius-xl: calc(var(--radius) + 4px);
   --radius-2xl: calc(var(--radius) + 8px);
 
-  --font-sans: "IBM Plex Sans", ui-sans-serif, system-ui, sans-serif;
-  --font-mono: "IBM Plex Mono", ui-monospace, monospace;
+  --font-sans: "Segoe UI", "Segoe UI Variable Text", Tahoma, ui-sans-serif, system-ui, sans-serif;
+  --font-mono: "Consolas", "IBM Plex Mono", ui-monospace, monospace;
 
   --color-background: var(--background);
   --color-foreground: var(--foreground);
@@ -78,68 +80,71 @@
   --color-sidebar-border: var(--linha);
   --color-sidebar-ring: var(--ring);
 
-  --shadow-painel: 0 1px 0 0 var(--linha), 0 8px 24px -16px oklch(0 0 0 / 0.7);
-  --shadow-flutuante: 0 18px 48px -24px oklch(0 0 0 / 0.85);
+  --shadow-painel: 0 1px 2px 0 oklch(0.3 0.02 255 / 0.08);
+  --shadow-flutuante: 0 6px 20px -6px oklch(0.3 0.03 255 / 0.35);
 }
 
 :root {
-  --radius: 0.5rem;
+  --radius: 0.25rem;
 
-  --background: oklch(0.19 0.014 250);
-  --foreground: oklch(0.95 0.006 250);
-  --superficie: oklch(0.23 0.014 250);
-  --superficie-alta: oklch(0.27 0.016 250);
-  --painel: oklch(0.215 0.015 252);
-  --linha: oklch(0.33 0.016 252);
+  --background: oklch(0.955 0.006 250);
+  --foreground: oklch(0.26 0.018 255);
+  --superficie: oklch(0.985 0.003 250);
+  --superficie-alta: oklch(0.94 0.01 250);
+  --painel: oklch(0.975 0.005 250);
+  --linha: oklch(0.85 0.012 250);
 
-  --card: oklch(0.23 0.014 250);
-  --card-foreground: oklch(0.95 0.006 250);
-  --popover: oklch(0.25 0.015 250);
-  --popover-foreground: oklch(0.95 0.006 250);
+  --card: oklch(0.985 0.003 250);
+  --card-foreground: oklch(0.26 0.018 255);
+  --popover: oklch(0.99 0.002 250);
+  --popover-foreground: oklch(0.26 0.018 255);
 
-  --primary: oklch(0.68 0.14 175);
-  --primary-foreground: oklch(0.17 0.02 180);
-  --secondary: oklch(0.28 0.016 252);
-  --secondary-foreground: oklch(0.93 0.006 250);
-  --muted: oklch(0.26 0.014 252);
-  --muted-foreground: oklch(0.72 0.012 252);
-  --accent: oklch(0.3 0.02 252);
-  --accent-foreground: oklch(0.95 0.006 250);
-  --destructive: oklch(0.6 0.2 25);
-  --destructive-foreground: oklch(0.97 0.01 25);
+  --primary: oklch(0.48 0.11 255);
+  --primary-foreground: oklch(0.98 0.005 250);
+  --secondary: oklch(0.93 0.01 250);
+  --secondary-foreground: oklch(0.3 0.02 255);
+  --muted: oklch(0.93 0.008 250);
+  --muted-foreground: oklch(0.47 0.02 255);
+  --accent: oklch(0.9 0.02 252);
+  --accent-foreground: oklch(0.26 0.018 255);
+  --destructive: oklch(0.52 0.19 27);
+  --destructive-foreground: oklch(0.98 0.01 25);
 
-  --border: oklch(0.33 0.016 252);
-  --input: oklch(0.31 0.016 252);
-  --ring: oklch(0.68 0.14 175);
+  --border: oklch(0.85 0.012 250);
+  --input: oklch(0.8 0.014 250);
+  --ring: oklch(0.48 0.11 255);
 
-  --risco-baixo: oklch(0.75 0.14 165);
-  --risco-moderado: oklch(0.82 0.15 88);
-  --risco-alto: oklch(0.73 0.17 52);
-  --risco-critico: oklch(0.66 0.21 24);
-  --risco-baixo-fraco: oklch(0.32 0.05 165);
-  --risco-moderado-fraco: oklch(0.34 0.055 88);
-  --risco-alto-fraco: oklch(0.34 0.07 52);
-  --risco-critico-fraco: oklch(0.33 0.08 24);
+  /* Faixas de risco sobre fundo claro: texto escuro o bastante para AA. */
+  --risco-baixo: oklch(0.5 0.13 155);
+  --risco-moderado: oklch(0.55 0.12 80);
+  --risco-alto: oklch(0.55 0.16 45);
+  --risco-critico: oklch(0.5 0.2 26);
+  --risco-baixo-fraco: oklch(0.94 0.035 155);
+  --risco-moderado-fraco: oklch(0.95 0.045 88);
+  --risco-alto-fraco: oklch(0.94 0.045 52);
+  --risco-critico-fraco: oklch(0.93 0.04 26);
 
-  --ia: oklch(0.74 0.12 250);
-  --ia-fraco: oklch(0.31 0.05 258);
-  --simulado: oklch(0.78 0.11 305);
-  --simulado-fraco: oklch(0.31 0.05 305);
-  --degradado: oklch(0.72 0.03 250);
-  --agua: oklch(0.62 0.11 235);
+  --ia: oklch(0.46 0.1 255);
+  --ia-fraco: oklch(0.93 0.03 255);
+  --simulado: oklch(0.48 0.12 305);
+  --simulado-fraco: oklch(0.94 0.035 305);
+  --degradado: oklch(0.5 0.02 255);
+  --agua: oklch(0.5 0.1 235);
+
+  /* Barra de título e menu, na família do Aero. */
+  --titulo-de: oklch(0.55 0.1 252);
+  --titulo-ate: oklch(0.42 0.11 257);
+  --menu-fundo: oklch(0.965 0.006 250);
 }
 
-.dark {
-  --background: oklch(0.19 0.014 250);
-  --foreground: oklch(0.95 0.006 250);
-}
+/* O ERP tem um só tema, claro — decisão de produto, não omissão. */
 
 @layer base {
   * {
     border-color: var(--color-border);
   }
   html {
-    color-scheme: dark;
+    color-scheme: light;
   }
   body {
     background-color: var(--color-background);
