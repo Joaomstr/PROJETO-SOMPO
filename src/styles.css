@@ -391,3 +391,20 @@
     gap: 1rem;
   }
 }
+
+/* ---- Mapa do Brasil (painel) ---- */
+.mapa-br svg {
+  width: 100%;
+  height: auto;
+  display: block;
+}
+.mapa-br path {
+  fill: var(--color-superficie-alta);
+  stroke: var(--color-painel);
+  stroke-width: 1;
+  cursor: pointer;
+  transition: filter 100ms ease;
+}
+.mapa-br path:hover {
+  filter: brightness(0.92);
+}

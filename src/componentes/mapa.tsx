@@ -45,6 +45,7 @@ export function MapaOperacional({
   estados,
   selecionado,
   aoSelecionar,
+  focar,
   altura = 460,
   tileUrl,
   atribuicao,
@@ -55,6 +56,8 @@ export function MapaOperacional({
   estados: EstadoEquipamento[];
   selecionado?: string | null;
   aoSelecionar?: (equipamentoId: string) => void;
+  /** Voa até este [lat, lon]: o enquadramento passa a ser só ele, aproximado. */
+  focar?: [number, number] | null;
   altura?: number;
   /** Template XYZ (`{z}/{x}/{y}`) do superadmin; sem isso, usa o servidor padrão do OSM. */
   tileUrl?: string;
@@ -69,13 +72,15 @@ export function MapaOperacional({
   const geos = GEOFENCES.filter((g) => idsFazenda.has(g.fazendaId));
 
   const pontos = useMemo(() => {
+    // Com foco, o enquadramento é SÓ o ponto focado — é o "voar até o trator".
+    if (focar) return [focar];
     const lista: Array<[number, number]> = [];
     for (const f of fazendas) lista.push([f.lat, f.lon]);
     for (const g of geos) lista.push(...g.pontos);
     for (const e of estados) lista.push([e.telemetria.lat, e.telemetria.lon]);
     if (rota) lista.push(...rota);
     return lista;
-  }, [fazendas, geos, estados, rota]);
+  }, [fazendas, geos, estados, rota, focar]);
 
   // Todo hook abaixo precisa rodar incondicionalmente (Rules of Hooks) — o early
   // return "sem posições" só acontece depois, na hora de decidir o que renderizar.

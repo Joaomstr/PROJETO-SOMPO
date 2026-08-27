@@ -31,6 +31,8 @@ function Mapa() {
   const estado = useEstado();
   const catalogo = useCatalogo();
   const [sel, setSel] = useState<string | null>(null);
+  /** Selecionado a partir da LISTA: o mapa voa até a máquina. */
+  const [voar, setVoar] = useState(false);
   const [rota, setRota] = useState<{
     pontos: Array<[number, number]>;
     distanciaM: number;
@@ -55,6 +57,9 @@ function Mapa() {
   useEffect(() => {
     setRota(null);
   }, [sel]);
+
+  const posSelecionado: [number, number] | null =
+    voar && est ? [est.telemetria.lat, est.telemetria.lon] : null;
 
   const calcularRotaSegura = async () => {
     if (!est || !fazendaDoSelecionado) return;
@@ -90,7 +95,11 @@ function Mapa() {
               equipamentos={equipamentos}
               estados={estados}
               selecionado={sel}
-              aoSelecionar={setSel}
+              aoSelecionar={(id) => {
+                setSel(id);
+                setVoar(false);
+              }}
+              focar={posSelecionado}
               altura={620}
               tileUrl={estado.configMapa.tileUrl}
               atribuicao={estado.configMapa.atribuicao}
@@ -99,6 +108,49 @@ function Mapa() {
           </Painel>
         </div>
         <div className="col-span-12 space-y-4 lg:col-span-4">
+          <Painel
+            titulo="Frota"
+            acoes={
+              voar ? (
+                <button onClick={() => setVoar(false)} className="selo selo-neutro">
+                  enquadrar tudo
+                </button>
+              ) : undefined
+            }
+            semCorpo
+          >
+            {equipamentos.length === 0 ? (
+              <p className="p-3 text-xs text-muted-foreground">Nenhum equipamento no escopo.</p>
+            ) : (
+              <ul className="max-h-64 divide-y divide-linha overflow-y-auto text-xs">
+                {equipamentos.map((e) => {
+                  const estDele = estados.find((x) => x.equipamentoId === e.id);
+                  return (
+                    <li key={e.id}>
+                      <button
+                        onClick={() => {
+                          setSel(e.id);
+                          // Só voa se a máquina tem posição medida.
+                          setVoar(!!estDele);
+                        }}
+                        className={`flex w-full items-center gap-2 px-3 py-1.5 text-left hover:bg-superficie-alta ${sel === e.id ? "bg-superficie-alta" : ""}`}
+                      >
+                        <span className="flex-1 truncate">{e.nome}</span>
+                        {estDele ? (
+                          <SeloRisco
+                            faixa={estDele.avaliacao.faixa}
+                            score={estDele.avaliacao.score}
+                          />
+                        ) : (
+                          <span className="selo selo-neutro">sem posição</span>
+                        )}
+                      </button>
+                    </li>
+                  );
+                })}
+              </ul>
+            )}
+          </Painel>
           <Painel titulo="Detalhe da seleção">
             {!eq || !est ? (
               <Vazio

@@ -4,11 +4,24 @@ import { Activity, AlertTriangle, Bot, Gauge, Signal, Sparkles, TriangleAlert } 
 import { useCatalogo, useEscopo, useEstado } from "@/app/estado";
 import { priorizar } from "@/dominio/ia";
 import { Shell, Cabecalho } from "@/componentes/layout";
-import { KPI, Painel, Vazio, EsqueletoPainel, Botao, tempoRelativo } from "@/componentes/comuns";
+import {
+  KPI,
+  Painel as PainelComum,
+  Vazio,
+  EsqueletoPainel,
+  Botao,
+  tempoRelativo,
+} from "@/componentes/comuns";
 import { SeloRisco, SeloDegradado, SeloOnline } from "@/componentes/selos";
 import { EstadoInicial } from "@/componentes/estado-inicial";
 import { MapaOperacional } from "@/componentes/mapa";
 import { MiniLinha } from "@/componentes/graficos";
+import {
+  MapaBrasil,
+  ROTULO_METRICA,
+  formatarMetrica,
+  type MetricaUf,
+} from "@/componentes/mapa-brasil";
 import { gerarResumoIA, type ResultadoIA } from "@/dominio/ia.functions";
 
 export const Route = createFileRoute("/painel")({
@@ -37,12 +50,26 @@ function Painel_() {
   const { permitidas, equipamentos } = useEscopo();
   const [selecionado, setSelecionado] = useState<string | null>(null);
   const [resumoIA, setResumoIA] = useState<ResultadoIA | null>(null);
+  const perfilSessao = estado.sessao?.perfil ?? "gestor";
+  const [metricaUf, setMetricaUf] = useState<MetricaUf>("valor");
+  const [ufFiltro, setUfFiltro] = useState<string | null>(null);
   const [gerandoIA, setGerandoIA] = useState(false);
 
-  const ids = useMemo(() => new Set(equipamentos.map((e) => e.id)), [equipamentos]);
+  // O clique no mapa do Brasil filtra o painel inteiro para a UF escolhida.
+  const equipamentosVisiveis = useMemo(() => {
+    if (!ufFiltro) return equipamentos;
+    const fazendasDaUf = new Set(
+      catalogo.FAZENDAS.filter((f) => f.uf.toUpperCase() === ufFiltro).map((f) => f.id),
+    );
+    return equipamentos.filter((e) => fazendasDaUf.has(e.fazendaId));
+  }, [equipamentos, catalogo.FAZENDAS, ufFiltro]);
+  const ids = useMemo(() => new Set(equipamentosVisiveis.map((e) => e.id)), [equipamentosVisiveis]);
   const estados = estado.estados.filter((e) => ids.has(e.equipamentoId));
   const alertas = estado.alertas.filter((a) => ids.has(a.equipamentoId));
-  const fazendas = catalogo.FAZENDAS.filter((f) => permitidas.includes(f.id));
+  const fazendas = catalogo.FAZENDAS.filter(
+    (f) => permitidas.includes(f.id) && (!ufFiltro || f.uf.toUpperCase() === ufFiltro),
+  );
+  const valorSeguradoTotal = equipamentosVisiveis.reduce((s, e) => s + e.valorSeguradoBRL, 0);
 
   const criticos = estados.filter((e) => e.avaliacao.faixa === "critico");
   const atencao = estados.filter(
@@ -109,6 +136,79 @@ function Painel_() {
         }
       />
 
+      {/* Carteira Brasil — visão de seguradora (Sompo): admin e analista.
+          O gestor/cliente cai direto nos números da própria operação. */}
+      {(perfilSessao === "admin" || perfilSessao === "analista") && (
+        <PainelComum
+          titulo={
+            <span className="flex items-center gap-2 text-xs">
+              Carteira no Brasil
+              {ufFiltro && (
+                <button onClick={() => setUfFiltro(null)} className="selo selo-neutro">
+                  filtrando: {ufFiltro} ✕
+                </button>
+              )}
+            </span>
+          }
+          acoes={
+            <div className="flex gap-1">
+              {(Object.keys(ROTULO_METRICA) as MetricaUf[]).map((m) => (
+                <button
+                  key={m}
+                  onClick={() => setMetricaUf(m)}
+                  className={`selo ${metricaUf === m ? "selo-ia" : "selo-neutro"}`}
+                  title={ROTULO_METRICA[m]}
+                >
+                  {m === "equipamentos"
+                    ? "máquinas"
+                    : m === "fazendas"
+                      ? "fazendas"
+                      : m === "valor"
+                        ? "valor"
+                        : "risco"}
+                </button>
+              ))}
+            </div>
+          }
+          className="mb-4"
+        >
+          <div className="grid grid-cols-1 gap-4 lg:grid-cols-[minmax(0,420px)_1fr]">
+            <MapaBrasil
+              catalogo={estado.catalogo}
+              estados={estado.estados}
+              metrica={metricaUf}
+              ufSelecionada={ufFiltro}
+              aoSelecionarUf={setUfFiltro}
+            />
+            <div className="grid grid-cols-2 content-start gap-3">
+              <KPI
+                rotulo="Valor segurado"
+                valor={formatarMetrica(valorSeguradoTotal, "valor")}
+                detalhe={ufFiltro ? `na UF ${ufFiltro}` : "em toda a carteira"}
+              />
+              <KPI
+                rotulo="Fazendas"
+                valor={fazendas.length}
+                detalhe={ufFiltro ? `em ${ufFiltro}` : "seguradas"}
+              />
+              <KPI
+                rotulo="Equipamentos"
+                valor={equipamentosVisiveis.length}
+                detalhe="frota cadastrada"
+              />
+              <KPI
+                rotulo="Reportando agora"
+                valor={estados.length}
+                detalhe="com telemetria recente"
+              />
+            </div>
+          </div>
+          <p className="mt-2 text-[10px] text-muted-foreground">
+            Clique numa UF para filtrar o painel. Mapa: Simplemaps (uso comercial livre).
+          </p>
+        </PainelComum>
+      )}
+
       {/* Faixa de KPIs — legível à distância */}
       <div className="mb-4 grid grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-6">
         <KPI
@@ -158,7 +258,7 @@ function Painel_() {
       <div className="grade-12">
         {/* Coluna esquerda: priorização */}
         <div className="col-span-12 space-y-4 xl:col-span-4">
-          <Painel titulo="Lista priorizada por risco" semCorpo>
+          <PainelComum titulo="Lista priorizada por risco" semCorpo>
             <div className="max-h-[420px] overflow-y-auto">
               {prioridade.length === 0 ? (
                 <Vazio
@@ -189,9 +289,9 @@ function Painel_() {
                 })
               )}
             </div>
-          </Painel>
+          </PainelComum>
 
-          <Painel titulo="Alertas mais recentes" semCorpo>
+          <PainelComum titulo="Alertas mais recentes" semCorpo>
             <div className="max-h-72 overflow-y-auto">
               {alertas.length === 0 ? (
                 <Vazio
@@ -229,12 +329,12 @@ function Painel_() {
                 ))
               )}
             </div>
-          </Painel>
+          </PainelComum>
         </div>
 
         {/* Área central: mapa */}
         <div className="col-span-12 space-y-4 xl:col-span-8">
-          <Painel
+          <PainelComum
             titulo="Mapa da frota com corpos d'água e camada de risco"
             semCorpo
             acoes={
@@ -264,9 +364,9 @@ function Painel_() {
               tileUrl={estado.configMapa.tileUrl}
               atribuicao={estado.configMapa.atribuicao}
             />
-          </Painel>
+          </PainelComum>
 
-          <Painel titulo="Top equipamentos críticos" semCorpo>
+          <PainelComum titulo="Top equipamentos críticos" semCorpo>
             {criticos.length === 0 ? (
               <Vazio
                 titulo="Nenhum equipamento em faixa crítica"
@@ -324,9 +424,9 @@ function Painel_() {
                 </table>
               </div>
             )}
-          </Painel>
+          </PainelComum>
 
-          <Painel
+          <PainelComum
             titulo="Resumo operacional do dia"
             acoes={
               <Botao
@@ -376,7 +476,7 @@ function Painel_() {
                 )}
               </>
             )}
-          </Painel>
+          </PainelComum>
         </div>
       </div>
     </Shell>
