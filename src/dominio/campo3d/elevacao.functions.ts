@@ -291,6 +291,234 @@ async function baixarTile(z: number, x: number, y: number): Promise<Uint8Array> 
 }
 
 /* ------------------------------------------------------------------ */
+/* Pipeline puro                                                       */
+/* ------------------------------------------------------------------ */
+
+/**
+ * O resultado numérico do pipeline, antes de virar resposta de servidor.
+ * Existe separado da server function para a bancada poder provar o mosaico,
+ * a reamostragem e as estatísticas SEM sessão do Supabase — a autenticação
+ * protege o endpoint, não a matemática.
+ */
+export interface GradeElevacaoBruta {
+  /** `RES × RES`, linha-maior, já CENTRADA na cota média. */
+  alturas: Float32Array;
+  ladoM: number;
+  centro: { lat: number; lon: number };
+  zoom: number;
+  resolucaoFonteM: number;
+  tiles: number;
+  tilesX: number;
+  tilesY: number;
+  cotaMinM: number;
+  cotaMaxM: number;
+  cotaMediaM: number;
+  desnivelM: number;
+  declivePctGeral: number;
+  declivePctMedio: number;
+  declivePctMaximo: number;
+  rotulo: string;
+}
+
+/**
+ * Do par lat/lon + lado do campo até a grade de relevo pronta.
+ * Falha vira `{ grade: null, erro }` — quem decide o que fazer com ela é o
+ * chamador (a server function devolve `degradado`, a bancada reprova o teste).
+ */
+export async function montarGradeDeElevacao(dados: {
+  lat: number;
+  lon: number;
+  ladoM: number;
+  origem?: string;
+}): Promise<{ grade: GradeElevacaoBruta | null; erro: string | null }> {
+  const centro = { lat: dados.lat, lon: dados.lon };
+  const ladoM = dados.ladoM;
+
+  /* ---- 1. zoom: o mais barato que ainda resolve a grade ---- */
+  // A grade tem RES amostras no lado; pedir tile mais fino que o passo da
+  // grade é baixar bytes para jogar fora na reamostragem.
+  const passoDaGradeM = ladoM / (RES - 1);
+  let zoom = ZOOM_MIN;
+  while (zoom < ZOOM_MAX && resolucaoM(centro.lat, zoom) > passoDaGradeM) zoom++;
+
+  /* ---- 2. quais tiles a caixa do campo toca ---- */
+  // A caixa vem da MESMA projeção local que a telemetria usa
+  // (`sensores.ts`), para o recorte de relevo cair exatamente sobre o
+  // recorte de geometria do CAR. Meia diagonal de folga porque o campo é
+  // quadrado em metros locais e a grade de tiles é quadrada em Mercator —
+  // as duas não se alinham.
+  const metade = ladoM / 2;
+  const cantoSO = localParaLatLon(-metade, -metade, centro.lat, centro.lon);
+  const cantoNE = localParaLatLon(metade, metade, centro.lat, centro.lon);
+
+  let x0 = 0;
+  let x1 = 0;
+  let y0 = 0;
+  let y1 = 0;
+  let quantos = 0;
+  for (;;) {
+    x0 = Math.floor(tileDeLon(cantoSO.lon, zoom));
+    x1 = Math.floor(tileDeLon(cantoNE.lon, zoom));
+    // Em Mercator o eixo Y cresce para o SUL: o canto norte tem o menor y.
+    y0 = Math.floor(tileDeLat(cantoNE.lat, zoom));
+    y1 = Math.floor(tileDeLat(cantoSO.lat, zoom));
+    quantos = (x1 - x0 + 1) * (y1 - y0 + 1);
+    if (quantos <= TILES_MAXIMO || zoom <= ZOOM_MIN) break;
+    zoom--;
+  }
+  if (quantos > TILES_MAXIMO) {
+    return {
+      grade: null,
+      erro: `O recorte precisaria de ${quantos} tiles, acima do teto de ${TILES_MAXIMO}.`,
+    };
+  }
+
+  /* ---- 3. baixar e costurar ---- */
+  const nx = x1 - x0 + 1;
+  const ny = y1 - y0 + 1;
+  const largura = nx * TAM_TILE;
+  const altura = ny * TAM_TILE;
+  const mosaico = new Float32Array(largura * altura);
+  const limite = 2 ** zoom;
+
+  const pedidos: Array<Promise<void>> = [];
+  for (let ty = y0; ty <= y1; ty++) {
+    for (let tx = x0; tx <= x1; tx++) {
+      // Longitude dá a volta ao mundo; latitude não.
+      const xEnvolvido = ((tx % limite) + limite) % limite;
+      if (ty < 0 || ty >= limite) {
+        return { grade: null, erro: `O recorte sai da cobertura de tiles em z${zoom}.` };
+      }
+      pedidos.push(
+        (async () => {
+          let bruto: Uint8Array;
+          try {
+            bruto = await baixarTile(zoom, xEnvolvido, ty);
+          } catch {
+            // Uma tentativa a mais: instabilidade momentânea de CDN é o
+            // motivo mais comum de falha e não merece derrubar o fluxo.
+            bruto = await baixarTile(zoom, xEnvolvido, ty);
+          }
+          const png = await decodificarPng(bruto);
+          if (png.largura !== TAM_TILE || png.altura !== TAM_TILE) {
+            throw new Error(`Tile ${zoom}/${xEnvolvido}/${ty} veio ${png.largura}×${png.altura}.`);
+          }
+          const baseX = (tx - x0) * TAM_TILE;
+          const baseY = (ty - y0) * TAM_TILE;
+          const c = png.canais;
+          for (let l = 0; l < TAM_TILE; l++) {
+            const destino = (baseY + l) * largura + baseX;
+            const origem = l * TAM_TILE * c;
+            for (let k = 0; k < TAM_TILE; k++) {
+              const r = png.pixels[origem + k * c]!;
+              const g = png.pixels[origem + k * c + 1]!;
+              const b = png.pixels[origem + k * c + 2]!;
+              mosaico[destino + k] = r * 256 + g + b / 256 - 32768;
+            }
+          }
+        })(),
+      );
+    }
+  }
+
+  try {
+    await Promise.all(pedidos);
+  } catch (e) {
+    return {
+      grade: null,
+      erro:
+        `A fonte de elevação não respondeu: ${e instanceof Error ? e.message : "erro desconhecido"}. ` +
+        "O relevo NÃO foi trocado — nenhum terreno plano foi inventado no lugar dele. " +
+        "Tente de novo em instantes ou suba um MDE (GeoTIFF) pelo caminho manual.",
+    };
+  }
+
+  /* ---- 4. reamostrar para a grade do simulador ---- */
+  // Amostragem bilinear no espaço de PIXEL do mosaico. Cada amostra da grade
+  // é convertida de metros locais para lat/lon (projeção de `sensores.ts`) e
+  // de lat/lon para pixel global (Mercator) — as duas projeções coexistem
+  // sem se misturar: uma posiciona no campo, a outra endereça o tile.
+  const passo = ladoM / (RES - 1);
+  const alturas = new Float32Array(RES * RES);
+  let min = Infinity;
+  let max = -Infinity;
+  let soma = 0;
+  for (let iz = 0; iz < RES; iz++) {
+    const zLocal = -metade + iz * passo;
+    for (let ix = 0; ix < RES; ix++) {
+      const xLocal = -metade + ix * passo;
+      const p = localParaLatLon(xLocal, zLocal, centro.lat, centro.lon);
+      const px = tileDeLon(p.lon, zoom) * TAM_TILE - x0 * TAM_TILE;
+      const py = tileDeLat(p.lat, zoom) * TAM_TILE - y0 * TAM_TILE;
+      const cx = Math.max(0, Math.min(largura - 2, Math.floor(px)));
+      const cy = Math.max(0, Math.min(altura - 2, Math.floor(py)));
+      const tx = Math.max(0, Math.min(1, px - cx));
+      const ty = Math.max(0, Math.min(1, py - cy));
+      const h00 = mosaico[cy * largura + cx]!;
+      const h10 = mosaico[cy * largura + cx + 1]!;
+      const h01 = mosaico[(cy + 1) * largura + cx]!;
+      const h11 = mosaico[(cy + 1) * largura + cx + 1]!;
+      const h = (h00 * (1 - tx) + h10 * tx) * (1 - ty) + (h01 * (1 - tx) + h11 * tx) * ty;
+      if (!Number.isFinite(h)) {
+        return { grade: null, erro: "O mosaico ficou com buraco — recorte fora da cobertura." };
+      }
+      alturas[iz * RES + ix] = h;
+      soma += h;
+      if (h < min) min = h;
+      if (h > max) max = h;
+    }
+  }
+
+  const cotaMediaM = soma / alturas.length;
+  const desnivelM = max - min;
+
+  /* ---- 5. declive medido, não estimado ---- */
+  let somaDeclive = 0;
+  let maiorDeclive = 0;
+  let contados = 0;
+  for (let iz = 1; iz < RES - 1; iz++) {
+    for (let ix = 1; ix < RES - 1; ix++) {
+      const dzx = (alturas[iz * RES + ix + 1]! - alturas[iz * RES + ix - 1]!) / (2 * passo);
+      const dzz = (alturas[(iz + 1) * RES + ix]! - alturas[(iz - 1) * RES + ix]!) / (2 * passo);
+      const g = Math.hypot(dzx, dzz) * 100;
+      somaDeclive += g;
+      if (g > maiorDeclive) maiorDeclive = g;
+      contados++;
+    }
+  }
+
+  /* ---- 6. centrar na cota média (o mundo do simulador vive em Y = 0) ---- */
+  for (let i = 0; i < alturas.length; i++) alturas[i] = alturas[i]! - cotaMediaM;
+
+  const origem = dados.origem ? ` · ${dados.origem}` : "";
+  const rotulo =
+    `Relevo real · ${FONTE} z${zoom}${origem} · ` +
+    `${Math.round(ladoM)} m de lado · desnível ${desnivelM.toFixed(1)} m`;
+
+  return {
+    grade: {
+      alturas,
+      ladoM,
+      centro,
+      zoom,
+      resolucaoFonteM: resolucaoM(centro.lat, zoom),
+      tiles: quantos,
+      tilesX: nx,
+      tilesY: ny,
+      cotaMinM: min,
+      cotaMaxM: max,
+      cotaMediaM,
+      desnivelM,
+      declivePctGeral: (desnivelM / ladoM) * 100,
+      declivePctMedio: contados ? somaDeclive / contados : 0,
+      declivePctMaximo: maiorDeclive,
+      rotulo,
+    },
+    erro: null,
+  };
+}
+
+/* ------------------------------------------------------------------ */
 /* Server function                                                     */
 /* ------------------------------------------------------------------ */
 
@@ -320,172 +548,26 @@ export const buscarElevacaoReal = createServerFn({ method: "POST" })
       return vazia(ladoM, centro, `Lado do campo fora do razoável (${data.ladoM} m).`);
     }
 
-    /* ---- 1. zoom: o mais barato que ainda resolve a grade ---- */
-    // A grade tem RES amostras no lado; pedir tile mais fino que o passo da
-    // grade é baixar bytes para jogar fora na reamostragem.
-    const passoDaGradeM = ladoM / (RES - 1);
-    let zoom = ZOOM_MIN;
-    while (zoom < ZOOM_MAX && resolucaoM(centro.lat, zoom) > passoDaGradeM) zoom++;
-
-    /* ---- 2. quais tiles a caixa do campo toca ---- */
-    // A caixa vem da MESMA projeção local que a telemetria usa
-    // (`sensores.ts`), para o recorte de relevo cair exatamente sobre o
-    // recorte de geometria do CAR. Meia diagonal de folga porque o campo é
-    // quadrado em metros locais e a grade de tiles é quadrada em Mercator —
-    // as duas não se alinham.
-    const metade = ladoM / 2;
-    const cantoSO = localParaLatLon(-metade, -metade, centro.lat, centro.lon);
-    const cantoNE = localParaLatLon(metade, metade, centro.lat, centro.lon);
-
-    let x0 = 0;
-    let x1 = 0;
-    let y0 = 0;
-    let y1 = 0;
-    let quantos = 0;
-    for (;;) {
-      x0 = Math.floor(tileDeLon(cantoSO.lon, zoom));
-      x1 = Math.floor(tileDeLon(cantoNE.lon, zoom));
-      // Em Mercator o eixo Y cresce para o SUL: o canto norte tem o menor y.
-      y0 = Math.floor(tileDeLat(cantoNE.lat, zoom));
-      y1 = Math.floor(tileDeLat(cantoSO.lat, zoom));
-      quantos = (x1 - x0 + 1) * (y1 - y0 + 1);
-      if (quantos <= TILES_MAXIMO || zoom <= ZOOM_MIN) break;
-      zoom--;
-    }
-    if (quantos > TILES_MAXIMO) {
-      return vazia(
-        ladoM,
-        centro,
-        `O recorte precisaria de ${quantos} tiles, acima do teto de ${TILES_MAXIMO}.`,
-      );
-    }
-
-    /* ---- 3. baixar e costurar ---- */
-    const nx = x1 - x0 + 1;
-    const ny = y1 - y0 + 1;
-    const largura = nx * TAM_TILE;
-    const altura = ny * TAM_TILE;
-    const mosaico = new Float32Array(largura * altura);
-    const limite = 2 ** zoom;
-
-    const pedidos: Array<Promise<void>> = [];
-    for (let ty = y0; ty <= y1; ty++) {
-      for (let tx = x0; tx <= x1; tx++) {
-        // Longitude dá a volta ao mundo; latitude não.
-        const xEnvolvido = ((tx % limite) + limite) % limite;
-        if (ty < 0 || ty >= limite) {
-          return vazia(ladoM, centro, `O recorte sai da cobertura de tiles em z${zoom}.`);
-        }
-        pedidos.push(
-          (async () => {
-            let bruto: Uint8Array;
-            try {
-              bruto = await baixarTile(zoom, xEnvolvido, ty);
-            } catch {
-              // Uma tentativa a mais: instabilidade momentânea de CDN é o
-              // motivo mais comum de falha e não merece derrubar o fluxo.
-              bruto = await baixarTile(zoom, xEnvolvido, ty);
-            }
-            const png = await decodificarPng(bruto);
-            if (png.largura !== TAM_TILE || png.altura !== TAM_TILE) {
-              throw new Error(
-                `Tile ${zoom}/${xEnvolvido}/${ty} veio ${png.largura}×${png.altura}.`,
-              );
-            }
-            const baseX = (tx - x0) * TAM_TILE;
-            const baseY = (ty - y0) * TAM_TILE;
-            const c = png.canais;
-            for (let l = 0; l < TAM_TILE; l++) {
-              const destino = (baseY + l) * largura + baseX;
-              const origem = l * TAM_TILE * c;
-              for (let k = 0; k < TAM_TILE; k++) {
-                const r = png.pixels[origem + k * c]!;
-                const g = png.pixels[origem + k * c + 1]!;
-                const b = png.pixels[origem + k * c + 2]!;
-                mosaico[destino + k] = r * 256 + g + b / 256 - 32768;
-              }
-            }
-          })(),
-        );
-      }
-    }
-
+    let resultado: { grade: GradeElevacaoBruta | null; erro: string | null };
     try {
-      await Promise.all(pedidos);
-    } catch (e) {
-      return vazia(
+      resultado = await montarGradeDeElevacao({
+        lat: centro.lat,
+        lon: centro.lon,
         ladoM,
-        centro,
-        `A fonte de elevação não respondeu: ${e instanceof Error ? e.message : "erro desconhecido"}. ` +
-          "O relevo NÃO foi trocado — nenhum terreno plano foi inventado no lugar dele. " +
-          "Tente de novo em instantes ou suba um MDE (GeoTIFF) pelo caminho manual.",
-      );
+        ...(data.origem ? { origem: data.origem } : {}),
+      });
+    } catch (e) {
+      resultado = {
+        grade: null,
+        erro: e instanceof Error ? e.message : "erro desconhecido no pipeline de elevação",
+      };
+    }
+    const grade = resultado.grade;
+    if (!grade) {
+      return vazia(ladoM, centro, resultado.erro ?? "A fonte de elevação não respondeu.");
     }
 
-    /* ---- 4. reamostrar para a grade do simulador ---- */
-    // Amostragem bilinear no espaço de PIXEL do mosaico. Cada amostra da grade
-    // é convertida de metros locais para lat/lon (projeção de `sensores.ts`) e
-    // de lat/lon para pixel global (Mercator) — as duas projeções coexistem
-    // sem se misturar: uma posiciona no campo, a outra endereça o tile.
-    const passo = ladoM / (RES - 1);
-    const alturas = new Float32Array(RES * RES);
-    let min = Infinity;
-    let max = -Infinity;
-    let soma = 0;
-    for (let iz = 0; iz < RES; iz++) {
-      const zLocal = -metade + iz * passo;
-      for (let ix = 0; ix < RES; ix++) {
-        const xLocal = -metade + ix * passo;
-        const p = localParaLatLon(xLocal, zLocal, centro.lat, centro.lon);
-        const px = tileDeLon(p.lon, zoom) * TAM_TILE - x0 * TAM_TILE;
-        const py = tileDeLat(p.lat, zoom) * TAM_TILE - y0 * TAM_TILE;
-        const cx = Math.max(0, Math.min(largura - 2, Math.floor(px)));
-        const cy = Math.max(0, Math.min(altura - 2, Math.floor(py)));
-        const tx = Math.max(0, Math.min(1, px - cx));
-        const ty = Math.max(0, Math.min(1, py - cy));
-        const h00 = mosaico[cy * largura + cx]!;
-        const h10 = mosaico[cy * largura + cx + 1]!;
-        const h01 = mosaico[(cy + 1) * largura + cx]!;
-        const h11 = mosaico[(cy + 1) * largura + cx + 1]!;
-        const h = (h00 * (1 - tx) + h10 * tx) * (1 - ty) + (h01 * (1 - tx) + h11 * tx) * ty;
-        if (!Number.isFinite(h)) {
-          return vazia(ladoM, centro, "O mosaico ficou com buraco — recorte fora da cobertura.");
-        }
-        alturas[iz * RES + ix] = h;
-        soma += h;
-        if (h < min) min = h;
-        if (h > max) max = h;
-      }
-    }
-
-    const cotaMediaM = soma / alturas.length;
-    const desnivelM = max - min;
-
-    /* ---- 5. declive medido, não estimado ---- */
-    let somaDeclive = 0;
-    let maiorDeclive = 0;
-    let contados = 0;
-    for (let iz = 1; iz < RES - 1; iz++) {
-      for (let ix = 1; ix < RES - 1; ix++) {
-        const dzx = (alturas[iz * RES + ix + 1]! - alturas[iz * RES + ix - 1]!) / (2 * passo);
-        const dzz = (alturas[(iz + 1) * RES + ix]! - alturas[(iz - 1) * RES + ix]!) / (2 * passo);
-        const g = Math.hypot(dzx, dzz) * 100;
-        somaDeclive += g;
-        if (g > maiorDeclive) maiorDeclive = g;
-        contados++;
-      }
-    }
-
-    /* ---- 6. centrar na cota média (o mundo do simulador vive em Y = 0) ---- */
-    for (let i = 0; i < alturas.length; i++) alturas[i] = alturas[i]! - cotaMediaM;
-
-    const resolucaoFonteM = resolucaoM(centro.lat, zoom);
-    const origem = data.origem ? ` · ${data.origem}` : "";
-    const rotulo =
-      `Relevo real · ${FONTE} z${zoom}${origem} · ` +
-      `${Math.round(ladoM)} m de lado · desnível ${desnivelM.toFixed(1)} m`;
-
-    /* ---- 7. auditoria: melhor esforço, nunca derruba a resposta ---- */
+    /* ---- auditoria: melhor esforço, nunca derruba a resposta ---- */
     try {
       const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
       await supabaseAdmin.from("auditoria").insert({
@@ -495,9 +577,9 @@ export const buscarElevacaoReal = createServerFn({ method: "POST" })
         entidade: "grades_terreno",
         entidade_id: data.fazendaId ?? "",
         resumo:
-          `Elevação real buscada em ${FONTE} z${zoom}: ${quantos} tile(s), ` +
+          `Elevação real buscada em ${FONTE} z${grade.zoom}: ${grade.tiles} tile(s), ` +
           `${Math.round(ladoM)} m de lado em ${centro.lat.toFixed(6)}, ${centro.lon.toFixed(6)} — ` +
-          `cota ${min.toFixed(1)}–${max.toFixed(1)} m, desnível ${desnivelM.toFixed(1)} m` +
+          `cota ${grade.cotaMinM.toFixed(1)}–${grade.cotaMaxM.toFixed(1)} m, desnível ${grade.desnivelM.toFixed(1)} m` +
           (data.origem ? ` (${data.origem})` : ""),
         chave: `elev-${data.fazendaId ?? "sem-fazenda"}-${Date.now()}`,
       });
@@ -506,25 +588,25 @@ export const buscarElevacaoReal = createServerFn({ method: "POST" })
     }
 
     return {
-      alturasB64: alturasParaBase64(alturas),
+      alturasB64: alturasParaBase64(grade.alturas),
       res: RES,
-      ladoM,
-      centro,
-      zoom,
-      resolucaoFonteM,
-      tiles: quantos,
-      tilesX: nx,
-      tilesY: ny,
-      cotaMinM: min,
-      cotaMaxM: max,
-      cotaMediaM,
-      desnivelM,
-      declivePctGeral: (desnivelM / ladoM) * 100,
-      declivePctMedio: contados ? somaDeclive / contados : 0,
-      declivePctMaximo: maiorDeclive,
+      ladoM: grade.ladoM,
+      centro: grade.centro,
+      zoom: grade.zoom,
+      resolucaoFonteM: grade.resolucaoFonteM,
+      tiles: grade.tiles,
+      tilesX: grade.tilesX,
+      tilesY: grade.tilesY,
+      cotaMinM: grade.cotaMinM,
+      cotaMaxM: grade.cotaMaxM,
+      cotaMediaM: grade.cotaMediaM,
+      desnivelM: grade.desnivelM,
+      declivePctGeral: grade.declivePctGeral,
+      declivePctMedio: grade.declivePctMedio,
+      declivePctMaximo: grade.declivePctMaximo,
       fonte: FONTE,
       atribuicao: ATRIBUICAO,
-      rotulo,
+      rotulo: grade.rotulo,
       degradado: false,
     };
   });

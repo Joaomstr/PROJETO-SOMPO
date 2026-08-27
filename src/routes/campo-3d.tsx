@@ -19,6 +19,7 @@ import { useCatalogo } from "@/app/estado";
 import { Shell, Cabecalho } from "@/componentes/layout";
 import { Painel, Botao, Campo } from "@/componentes/comuns";
 import { PainelESP32 } from "@/componentes/simulador/painel-esp32";
+import { CarUpload } from "@/componentes/simulador/car-upload";
 import { Minimapa } from "@/componentes/simulador/minimapa";
 import { HUD } from "@/componentes/simulador/hud";
 import {
@@ -842,12 +843,23 @@ function Campo3D() {
             )}
 
             <p className="mt-2 text-[11px] text-muted-foreground">
+              O caminho de um passo: suba o <strong>ZIP do CAR</strong> da unidade (baixado da
+              consulta pública, car.gov.br) e o portal lê o contorno real do imóvel, busca o relevo
+              verdadeiro do recorte numa fonte aberta e troca o campo na hora — sem reload. As
+              feições inventadas (lago, encosta, pedregulho, estrada) somem, porque um lago
+              sintético sobre relevo real não é gêmeo de nada.
+            </p>
+
+            <div className="mt-2">
+              <CarUpload fazendaId={fazendaId} aoAplicar={() => setReiniciarEm(Date.now())} />
+            </div>
+
+            <p className="mt-2 text-[11px] text-muted-foreground">
               Sem arquivo, o campo é o relevo <strong>procedural</strong> de sempre, já ajustado ao
               tamanho real da fazenda ({Math.round(ladoDaArea(fazendaAreaHa))} m de lado para{" "}
-              {fazendaAreaHa || 64} ha). Com um <strong>MDE</strong> (GeoTIFF de elevação), o campo
-              passa a ser o relevo verdadeiro da unidade — e as feições inventadas (lago, encosta,
-              pedregulho, estrada) somem, porque um lago sintético sobre relevo real não é gêmeo de
-              nada.
+              {fazendaAreaHa || 64} ha). Se a fonte de elevação estiver fora do ar — ou você tiver
+              um MDE melhor em mãos — o caminho manual continua valendo: um <strong>GeoTIFF</strong>{" "}
+              de elevação da unidade.
             </p>
 
             <input
@@ -867,7 +879,7 @@ function Campo3D() {
                 titulo="Subir um GeoTIFF de elevação da fazenda"
               >
                 <Upload className="size-3.5" aria-hidden />
-                {mdeOcupado ? "Lendo…" : "Mudar para gêmeo"}
+                {mdeOcupado ? "Lendo…" : "Subir GeoTIFF de elevação"}
               </Botao>
               {grade.fonte === "mde" && (
                 <Botao tamanho="sm" onClick={voltarProcedural}>

@@ -20,7 +20,7 @@ import type { IUpdatable } from "./sketchbook/interfaces/IUpdatable";
 import { MaquinaAgricola } from "./fazenda/maquina-agricola";
 import { Chuva, construirFazenda, type Fazenda } from "./fazenda/cenario";
 import { CATALOGO_MAQUINAS, montarMaquina } from "./fazenda/maquinas";
-import { alturaEm, PARTIDA } from "@/dominio/campo3d/terreno";
+import { alturaEm, aoTrocarGrade, PARTIDA } from "@/dominio/campo3d/terreno";
 import { garantirFisica } from "./fisica";
 import type { EstadoVeiculo } from "@/dominio/campo3d/veiculo";
 
@@ -121,6 +121,7 @@ export class Simulador {
   private hora = 14;
   private relogioAmostra = 0;
   private destruido = false;
+  private cancelarTrocaGrade: (() => void) | null = null;
 
   /**
    * Fabrica do simulador.
@@ -144,6 +145,17 @@ export class Simulador {
     this.world.params.Pointer_Lock = true;
 
     this.fazenda = construirFazenda(this.world);
+
+    // Grade trocada ao vivo (upload de MDE ou do CAR): reconstrói a malha e o
+    // collider do terreno e devolve a máquina à partida do relevo novo — sem
+    // recriar o mundo nem recarregar a página. É o que faz o botão "Mudar
+    // para gêmeo" surtir efeito na cena, não só nos números.
+    this.cancelarTrocaGrade = aoTrocarGrade(() => {
+      if (this.destruido) return;
+      this.fazenda.reconstruirTerreno();
+      this.maquina?.spawnPoint.position.set(PARTIDA.x, alturaEm(PARTIDA.x, PARTIDA.z), PARTIDA.z);
+      this.voltarASede();
+    });
 
     this.chuva = new Chuva(this.world.camera);
     this.world.graphicsWorld.add(this.chuva.pontos);
@@ -305,6 +317,8 @@ export class Simulador {
 
   destruir(): void {
     this.destruido = true;
+    this.cancelarTrocaGrade?.();
+    this.cancelarTrocaGrade = null;
     if (this.maquina) this.world.remove(this.maquina);
     if (this.personagem) this.world.remove(this.personagem);
     this.fazenda.descartar();

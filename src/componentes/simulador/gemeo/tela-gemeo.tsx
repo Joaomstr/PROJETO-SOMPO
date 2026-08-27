@@ -2,6 +2,7 @@ import { useEffect, useRef, useState, type ReactNode } from "react";
 import { Loader2 } from "lucide-react";
 import { montarGemeo, type CenaGemeo } from "@/simulador/gemeo/cena";
 import type { MaquinaRemota } from "@/simulador/gemeo/frota";
+import { aoTrocarGrade } from "@/dominio/campo3d/terreno";
 
 /**
  * A ponte entre o React e a cena do gêmeo digital.
@@ -76,6 +77,17 @@ export function TelaGemeo({ maquinas, seguindo, hora, enquadrarEm, children }: P
     // cuida das trocas. Remontar a cena por causa da hora regeneraria o campo.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
+
+  // Grade trocada ao vivo (upload de MDE/CAR em outra tela ou nesta):
+  // reconstrói o campo visual e reassenta a frota no relevo novo.
+  useEffect(
+    () =>
+      aoTrocarGrade(() => {
+        cena.current?.reconstruirCampo();
+        cena.current?.sincronizar(frota.current);
+      }),
+    [],
+  );
 
   useEffect(() => {
     cena.current?.sincronizar(maquinas);
