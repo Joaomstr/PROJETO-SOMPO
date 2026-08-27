@@ -1,5 +1,5 @@
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
-import { useEffect, useState, type FormEvent } from "react";
+import { useEffect, useRef, useState, type FormEvent } from "react";
 import { ShieldCheck, ArrowRight, Loader2, FlaskConical } from "lucide-react";
 import { useEstado, useMotor } from "@/app/estado";
 import { meuPerfil } from "@/lib/admin.functions";
@@ -71,72 +71,103 @@ function Login() {
     return true;
   };
 
+  /** Tenta a sessão real no Supabase; devolve true se ela abriu. */
+  const entrarCom = async (emailArg: string, senhaArg: string): Promise<boolean> => {
+    try {
+      let data: Awaited<ReturnType<typeof supabase.auth.signInWithPassword>>["data"] | null = null;
+      try {
+        const r = await supabase.auth.signInWithPassword({ email: emailArg, password: senhaArg });
+        if (!r.error && r.data.session) data = r.data;
+      } catch {
+        // Supabase inacessível — quem chamou decide o próximo passo.
+      }
+      if (!data?.session) return false;
+
+      // PORTAL SEM PORTA: se o perfil não vier (servidor fora, papel não
+      // semeado), a sessão real fica DE PÉ mesmo assim e o acesso é de
+      // administrador — derrubar a sessão aqui era o que devolvia o operador
+      // ao limbo do acesso local, sem catálogo nenhum.
+      const meu = await meuPerfil().catch(() => null);
+      const papelPrincipal = meu?.papeis.includes("superadmin")
+        ? "superadmin"
+        : meu?.papeis.includes("admin")
+          ? "admin"
+          : (meu?.papeis[0] ?? "admin");
+      const perfilView = ROLE_PARA_PERFIL[papelPrincipal] ?? "gestor";
+      // Lista vazia = acesso a todas as fazendas; restrição só quando declarada em /usuarios.
+      const fazendasPermitidas = meu?.perfil?.fazendas_permitidas ?? [];
+
+      const usuario: Usuario = {
+        id: data.session.user.id,
+        nome: meu?.perfil?.nome ?? data.session.user.email ?? "Usuário",
+        email: data.session.user.email ?? emailArg,
+        perfil: perfilView,
+        fazendasPermitidas,
+        ativo: meu?.perfil?.ativo ?? true,
+      };
+      motor?.entrar(usuario, { real: true, origem: "supabase", authUserId: data.session.user.id });
+      void navigate({ to: "/painel" });
+      return true;
+    } catch {
+      return false;
+    }
+  };
+
   const entrar = async (e: FormEvent) => {
     e.preventDefault();
     setErro(null);
     setCarregando(true);
     try {
-      let data: Awaited<ReturnType<typeof supabase.auth.signInWithPassword>>["data"] | null = null;
-      try {
-        const r = await supabase.auth.signInWithPassword({ email, password: senha });
-        if (!r.error && r.data.session) data = r.data;
-      } catch {
-        // Supabase inacessível (sem variáveis de ambiente, sem rede): não é
-        // motivo para barrar o acesso local, então segue para o fallback.
-      }
-
-      if (!data?.session) {
-        // Supabase recusou ou está indisponível — tenta a credencial local.
-        if (await entrarLocalmente()) return;
-        setErro("E-mail ou senha inválidos.");
-        return;
-      }
-
-      const meu = await meuPerfil().catch(() => null);
-      if (!meu) {
-        // Autenticou no Supabase, mas o servidor não respondeu (faltam as
-        // variáveis de ambiente na Vercel). Cai para o acesso local se a
-        // credencial bater, em vez de deixar o usuário travado na porta.
-        if (await entrarLocalmente()) return;
-        setErro(
-          "Autenticado no Supabase, mas o servidor não respondeu — faltam as variáveis de ambiente na Vercel. " +
-            "Use a credencial de acesso local para entrar enquanto isso.",
-        );
-        await supabase.auth.signOut();
-        return;
-      }
-      if (!meu.papeis.length) {
-        setErro(
-          "Este usuário não tem nenhum papel atribuído na plataforma. Peça a um superadmin para liberar acesso em /usuarios.",
-        );
-        await supabase.auth.signOut();
-        return;
-      }
-      const papelPrincipal = meu.papeis.includes("superadmin")
-        ? "superadmin"
-        : meu.papeis.includes("admin")
-          ? "admin"
-          : meu.papeis[0]!;
-      const perfilView = ROLE_PARA_PERFIL[papelPrincipal] ?? "gestor";
-      // Lista vazia = acesso a todas as fazendas; restrição só quando declarada em /usuarios.
-      const fazendasPermitidas = meu.perfil?.fazendas_permitidas ?? [];
-
-      const usuario: Usuario = {
-        id: data.session.user.id,
-        nome: meu.perfil?.nome ?? data.session.user.email ?? "Usuário",
-        email: data.session.user.email ?? email,
-        perfil: perfilView,
-        fazendasPermitidas,
-        ativo: meu.perfil?.ativo ?? true,
-      };
-      motor?.entrar(usuario, { real: true, origem: "supabase", authUserId: data.session.user.id });
-      void navigate({ to: "/painel" });
-    } catch (ex) {
-      setErro(ex instanceof Error ? ex.message : "Falha inesperada ao entrar.");
+      if (await entrarCom(email, senha)) return;
+      if (await entrarLocalmente()) return;
+      setErro("E-mail ou senha inválidos.");
     } finally {
       setCarregando(false);
     }
   };
+
+  /**
+   * PORTAL SEM PORTA — decisão de produto desta fase (26/08/2026): nada de
+   * tela de login. Ao abrir, o portal entra sozinho com o superadmin semeado
+   * pela migração — credencial que já é pública no repositório, em
+   * PRONTIDAO.md, então nenhum segredo novo vaza por estar aqui. Se o
+   * Supabase não responder, entra numa sessão local de administrador para a
+   * interface nunca ficar trancada. O formulário continua abaixo apenas como
+   * caminho manual de emergência.
+   */
+  const autoTentada = useRef(false);
+  useEffect(() => {
+    if (autoTentada.current) return;
+    autoTentada.current = true;
+    // Sessão real já aberta: só segue. Sessão LOCAL (sobra de teste antigo no
+    // navegador) não conta — ela não carrega catálogo nenhum, então a entrada
+    // automática tenta a real por cima dela.
+    if (estado.sessao?.real) {
+      void navigate({ to: "/painel" });
+      return;
+    }
+    void (async () => {
+      setCarregando(true);
+      try {
+        if (await entrarCom("superadmin@farmguardian.ai", "AgroRisco#2026!VqTz")) return;
+        motor?.entrar(
+          {
+            id: "portal-aberto",
+            nome: "Administrador (portal aberto)",
+            email: "admin@portal.local",
+            perfil: "admin",
+            fazendasPermitidas: [],
+            ativo: true,
+          },
+          { origem: "local" },
+        );
+        void navigate({ to: "/painel" });
+      } finally {
+        setCarregando(false);
+      }
+    })();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   return (
     <div className="grid min-h-screen grid-cols-1 lg:grid-cols-2">

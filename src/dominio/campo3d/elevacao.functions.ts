@@ -47,7 +47,6 @@
  */
 
 import { createServerFn } from "@tanstack/react-start";
-import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
 import { alturasParaBase64, inflarDeflate } from "./mde";
 import { localParaLatLon } from "./sensores";
 import { RES } from "./terreno";
@@ -265,16 +264,16 @@ const TAM_TILE = 256;
 /** Circunferência equatorial ÷ 256, base do cálculo de metros por pixel. */
 const METROS_POR_PIXEL_Z0 = 156543.03392804097;
 
-function tileDeLon(lon: number, z: number): number {
+export function tileDeLon(lon: number, z: number): number {
   return ((lon + 180) / 360) * 2 ** z;
 }
 
-function tileDeLat(lat: number, z: number): number {
+export function tileDeLat(lat: number, z: number): number {
   const r = (Math.max(-85.05, Math.min(85.05, lat)) * Math.PI) / 180;
   return ((1 - Math.log(Math.tan(r) + 1 / Math.cos(r)) / Math.PI) / 2) * 2 ** z;
 }
 
-function resolucaoM(lat: number, z: number): number {
+export function resolucaoM(lat: number, z: number): number {
   return (METROS_POR_PIXEL_Z0 * Math.cos((lat * Math.PI) / 180)) / 2 ** z;
 }
 
@@ -424,10 +423,14 @@ export async function montarGradeDeElevacao(dados: {
   try {
     await Promise.all(pedidos);
   } catch (e) {
+    // O undici esconde a causa real dentro de `TypeError: fetch failed`;
+    // sem ela, "não respondeu" não diz se foi DNS, TLS ou proxy.
+    const causa = (e as { cause?: { code?: string; message?: string } }).cause;
+    const detalheCausa = causa ? ` [${causa.code ?? ""} ${causa.message ?? ""}]` : "";
     return {
       grade: null,
       erro:
-        `A fonte de elevação não respondeu: ${e instanceof Error ? e.message : "erro desconhecido"}. ` +
+        `A fonte de elevação não respondeu: ${e instanceof Error ? e.message : "erro desconhecido"}${detalheCausa}. ` +
         "O relevo NÃO foi trocado — nenhum terreno plano foi inventado no lugar dele. " +
         "Tente de novo em instantes ou suba um MDE (GeoTIFF) pelo caminho manual.",
     };
@@ -522,8 +525,10 @@ export async function montarGradeDeElevacao(dados: {
 /* Server function                                                     */
 /* ------------------------------------------------------------------ */
 
+// SEM autenticação nesta fase — o portal está aberto por decisão de produto
+// (26/08/2026). A função não lê nem escreve dado sensível: baixa tile público
+// de elevação; o único efeito é uma linha de auditoria com ator "portal-aberto".
 export const buscarElevacaoReal = createServerFn({ method: "POST" })
-  .middleware([requireSupabaseAuth])
   .inputValidator(
     (d: {
       lat: number;
@@ -535,7 +540,7 @@ export const buscarElevacaoReal = createServerFn({ method: "POST" })
       fazendaId?: string;
     }) => d,
   )
-  .handler(async ({ data, context }): Promise<RespostaElevacao> => {
+  .handler(async ({ data }): Promise<RespostaElevacao> => {
     const centro = { lat: Number(data.lat), lon: Number(data.lon) };
     const ladoM = Number(data.ladoM);
     if (!Number.isFinite(centro.lat) || Math.abs(centro.lat) > 85) {
@@ -571,7 +576,7 @@ export const buscarElevacaoReal = createServerFn({ method: "POST" })
     try {
       const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
       await supabaseAdmin.from("auditoria").insert({
-        ator: context.userId,
+        ator: "portal-aberto",
         perfil: "sistema",
         tipo: "config",
         entidade: "grades_terreno",

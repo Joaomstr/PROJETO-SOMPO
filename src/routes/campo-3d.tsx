@@ -404,6 +404,24 @@ function Campo3D() {
         });
         setMdeInfo(`Relevo real recuperado do banco (${r.grade.arquivoNome || "sem arquivo"}).`);
         setReiniciarEm(Date.now());
+        // A imagem de satélite não é persistida (pesada); volta por busca ao
+        // vivo, ancorada na sede — acabamento, nunca condição para o relevo.
+        void (async () => {
+          try {
+            const { montarTexturaSatelite } = await import("@/dominio/campo3d/satelite");
+            const { definirTexturaSatelite } = await import("@/dominio/campo3d/terreno");
+            const alvo = fazendaAlvo;
+            if (!vivo || !alvo || !r.grade) return;
+            const foto = await montarTexturaSatelite({
+              lat: alvo.lat,
+              lon: alvo.lon,
+              ladoM: r.grade.ladoM,
+            });
+            if (vivo) definirTexturaSatelite(foto);
+          } catch (e) {
+            console.warn("Imagem de satélite indisponível:", e);
+          }
+        })();
       } catch (e) {
         if (vivo) setMdeAviso(e instanceof Error ? e.message : "Relevo salvo ilegível.");
       }

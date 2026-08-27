@@ -47,60 +47,52 @@ export const requireSupabaseAuth = createMiddleware({ type: "function" }).server
       throw new Error(message);
     }
 
+    /**
+     * PORTAL SEM PORTA — fase atual do produto (26/08/2026, pedido explícito):
+     * o portal opera sem autenticação. Este middleware, que era a tranca de
+     * todas as server functions, vira a DOBRADIÇA: se a requisição trouxer um
+     * JWT válido, o contexto continua sendo o do usuário (com RLS dele); se
+     * não trouxer, em vez de recusar, o servidor segue com o cliente
+     * administrativo (service role) e o ator "portal-aberto". Quando o login
+     * voltar, basta restaurar as recusas deste bloco.
+     */
     const request = getRequest();
+    const authHeader = request?.headers?.get("authorization") ?? "";
+    const token = authHeader.startsWith("Bearer ") ? authHeader.slice(7) : "";
 
-    if (!request?.headers) {
-      throw new Error("Unauthorized: No request headers available");
-    }
+    let supabase: ReturnType<typeof createClient<Database>>;
+    let userId = "portal-aberto";
+    let claims: Record<string, unknown> = { sub: userId };
 
-    const authHeader = request.headers.get("authorization");
-
-    if (!authHeader) {
-      throw new Error("Unauthorized: No authorization header provided");
-    }
-
-    if (!authHeader.startsWith("Bearer ")) {
-      throw new Error("Unauthorized: Only Bearer tokens are supported");
-    }
-
-    const token = authHeader.replace("Bearer ", "");
-    if (!token) {
-      throw new Error("Unauthorized: No token provided");
-    }
-
-    if (token.split(".").length !== 3) {
-      throw new Error("Unauthorized: Invalid token");
-    }
-
-    const supabase = createClient<Database>(SUPABASE_URL, SUPABASE_PUBLISHABLE_KEY, {
-      global: {
-        fetch: createSupabaseFetch(SUPABASE_PUBLISHABLE_KEY),
-        headers: {
-          Authorization: `Bearer ${token}`,
+    if (token && token.split(".").length === 3) {
+      const doUsuario = createClient<Database>(SUPABASE_URL, SUPABASE_PUBLISHABLE_KEY, {
+        global: {
+          fetch: createSupabaseFetch(SUPABASE_PUBLISHABLE_KEY),
+          headers: {
+            Authorization: `Bearer ${token}`,
+          },
         },
-      },
-      auth: {
-        storage: undefined,
-        persistSession: false,
-        autoRefreshToken: false,
-      },
-    });
-
-    const { data, error } = await supabase.auth.getClaims(token);
-    if (error || !data?.claims) {
-      throw new Error("Unauthorized: Invalid token");
+        auth: {
+          storage: undefined,
+          persistSession: false,
+          autoRefreshToken: false,
+        },
+      });
+      const { data, error } = await doUsuario.auth.getClaims(token);
+      if (!error && data?.claims?.sub) {
+        supabase = doUsuario;
+        userId = data.claims.sub;
+        claims = data.claims as Record<string, unknown>;
+      } else {
+        // Token presente mas inválido: modo aberto, não recusa.
+        const { supabaseAdmin } = await import("./client.server");
+        supabase = supabaseAdmin;
+      }
+    } else {
+      const { supabaseAdmin } = await import("./client.server");
+      supabase = supabaseAdmin;
     }
 
-    if (!data.claims.sub) {
-      throw new Error("Unauthorized: No user ID found in token");
-    }
-
-    return next({
-      context: {
-        supabase,
-        userId: data.claims.sub,
-        claims: data.claims,
-      },
-    });
+    return next({ context: { supabase, userId, claims } });
   },
 );

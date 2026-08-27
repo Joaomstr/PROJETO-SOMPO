@@ -29,6 +29,7 @@ import { Route as AlertasIndexRouteImport } from './routes/alertas.index'
 import { Route as AlertasIdRouteImport } from './routes/alertas.$id'
 import { Route as EquipamentosIndexRouteImport } from './routes/equipamentos.index'
 import { Route as EquipamentosIdRouteImport } from './routes/equipamentos.$id'
+import { Route as ApiDevSondaElevacaoRouteImport } from './routes/api/dev/sonda-elevacao'
 import { Route as ApiPublicTelemetriaRouteImport } from './routes/api/public/telemetria'
 
 const IndexRoute = IndexRouteImport.update({
@@ -131,6 +132,11 @@ const EquipamentosIdRoute = EquipamentosIdRouteImport.update({
   path: '/equipamentos/$id',
   getParentRoute: () => rootRouteImport,
 } as any)
+const ApiDevSondaElevacaoRoute = ApiDevSondaElevacaoRouteImport.update({
+  id: '/api/dev/sonda-elevacao',
+  path: '/api/dev/sonda-elevacao',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const ApiPublicTelemetriaRoute = ApiPublicTelemetriaRouteImport.update({
   id: '/api/public/telemetria',
   path: '/api/public/telemetria',
@@ -158,6 +164,7 @@ export interface FileRoutesByFullPath {
   '/equipamentos/$id': typeof EquipamentosIdRoute
   '/alertas/': typeof AlertasIndexRoute
   '/equipamentos/': typeof EquipamentosIndexRoute
+  '/api/dev/sonda-elevacao': typeof ApiDevSondaElevacaoRoute
   '/api/public/telemetria': typeof ApiPublicTelemetriaRoute
 }
 export interface FileRoutesByTo {
@@ -181,6 +188,7 @@ export interface FileRoutesByTo {
   '/equipamentos/$id': typeof EquipamentosIdRoute
   '/alertas': typeof AlertasIndexRoute
   '/equipamentos': typeof EquipamentosIndexRoute
+  '/api/dev/sonda-elevacao': typeof ApiDevSondaElevacaoRoute
   '/api/public/telemetria': typeof ApiPublicTelemetriaRoute
 }
 export interface FileRoutesById {
@@ -205,6 +213,7 @@ export interface FileRoutesById {
   '/equipamentos/$id': typeof EquipamentosIdRoute
   '/alertas/': typeof AlertasIndexRoute
   '/equipamentos/': typeof EquipamentosIndexRoute
+  '/api/dev/sonda-elevacao': typeof ApiDevSondaElevacaoRoute
   '/api/public/telemetria': typeof ApiPublicTelemetriaRoute
 }
 export interface FileRouteTypes {
@@ -230,6 +239,7 @@ export interface FileRouteTypes {
     | '/equipamentos/$id'
     | '/alertas/'
     | '/equipamentos/'
+    | '/api/dev/sonda-elevacao'
     | '/api/public/telemetria'
   fileRoutesByTo: FileRoutesByTo
   to:
@@ -253,6 +263,7 @@ export interface FileRouteTypes {
     | '/equipamentos/$id'
     | '/alertas'
     | '/equipamentos'
+    | '/api/dev/sonda-elevacao'
     | '/api/public/telemetria'
   id:
     | '__root__'
@@ -276,6 +287,7 @@ export interface FileRouteTypes {
     | '/equipamentos/$id'
     | '/alertas/'
     | '/equipamentos/'
+    | '/api/dev/sonda-elevacao'
     | '/api/public/telemetria'
   fileRoutesById: FileRoutesById
 }
@@ -300,6 +312,7 @@ export interface RootRouteChildren {
   EquipamentosIdRoute: typeof EquipamentosIdRoute
   AlertasIndexRoute: typeof AlertasIndexRoute
   EquipamentosIndexRoute: typeof EquipamentosIndexRoute
+  ApiDevSondaElevacaoRoute: typeof ApiDevSondaElevacaoRoute
   ApiPublicTelemetriaRoute: typeof ApiPublicTelemetriaRoute
 }
 
@@ -445,6 +458,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof EquipamentosIdRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/api/dev/sonda-elevacao': {
+      id: '/api/dev/sonda-elevacao'
+      path: '/api/dev/sonda-elevacao'
+      fullPath: '/api/dev/sonda-elevacao'
+      preLoaderRoute: typeof ApiDevSondaElevacaoRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/api/public/telemetria': {
       id: '/api/public/telemetria'
       path: '/api/public/telemetria'
@@ -476,6 +496,7 @@ const rootRouteChildren: RootRouteChildren = {
   EquipamentosIdRoute: EquipamentosIdRoute,
   AlertasIndexRoute: AlertasIndexRoute,
   EquipamentosIndexRoute: EquipamentosIndexRoute,
+  ApiDevSondaElevacaoRoute: ApiDevSondaElevacaoRoute,
   ApiPublicTelemetriaRoute: ApiPublicTelemetriaRoute,
 }
 export const routeTree = rootRouteImport

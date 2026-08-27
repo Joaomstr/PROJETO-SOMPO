@@ -51,27 +51,38 @@ export function CarUpload({ fazendaId, aoAplicar }: PropsCarUpload) {
       const { lerCar } = await import("@/dominio/campo3d/car");
       const { imovel, resumo: leitura } = await lerCar(new Uint8Array(await arquivo.arrayBuffer()));
 
-      /* ---- 2. o relevo, da fonte aberta, pelo servidor ---- */
-      setOcupado("Buscando o relevo real do recorte…");
+      /* ---- 2. relevo (servidor) e imagem de satélite (navegador), juntos ---- */
+      setOcupado("Buscando relevo e imagem de satélite do recorte…");
       const { buscarElevacaoReal } = await import("@/dominio/campo3d/elevacao.functions");
+      const { montarTexturaSatelite } = await import("@/dominio/campo3d/satelite");
       const origem = imovel.codigo ? `CAR ${imovel.codigo.slice(0, 18)}…` : "CAR sem código";
-      let elevacao: Awaited<ReturnType<typeof buscarElevacaoReal>>;
+      const pedidoElevacao = buscarElevacaoReal({
+        data: {
+          lat: imovel.centro.lat,
+          lon: imovel.centro.lon,
+          ladoM: imovel.ladoM,
+          origem,
+          ...(fazendaId ? { fazendaId } : {}),
+        },
+      });
+      // A imagem é acabamento: se falhar, o gêmeo sai sem foto, nunca sem relevo.
+      const pedidoImagem = montarTexturaSatelite({
+        lat: imovel.centro.lat,
+        lon: imovel.centro.lon,
+        ladoM: imovel.ladoM,
+      }).catch((e: unknown) => {
+        console.warn("Imagem de satélite indisponível:", e);
+        return null;
+      });
+
+      let elevacao: Awaited<typeof pedidoElevacao>;
       try {
-        elevacao = await buscarElevacaoReal({
-          data: {
-            lat: imovel.centro.lat,
-            lon: imovel.centro.lon,
-            ladoM: imovel.ladoM,
-            origem,
-            ...(fazendaId ? { fazendaId } : {}),
-          },
-        });
+        elevacao = await pedidoElevacao;
       } catch (e) {
         throw new Error(
           "O contorno foi lido, mas o relevo não veio do servidor" +
             (e instanceof Error ? ` (${e.message})` : "") +
-            ". Sem sessão real do Supabase a busca de elevação não sai — entre com a conta " +
-            "real, ou suba um GeoTIFF de elevação pelo caminho manual abaixo.",
+            ". Tente de novo em instantes, ou suba um GeoTIFF de elevação pelo caminho manual.",
         );
       }
       if (elevacao.degradado) {
@@ -80,9 +91,13 @@ export function CarUpload({ fazendaId, aoAplicar }: PropsCarUpload) {
             "O campo continua no procedural; o caminho manual (GeoTIFF) segue disponível.",
         );
       }
+      const imagem = await pedidoImagem;
 
       /* ---- 3. a troca, imediata, sem reload ---- */
       const { base64ParaAlturas, PASSO_QUANTIZACAO_M } = await import("@/dominio/campo3d/mde");
+      const { definirTexturaSatelite } = await import("@/dominio/campo3d/terreno");
+      // A textura entra em silêncio ANTES da grade: uma reconstrução, não duas.
+      definirTexturaSatelite(imagem, false);
       definirGradeReal({
         fonte: "mde",
         lado: elevacao.ladoM,
@@ -101,6 +116,9 @@ export function CarUpload({ fazendaId, aoAplicar }: PropsCarUpload) {
         `Campo ${Math.round(imovel.larguraM)}×${Math.round(imovel.alturaM)} m · lado ${Math.round(elevacao.ladoM)} m · ${RES}×${RES} amostras`,
         `Relevo ${elevacao.cotaMinM.toFixed(0)}–${elevacao.cotaMaxM.toFixed(0)} m · desnível ${elevacao.desnivelM.toFixed(1)} m · declive médio ${elevacao.declivePctMedio.toFixed(1)}%`,
         `${elevacao.tiles} tile(s) ${elevacao.fonte} z${elevacao.zoom} (~${elevacao.resolucaoFonteM.toFixed(1)} m/px)`,
+        imagem
+          ? `Imagem de satélite: ${imagem.tiles} tile(s) z${imagem.zoom} (~${imagem.resolucaoM.toFixed(1)} m/px) — ${imagem.atribuicao}`
+          : "Sem imagem de satélite desta vez — o relevo vale, o chão sai pintado por zona.",
         `APP ${imovel.areaAppHa.toFixed(2)} ha · Reserva Legal ${imovel.areaReservaLegalHa.toFixed(2)} ha`,
       ];
       const avisos = [...leitura.avisos];

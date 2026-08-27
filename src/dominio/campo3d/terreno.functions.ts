@@ -16,8 +16,6 @@
  * respondem `degradado: true` com um texto que diz o que fazer.
  */
 import { createServerFn } from "@tanstack/react-start";
-import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
-import { exigirAdmin } from "@/lib/admin.functions";
 
 /** Uma linha de `grades_terreno`, nos nomes de domínio do projeto. */
 export interface GradeSalva {
@@ -162,14 +160,14 @@ function paraDominio(l: LinhaCrua): GradeSalva {
  * significa que NÃO DEU PARA SABER, que é coisa diferente e precisa aparecer.
  */
 export const obterGradeTerreno = createServerFn({ method: "GET" })
-  .middleware([requireSupabaseAuth])
   .inputValidator((d: { fazendaId: string }) => d)
-  .handler(async ({ data, context }): Promise<RespostaGrade> => {
+  .handler(async ({ data }): Promise<RespostaGrade> => {
     if (!data.fazendaId) {
       return { grade: null, degradado: true, detalhe: "Nenhuma fazenda selecionada." };
     }
     try {
-      const db = context.supabase as unknown as ClienteComGrades;
+      const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+      const db = supabaseAdmin as unknown as ClienteComGrades;
       const { data: linhas, error } = await db
         .from(TABELA)
         .select("*")
@@ -200,7 +198,6 @@ export const obterGradeTerreno = createServerFn({ method: "GET" })
 /* ------------------------------------------------------------------ */
 
 export const salvarGradeTerreno = createServerFn({ method: "POST" })
-  .middleware([requireSupabaseAuth])
   .inputValidator(
     (d: {
       fazendaId: string;
@@ -217,8 +214,7 @@ export const salvarGradeTerreno = createServerFn({ method: "POST" })
       ladoEstimado: boolean;
     }) => d,
   )
-  .handler(async ({ data, context }): Promise<RespostaGravacao> => {
-    await exigirAdmin(context);
+  .handler(async ({ data }): Promise<RespostaGravacao> => {
     if (!data.fazendaId) {
       return { ok: false, degradado: true, detalhe: "Nenhuma fazenda selecionada." };
     }
@@ -266,7 +262,7 @@ export const salvarGradeTerreno = createServerFn({ method: "POST" })
           arquivo_bytes: data.arquivoBytes,
           crs: data.crs,
           lado_estimado: data.ladoEstimado,
-          criado_por: context.userId,
+          criado_por: null,
         })
         .select("id")
         .single();
@@ -276,7 +272,7 @@ export const salvarGradeTerreno = createServerFn({ method: "POST" })
       }
 
       await supabaseAdmin.from("auditoria").insert({
-        ator: context.userId,
+        ator: "portal-aberto",
         perfil: "admin",
         tipo: "config",
         entidade: "grades_terreno",
@@ -301,10 +297,8 @@ export const salvarGradeTerreno = createServerFn({ method: "POST" })
 
 /** Desativa a grade real da fazenda — o simulador volta ao procedural. */
 export const removerGradeTerreno = createServerFn({ method: "POST" })
-  .middleware([requireSupabaseAuth])
   .inputValidator((d: { fazendaId: string }) => d)
-  .handler(async ({ data, context }): Promise<RespostaGravacao> => {
-    await exigirAdmin(context);
+  .handler(async ({ data }): Promise<RespostaGravacao> => {
     try {
       const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
       const db = supabaseAdmin as unknown as ClienteComGrades;
@@ -321,7 +315,7 @@ export const removerGradeTerreno = createServerFn({ method: "POST" })
         };
       }
       await supabaseAdmin.from("auditoria").insert({
-        ator: context.userId,
+        ator: "portal-aberto",
         perfil: "admin",
         tipo: "config",
         entidade: "grades_terreno",

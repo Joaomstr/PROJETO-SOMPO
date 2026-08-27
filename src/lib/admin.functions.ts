@@ -34,6 +34,9 @@ function mascarar(valor: ValorConfig): ValorConfig {
 
 /** Lança se o usuário autenticado não for admin/superadmin — reusado por outros módulos *.functions.ts. */
 export async function exigirAdmin(context: CtxAdmin) {
+  // PORTAL SEM PORTA (26/08/2026): o modo aberto opera como administrador,
+  // então a checagem só vale para sessões reais — e nelas continua valendo.
+  if (context.userId === "portal-aberto") return;
   const { data } = await context.supabase.rpc("is_admin", { _user_id: context.userId });
   if (data !== true) throw new Error("Acesso restrito a administradores.");
 }

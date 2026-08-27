@@ -48,6 +48,56 @@ function GemeoDigital() {
     if (!fazendaId && escopo.fazendaId) setFazendaId(escopo.fazendaId);
   }, [escopo.fazendaId, fazendaId]);
 
+  /**
+   * O terreno da unidade: mesmo contrato do /campo-3d. Ao trocar de fazenda,
+   * o campo ganha o tamanho real dela; se houver relevo salvo (upload do CAR
+   * ou de MDE feito em qualquer tela), ele volta a valer aqui também — e a
+   * imagem de satélite vem por cima, buscada ao vivo. `aoTrocarGrade` (na
+   * TelaGemeo) reconstrói a cena sozinho quando qualquer parte disso muda.
+   */
+  const fazendaTerreno = catalogo.FAZENDAS.find((f) => f.id === fazendaId);
+  const areaHaTerreno = fazendaTerreno?.areaHa ?? 0;
+  useEffect(() => {
+    if (!fazendaId || !fazendaTerreno) return;
+    let vivo = true;
+    void (async () => {
+      const terreno = await import("@/dominio/campo3d/terreno");
+      if (!vivo) return;
+      terreno.ajustarCampoAArea(areaHaTerreno);
+      try {
+        const { obterGradeTerreno } = await import("@/dominio/campo3d/terreno.functions");
+        const r = await obterGradeTerreno({ data: { fazendaId } });
+        if (!vivo || r.degradado || !r.grade) return;
+        const { base64ParaAlturas } = await import("@/dominio/campo3d/mde");
+        const grade = r.grade;
+        terreno.definirGradeReal({
+          fonte: "mde",
+          lado: grade.ladoM,
+          res: grade.res,
+          alturas: base64ParaAlturas(grade.alturasB64),
+          rotulo: grade.rotulo,
+        });
+        try {
+          const { montarTexturaSatelite } = await import("@/dominio/campo3d/satelite");
+          const foto = await montarTexturaSatelite({
+            lat: fazendaTerreno.lat,
+            lon: fazendaTerreno.lon,
+            ladoM: grade.ladoM,
+          });
+          if (vivo) terreno.definirTexturaSatelite(foto);
+        } catch (e) {
+          console.warn("Imagem de satélite indisponível:", e);
+        }
+      } catch {
+        // Sem servidor (ou sem tabela): o campo procedural no tamanho real basta.
+      }
+    })();
+    return () => {
+      vivo = false;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [fazendaId, areaHaTerreno]);
+
   const fazendasVisiveis = useMemo(
     () => catalogo.FAZENDAS.filter((f) => escopo.permitidas.includes(f.id)),
     [catalogo.FAZENDAS, escopo.permitidas],

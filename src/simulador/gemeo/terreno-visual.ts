@@ -23,6 +23,7 @@ import {
   LAGO,
   NIVEL_AGUA,
   RES,
+  texturaSatelite,
   zonaEm,
   type Zona,
 } from "@/dominio/campo3d/terreno";
@@ -71,10 +72,24 @@ function malhaTerreno(): THREE.Mesh {
   g.setAttribute("color", new THREE.BufferAttribute(cores, 3));
   g.computeVertexNormals();
 
-  const malha = new THREE.Mesh(
-    g,
-    new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.96, metalness: 0 }),
-  );
+  // Com imagem de satélite, o chão é a fotografia real drapejada; sem ela, a
+  // pintura por zona. flipY=false: a linha 0 do canvas é o norte, como o v=0.
+  const foto = texturaSatelite();
+  let material: THREE.MeshStandardMaterial;
+  if (foto) {
+    const tex = new THREE.TextureLoader().load(foto.dataUrl);
+    tex.flipY = false;
+    tex.colorSpace = THREE.SRGBColorSpace;
+    tex.anisotropy = 8;
+    material = new THREE.MeshStandardMaterial({ map: tex, roughness: 0.96, metalness: 0 });
+  } else {
+    material = new THREE.MeshStandardMaterial({
+      vertexColors: true,
+      roughness: 0.96,
+      metalness: 0,
+    });
+  }
+  const malha = new THREE.Mesh(g, material);
   malha.receiveShadow = true;
   return malha;
 }

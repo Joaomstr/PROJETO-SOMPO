@@ -37,6 +37,7 @@ import {
   distanciaAguaM,
   distanciaEstrada,
   encharcamentoEm,
+  texturaSatelite,
 } from "@/dominio/campo3d/terreno";
 import { COR, blocoM, chapaM, cilindro, material, roda } from "./lego";
 import { Ocean } from "../sketchbook/world/Ocean";
@@ -119,10 +120,25 @@ function malhaTerreno(): THREE.Mesh {
   g.setAttribute("color", new THREE.BufferAttribute(cores, 3));
   g.computeVertexNormals();
 
-  const malha = new THREE.Mesh(
-    g,
-    new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.95, metalness: 0 }),
-  );
+  // Com imagem de satélite, o chão é a fotografia real drapejada; sem ela,
+  // a pintura por zona de sempre. flipY=false porque a linha 0 do canvas é o
+  // NORTE do campo e o v=0 da malha também aponta para o norte.
+  const foto = texturaSatelite();
+  let material: THREE.MeshStandardMaterial;
+  if (foto) {
+    const tex = new THREE.TextureLoader().load(foto.dataUrl);
+    tex.flipY = false;
+    tex.colorSpace = THREE.SRGBColorSpace;
+    tex.anisotropy = 8;
+    material = new THREE.MeshStandardMaterial({ map: tex, roughness: 0.95, metalness: 0 });
+  } else {
+    material = new THREE.MeshStandardMaterial({
+      vertexColors: true,
+      roughness: 0.95,
+      metalness: 0,
+    });
+  }
+  const malha = new THREE.Mesh(g, material);
   malha.receiveShadow = true;
   return malha;
 }

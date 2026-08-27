@@ -819,7 +819,8 @@ function maisPertoDaBorda(
         const dx = b[0] - a[0];
         const dz = b[1] - a[1];
         const comp2 = dx * dx + dz * dz;
-        const t = comp2 === 0 ? 0 : Math.max(0, Math.min(1, ((x - a[0]) * dx + (z - a[1]) * dz) / comp2));
+        const t =
+          comp2 === 0 ? 0 : Math.max(0, Math.min(1, ((x - a[0]) * dx + (z - a[1]) * dz) / comp2));
         const qx = a[0] + t * dx;
         const qz = a[1] + t * dz;
         const d = Math.hypot(x - qx, z - qz);
@@ -1073,10 +1074,55 @@ export function voltarAoProcedural(): void {
   grade = null;
   estatistica = null;
   aguaReal = [];
+  texturaSateliteAtual = null;
   aplicarLado(ladoProcedural);
   aplicarFeicoesProcedurais();
   rotuloGrade = rotuloProcedural();
   notificar();
+}
+
+/* ------------------------------------------------------------------ */
+/* Textura de satélite                                                 */
+/* ------------------------------------------------------------------ */
+
+/**
+ * Imagem real de satélite drapejada sobre o campo, quando houver.
+ *
+ * O dado mora aqui — e não na cena — pela mesma razão da grade: as DUAS cenas
+ * (simulador dirigível e gêmeo da frota) precisam mostrar o mesmo chão. A
+ * imagem cobre exatamente o quadrado local [-METADE, +METADE]²: u=0 na borda
+ * oeste, v=0 na borda SUL (linha de baixo da imagem), casando com a convenção
+ * de UV do three.js (v cresce para cima = norte).
+ */
+export interface TexturaSatelite {
+  /** `data:` URL (JPEG/PNG) pronta para virar `THREE.Texture`. */
+  dataUrl: string;
+  /** Lado do campo (m) no momento da captura — se o lado mudar, ela expira. */
+  ladoM: number;
+  zoom: number;
+  resolucaoM: number;
+  tiles: number;
+  atribuicao: string;
+}
+
+let texturaSateliteAtual: TexturaSatelite | null = null;
+
+/**
+ * Define (ou limpa) a imagem de satélite. `avisar: false` segura a
+ * notificação para quem vai trocar a grade logo em seguida — uma
+ * reconstrução de cena, não duas.
+ */
+export function definirTexturaSatelite(t: TexturaSatelite | null, avisar = true): void {
+  texturaSateliteAtual = t;
+  if (avisar) notificar();
+}
+
+/** Imagem de satélite em uso, se cobrir o lado atual do campo. */
+export function texturaSatelite(): TexturaSatelite | null {
+  if (!texturaSateliteAtual) return null;
+  // Lado divergente = imagem de outro recorte; melhor chão liso que chão errado.
+  if (Math.abs(texturaSateliteAtual.ladoM - LADO) > 1) return null;
+  return texturaSateliteAtual;
 }
 
 /**

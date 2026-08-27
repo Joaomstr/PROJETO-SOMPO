@@ -276,7 +276,9 @@ export function Shell({ children }: { children: ReactNode }) {
       {/* ---- barra de menus ---- */}
       <nav
         ref={barraRef}
-        className="flex items-center gap-0.5 overflow-x-auto border-b border-linha bg-painel px-2"
+        // Sem overflow aqui: um contêiner com overflow recorta o dropdown
+        // absoluto — o menu "abria" no DOM e ficava invisível na tela.
+        className="flex flex-wrap items-center gap-0.5 border-b border-linha bg-painel px-2"
         aria-label="Navegação principal"
       >
         <Link to="/painel" className="menu-raiz" data-ativo={rota === "/painel" || undefined}>
