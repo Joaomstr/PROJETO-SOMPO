@@ -19,6 +19,8 @@ CREATE TABLE public.perfis_usuario (
   email text NOT NULL,
   perfil text NOT NULL DEFAULT 'gestor',
   fazendas_permitidas text[] NOT NULL DEFAULT '{}',
+  -- Usuário pertencente a um cliente segurado (migração 20260827100000).
+  cliente_id uuid,
   ativo boolean NOT NULL DEFAULT true,
   created_at timestamptz NOT NULL DEFAULT now(),
   updated_at timestamptz NOT NULL DEFAULT now()
@@ -475,6 +477,15 @@ CREATE TABLE IF NOT EXISTS public.clientes (
   nome text NOT NULL,
   apolice text NOT NULL DEFAULT '',
   segmento text NOT NULL DEFAULT '',
+  -- Cadastro ERP (migração 20260827100000): PF/PJ, contato, documento e
+  -- o usuário de acesso do cliente (auth.users), quando criado.
+  tipo text NOT NULL DEFAULT 'pj',
+  sobrenome text NOT NULL DEFAULT '',
+  telefone text NOT NULL DEFAULT '',
+  email text NOT NULL DEFAULT '',
+  cpf text NOT NULL DEFAULT '',
+  cnpj text NOT NULL DEFAULT '',
+  usuario_acesso uuid,
   ativo boolean NOT NULL DEFAULT true,
   created_at timestamptz NOT NULL DEFAULT now(),
   updated_at timestamptz NOT NULL DEFAULT now()
@@ -493,6 +504,9 @@ CREATE TABLE IF NOT EXISTS public.fazendas (
   municipio text NOT NULL DEFAULT '',
   uf text NOT NULL DEFAULT '',
   lat double precision NOT NULL,
+  -- ZIP do CAR que gerou o gêmeo (migração 20260827100000) — documento de origem.
+  car_zip_b64 text NOT NULL DEFAULT '',
+  car_arquivo_nome text NOT NULL DEFAULT '',
   lon double precision NOT NULL,
   area_ha numeric NOT NULL DEFAULT 0,
   ativo boolean NOT NULL DEFAULT true,
@@ -515,6 +529,8 @@ CREATE TABLE IF NOT EXISTS public.equipamentos (
   modelo text NOT NULL DEFAULT '',
   ano integer,
   condutor text NOT NULL DEFAULT '',
+  -- N condutores com contato (migração 20260827100000); o texto acima fica por compatibilidade.
+  condutores jsonb NOT NULL DEFAULT '[]'::jsonb,
   valor_segurado_brl numeric NOT NULL DEFAULT 0,
   ativo boolean NOT NULL DEFAULT true,
   created_at timestamptz NOT NULL DEFAULT now(),

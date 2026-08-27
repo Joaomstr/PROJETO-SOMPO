@@ -13,11 +13,29 @@ export type FaixaRisco = "baixo" | "moderado" | "alto" | "critico";
 
 export type Severidade = "info" | "atencao" | "alto" | "critico";
 
+/** Contato de condutor de equipamento — cadastro simples, nome e telefone. */
+export interface Condutor {
+  nome: string;
+  telefone: string;
+}
+
 export interface Cliente {
   id: string;
+  /** PF: nome; PJ: razão social. */
   nome: string;
   apolice: string;
   segmento: string;
+  tipo: "pf" | "pj";
+  /** Só PF. */
+  sobrenome: string;
+  telefone: string;
+  email: string;
+  /** Só PF. */
+  cpf: string;
+  /** Só PJ. */
+  cnpj: string;
+  /** auth.users do usuário de acesso do cliente, quando criado. */
+  usuarioAcesso: string | null;
 }
 
 export interface Fazenda {
@@ -29,6 +47,8 @@ export interface Fazenda {
   lat: number;
   lon: number;
   areaHa: number;
+  /** Nome do ZIP do CAR arquivado para esta fazenda ("" = nenhum). */
+  carArquivoNome: string;
 }
 
 /** Corpo d'água / área crítica usada como geofence do MVP. */
@@ -68,6 +88,8 @@ export interface Equipamento {
   ano: number;
   fazendaId: string;
   condutor: string;
+  /** N condutores com contato; `condutor` (texto) fica por compatibilidade. */
+  condutores: Condutor[];
   valorSeguradoBRL: number;
 }
 
