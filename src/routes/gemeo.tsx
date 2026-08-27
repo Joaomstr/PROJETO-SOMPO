@@ -43,6 +43,8 @@ function GemeoDigital() {
   const [enquadrarEm, setEnquadrarEm] = useState(0);
   /** "Relevo ajustado por N medições da máquina" — o selo do gêmeo fiel. */
   const [ajusteRelevo, setAjusteRelevo] = useState<string | null>(null);
+  const [refinoIA, setRefinoIA] = useState<string | null>(null);
+  const [versaoCamadas, setVersaoCamadas] = useState(0);
   /** A grade CRUA do banco: o refino parte sempre dela, nunca de si mesmo. */
   const baseRelevo = useRef<{
     alturas: Float32Array;
@@ -131,6 +133,17 @@ function GemeoDigital() {
           } else {
             terreno.definirTexturaSatelite(foto);
           }
+          // A IA varre a área do imóvel sozinha — regra do gêmeo, sem botão.
+          void (async () => {
+            const { refinarCoberturaAutomatica } = await import("@/dominio/campo3d/refino-auto");
+            const r = await refinarCoberturaAutomatica();
+            if (!vivo) return;
+            setRefinoIA(
+              r.ok
+                ? `IA: ${r.resumo.construcoes} construção(ões), ${r.resumo.agua} água(s), ${r.resumo.mata} mata(s) somadas à cena`
+                : null,
+            );
+          })();
         } catch (e) {
           console.warn("Imagem de satélite indisponível:", e);
         }
@@ -205,6 +218,26 @@ function GemeoDigital() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [estado.telemetriaRecente, fazendaId, fazendaTerreno]);
 
+  /** Alterna uma camada: guarda a escolha, repinta o chão e avisa a cena. */
+  const alternarCamada = async (
+    chave: import("@/dominio/campo3d/terreno").VisibilidadeCamadas extends infer V
+      ? keyof V
+      : never,
+    visivel: boolean,
+  ) => {
+    const terreno = await import("@/dominio/campo3d/terreno");
+    terreno.definirCamadaVisivel(chave, visivel);
+    const foto = terreno.texturaSateliteMesmoOculta();
+    const recorte = terreno.recorteCarAtual();
+    if (foto && recorte) {
+      const { pintarCamadasNaTextura } = await import("@/dominio/campo3d/satelite");
+      terreno.definirTexturaSatelite(await pintarCamadasNaTextura(foto, recorte));
+    } else {
+      terreno.notificarCamadas();
+    }
+    setVersaoCamadas((v) => v + 1);
+  };
+
   const fazendasVisiveis = useMemo(
     () => catalogo.FAZENDAS.filter((f) => escopo.permitidas.includes(f.id)),
     [catalogo.FAZENDAS, escopo.permitidas],
@@ -248,6 +281,7 @@ function GemeoDigital() {
         acoes={
           <>
             {reais > 0 && <span className="selo selo-baixo">{reais} com dado real</span>}
+            {refinoIA && <span className="selo selo-simulado">{refinoIA}</span>}
             {ajusteRelevo && (
               <span
                 className="selo selo-baixo"
@@ -327,6 +361,10 @@ function GemeoDigital() {
                 simulador dirigível usa.
               </p>
             </div>
+          </Painel>
+
+          <Painel titulo="Camadas">
+            <CamadasDoGemeo aoAlternar={alternarCamada} versao={versaoCamadas} />
           </Painel>
         </div>
 
@@ -426,5 +464,100 @@ function GemeoDigital() {
         </div>
       </div>
     </Shell>
+  );
+}
+
+/* ------------------------------------------------------------------ */
+/* Filtros de camada com legenda                                       */
+/* ------------------------------------------------------------------ */
+
+const CAMADAS_LEGENDA: Array<{
+  chave: keyof import("@/dominio/campo3d/terreno").VisibilidadeCamadas;
+  rotulo: string;
+  cor: string;
+  dica: string;
+}> = [
+  {
+    chave: "contorno",
+    rotulo: "Perímetro do imóvel",
+    cor: "#2b6cb0",
+    dica: "A divisa oficial do CAR — até onde a fazenda vai.",
+  },
+  {
+    chave: "app",
+    rotulo: "APP (preservação)",
+    cor: "#0e9f9f",
+    dica: "Área de Preservação Permanente — máquina não deve entrar.",
+  },
+  {
+    chave: "reservaLegal",
+    rotulo: "Reserva Legal",
+    cor: "#1e5e2e",
+    dica: "Reserva Legal averbada — área protegida do imóvel.",
+  },
+  {
+    chave: "arvores",
+    rotulo: "Mata (árvores 3D)",
+    cor: "#2e4d26",
+    dica: "Árvores detectadas na imagem de satélite.",
+  },
+  {
+    chave: "construcoes",
+    rotulo: "Construções",
+    cor: "#8a4a35",
+    dica: "Casas e galpões detectados na imagem.",
+  },
+  {
+    chave: "agua",
+    rotulo: "Água detectada",
+    cor: "#2f6f86",
+    dica: "Açudes, rios e tanques detectados na imagem.",
+  },
+];
+
+function CamadasDoGemeo({
+  aoAlternar,
+  versao,
+}: {
+  aoAlternar: (
+    chave: keyof import("@/dominio/campo3d/terreno").VisibilidadeCamadas,
+    visivel: boolean,
+  ) => Promise<void>;
+  versao: number;
+}) {
+  const [vis, setVis] = useState<import("@/dominio/campo3d/terreno").VisibilidadeCamadas | null>(
+    null,
+  );
+  useEffect(() => {
+    let vivo = true;
+    void import("@/dominio/campo3d/terreno").then((t) => {
+      if (vivo) setVis(t.visibilidadeCamadas());
+    });
+    return () => {
+      vivo = false;
+    };
+  }, [versao]);
+  if (!vis) return null;
+  return (
+    <div className="space-y-1">
+      {CAMADAS_LEGENDA.map((c) => (
+        <label key={c.chave} className="flex items-center gap-2 text-xs" title={c.dica}>
+          <input
+            type="checkbox"
+            checked={vis[c.chave]}
+            onChange={(e) => void aoAlternar(c.chave, e.target.checked)}
+          />
+          <span
+            className="inline-block size-3 shrink-0 rounded-sm border border-linha"
+            style={{ background: c.cor }}
+            aria-hidden
+          />
+          <span className="flex-1">{c.rotulo}</span>
+        </label>
+      ))}
+      <p className="pt-1 text-[10px] text-muted-foreground">
+        Os filtros valem para a cena e para a pintura no chão — a legenda é a mesma nos dois.
+      </p>
+    </div>
   );
 }

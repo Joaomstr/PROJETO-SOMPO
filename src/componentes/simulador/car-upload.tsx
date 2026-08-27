@@ -189,6 +189,28 @@ export function CarUpload({ fazendaId, aoAplicar }: PropsCarUpload) {
       }
 
       setResumo({ linhas, avisos });
+
+      // REGRA, não botão: a IA varre a área do imóvel sozinha, em segundo
+      // plano — o resultado entra na cena quando chegar (30–90 s).
+      void (async () => {
+        const { refinarCoberturaAutomatica } = await import("@/dominio/campo3d/refino-auto");
+        const r = await refinarCoberturaAutomatica();
+        setResumo((atual) =>
+          atual
+            ? {
+                ...atual,
+                linhas: [
+                  ...atual.linhas,
+                  r.ok
+                    ? `IA (${r.resumo.modelo}): +${r.resumo.construcoes} construção(ões), ` +
+                      `${r.resumo.agua} área(s) de água, ${r.resumo.mata} mancha(s) de mata — ` +
+                      `cena com ${r.resumo.totalNaCena.construcoes} construções e ${r.resumo.totalNaCena.arvores} árvores`
+                    : `IA não rodou: ${r.motivo}`,
+                ],
+              }
+            : atual,
+        );
+      })();
     } catch (e) {
       setErro(e instanceof Error ? e.message : "Não foi possível processar o ZIP do CAR.");
     } finally {

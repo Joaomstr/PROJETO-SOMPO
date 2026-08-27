@@ -1159,6 +1159,8 @@ export function voltarAoProcedural(): void {
 export interface TexturaSatelite {
   /** `data:` URL (JPEG/PNG) pronta para virar `THREE.Texture`. */
   dataUrl: string;
+  /** A imagem SEM as pinturas de camada — base para repintar nos filtros. */
+  dataUrlOriginal?: string;
   /** Lado do campo (m) no momento da captura — se o lado mudar, ela expira. */
   ladoM: number;
   zoom: number;
@@ -1258,6 +1260,48 @@ export function coberturaCampo(): CoberturaCampo | null {
   if (!coberturaAtual) return null;
   if (Math.abs(coberturaAtual.ladoM - LADO) > 1) return null;
   return coberturaAtual;
+}
+
+/* ------------------------------------------------------------------ */
+/* Visibilidade das camadas (filtros do gêmeo)                         */
+/* ------------------------------------------------------------------ */
+
+/**
+ * O que o operador escolheu ver — os filtros do gêmeo. Tudo ligado por
+ * padrão; as cenas e a pintura do chão respeitam. Fica aqui (e não na tela)
+ * pela mesma razão de sempre: as DUAS cenas têm que concordar.
+ */
+export interface VisibilidadeCamadas {
+  contorno: boolean;
+  app: boolean;
+  reservaLegal: boolean;
+  arvores: boolean;
+  construcoes: boolean;
+  agua: boolean;
+}
+
+const visibilidade: VisibilidadeCamadas = {
+  contorno: true,
+  app: true,
+  reservaLegal: true,
+  arvores: true,
+  construcoes: true,
+  agua: true,
+};
+
+/** SILENCIOSO de propósito: quem alterna decide quando notificar (a pintura
+ *  do chão é assíncrona e deve entrar no MESMO redesenho). */
+export function definirCamadaVisivel(chave: keyof VisibilidadeCamadas, visivel: boolean): void {
+  visibilidade[chave] = visivel;
+}
+
+export function visibilidadeCamadas(): VisibilidadeCamadas {
+  return { ...visibilidade };
+}
+
+/** Notificação manual — para quem alterou camadas sem trocar textura. */
+export function notificarCamadas(): void {
+  notificar();
 }
 
 /** Classe de cobertura no ponto, ou `null` fora dela / sem cobertura. */

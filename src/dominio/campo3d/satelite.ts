@@ -239,7 +239,10 @@ export async function pintarCamadasNaTextura(
   foto: TexturaSatelite,
   recorte: RecorteCar,
 ): Promise<TexturaSatelite> {
-  const fundo = await createImageBitmap(await (await fetch(foto.dataUrl)).blob());
+  const { visibilidadeCamadas } = await import("./terreno");
+  const vis = visibilidadeCamadas();
+  const original = foto.dataUrlOriginal ?? foto.dataUrl;
+  const fundo = await createImageBitmap(await (await fetch(original)).blob());
   const canvas = document.createElement("canvas");
   canvas.width = fundo.width;
   canvas.height = fundo.height;
@@ -264,20 +267,77 @@ export async function pintarCamadasNaTextura(
     }
   };
 
-  ctx.fillStyle = "rgba(14, 159, 159, 0.20)";
-  tracar(recorte.app);
-  ctx.fill("evenodd");
-  ctx.fillStyle = "rgba(30, 94, 46, 0.22)";
-  tracar(recorte.reservaLegal);
-  ctx.fill("evenodd");
-
-  ctx.strokeStyle = "rgba(43, 108, 176, 0.9)";
-  ctx.lineWidth = Math.max(2, canvas.width / 1200);
-  tracar(recorte.contorno);
-  ctx.stroke();
+  if (vis.app) {
+    ctx.fillStyle = "rgba(14, 159, 159, 0.20)";
+    tracar(recorte.app);
+    ctx.fill("evenodd");
+  }
+  if (vis.reservaLegal) {
+    ctx.fillStyle = "rgba(30, 94, 46, 0.22)";
+    tracar(recorte.reservaLegal);
+    ctx.fill("evenodd");
+  }
+  if (vis.contorno) {
+    ctx.strokeStyle = "rgba(43, 108, 176, 0.9)";
+    ctx.lineWidth = Math.max(2, canvas.width / 1200);
+    tracar(recorte.contorno);
+    ctx.stroke();
+  }
 
   return {
     ...foto,
+    dataUrlOriginal: original,
     dataUrl: canvas.toDataURL("image/jpeg", 0.88),
+  };
+}
+
+/**
+ * Recorta a imagem à CAIXA DO IMÓVEL (com pequena margem) para a análise por
+ * IA varrer só a fazenda — mais detalhe por área e nenhuma detecção do
+ * vizinho. Devolve também a janela em metros locais, para mapear as frações
+ * da imagem recortada de volta ao campo.
+ */
+export async function recortarImagemParaImovel(
+  foto: TexturaSatelite,
+  recorte: RecorteCar,
+): Promise<{
+  dataUrl: string;
+  janela: { minX: number; maxX: number; minZ: number; maxZ: number };
+}> {
+  let minX = Infinity;
+  let maxX = -Infinity;
+  let minZ = Infinity;
+  let maxZ = -Infinity;
+  for (const registro of recorte.contorno)
+    for (const anel of registro)
+      for (const [x, z] of anel) {
+        if (x < minX) minX = x;
+        if (x > maxX) maxX = x;
+        if (z < minZ) minZ = z;
+        if (z > maxZ) maxZ = z;
+      }
+  const margem = Math.max(20, (maxX - minX) * 0.03);
+  minX -= margem;
+  maxX += margem;
+  minZ -= margem;
+  maxZ += margem;
+
+  const original = foto.dataUrlOriginal ?? foto.dataUrl;
+  const imagem = await createImageBitmap(await (await fetch(original)).blob());
+  const metade = foto.ladoM / 2;
+  const sx = ((minX + metade) / foto.ladoM) * imagem.width;
+  const sy = ((metade - maxZ) / foto.ladoM) * imagem.height;
+  const sw = ((maxX - minX) / foto.ladoM) * imagem.width;
+  const sh = ((maxZ - minZ) / foto.ladoM) * imagem.height;
+  const canvas = document.createElement("canvas");
+  canvas.width = Math.max(64, Math.round(sw));
+  canvas.height = Math.max(64, Math.round(sh));
+  const ctx = canvas.getContext("2d");
+  if (!ctx) throw new Error("Canvas 2D indisponível.");
+  ctx.drawImage(imagem, sx, sy, sw, sh, 0, 0, canvas.width, canvas.height);
+  imagem.close();
+  return {
+    dataUrl: canvas.toDataURL("image/jpeg", 0.85),
+    janela: { minX, maxX, minZ, maxZ },
   };
 }

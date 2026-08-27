@@ -14,7 +14,7 @@
  * jurídico do CAR. Compartilhado pelas duas cenas, como toda a cobertura.
  */
 import * as THREE from "three";
-import { alturaEm, recorteCarAtual } from "@/dominio/campo3d/terreno";
+import { alturaEm, recorteCarAtual, visibilidadeCamadas } from "@/dominio/campo3d/terreno";
 
 export interface CamadasCar {
   grupo: THREE.Group;
@@ -105,9 +105,10 @@ export function construirCamadasCar(): CamadasCar | null {
     }
   };
 
-  desenhar(recorte.contorno, ESTILO.contorno);
-  desenhar(recorte.app, ESTILO.app);
-  desenhar(recorte.reservaLegal, ESTILO.reservaLegal);
+  const vis = visibilidadeCamadas();
+  if (vis.contorno) desenhar(recorte.contorno, ESTILO.contorno);
+  if (vis.app) desenhar(recorte.app, ESTILO.app);
+  if (vis.reservaLegal) desenhar(recorte.reservaLegal, ESTILO.reservaLegal);
 
   return {
     grupo,

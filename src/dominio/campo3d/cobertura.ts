@@ -237,6 +237,8 @@ export function aplicarDeteccoesIA(
   base: CoberturaCampo,
   deteccoes: DeteccaoIA[],
   origem: string,
+  /** Janela em metros locais quando a imagem analisada foi RECORTADA ao imóvel. */
+  janela?: { minX: number; maxX: number; minZ: number; maxZ: number },
 ): CoberturaCampo {
   const res = base.res;
   const celulaM = base.celulaM;
@@ -246,15 +248,17 @@ export function aplicarDeteccoesIA(
   const agua = [...base.agua];
   const construcoes = [...base.construcoes];
 
+  const larguraJanela = janela ? janela.maxX - janela.minX : base.ladoM;
+  const alturaJanela = janela ? janela.maxZ - janela.minZ : base.ladoM;
   const paraLocal = (cx: number, cy: number) => ({
-    x: -metade + cx * base.ladoM,
-    z: metade - cy * base.ladoM, // y da imagem cresce para o SUL
+    x: (janela ? janela.minX : -metade) + cx * larguraJanela,
+    z: (janela ? janela.maxZ : metade) - cy * alturaJanela, // y da imagem cresce para o SUL
   });
 
   for (const d of deteccoes) {
     const centro = paraLocal(d.cx, d.cy);
-    const larguraM = d.larguraFrac * base.ladoM;
-    const alturaM = d.alturaFrac * base.ladoM;
+    const larguraM = d.larguraFrac * larguraJanela;
+    const alturaM = d.alturaFrac * alturaJanela;
 
     if (d.classe === "construcao") {
       // Perto de uma já detectada (heurística ou IA anterior)? É a mesma.

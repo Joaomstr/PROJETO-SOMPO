@@ -10,7 +10,7 @@
  * nem afunda quando o relevo troca, porque ela nunca guardou altura própria.
  */
 import * as THREE from "three";
-import { alturaEm, coberturaCampo } from "@/dominio/campo3d/terreno";
+import { alturaEm, coberturaCampo, visibilidadeCamadas } from "@/dominio/campo3d/terreno";
 
 export interface CoberturaVisual {
   grupo: THREE.Group;
@@ -52,7 +52,8 @@ export function construirCoberturaVisual(): CoberturaVisual | null {
   const descartaveis: Array<THREE.BufferGeometry | THREE.Material> = [];
 
   /* ---- árvores: tronco + copa, instanciados separadamente ---- */
-  if (cobertura.arvores.length) {
+  const vis = visibilidadeCamadas();
+  if (vis.arvores && cobertura.arvores.length) {
     const tronco = new THREE.CylinderGeometry(0.28, 0.42, 3.2, 6);
     tronco.translate(0, 1.6, 0);
     const copaPartes = [new THREE.ConeGeometry(2.7, 3.0, 8), new THREE.ConeGeometry(2.1, 2.6, 8)];
@@ -71,7 +72,7 @@ export function construirCoberturaVisual(): CoberturaVisual | null {
   }
 
   /* ---- construções: corpo + telhado de quatro águas ---- */
-  if (cobertura.construcoes.length) {
+  if (vis.construcoes && cobertura.construcoes.length) {
     const corpo = new THREE.BoxGeometry(1, 1, 1);
     corpo.translate(0, 0.5, 0);
     const telhado = new THREE.ConeGeometry(Math.SQRT1_2, 0.42, 4);
@@ -102,7 +103,7 @@ export function construirCoberturaVisual(): CoberturaVisual | null {
   }
 
   /* ---- água detectada: uma lâmina por célula, rente ao chão ---- */
-  if (cobertura.agua.length) {
+  if (vis.agua && cobertura.agua.length) {
     const lamina = new THREE.PlaneGeometry(cobertura.celulaM * 1.15, cobertura.celulaM * 1.15);
     lamina.rotateX(-Math.PI / 2);
     const matAgua = new THREE.MeshStandardMaterial({
