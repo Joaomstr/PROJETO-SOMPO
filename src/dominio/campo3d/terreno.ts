@@ -575,9 +575,16 @@ export function alturaEm(x: number, z: number): number {
  * avisa isso. Padrão 1× = dado cru.
  */
 let fatorExagero = 1;
+/**
+ * Padrão do modo gêmeo: 2× — compensa o achatamento do dado de 30 m sem
+ * inventar risco (3× transformaria encosta de 15° em quase 40° na física).
+ * A escolha manual do operador vira o novo padrão da sessão.
+ */
+let exageroPadraoMde = 2;
 
 export function definirExageroRelevo(fator: number): void {
   const v = Math.max(1, Math.min(3, fator));
+  exageroPadraoMde = v;
   if (v === fatorExagero) return;
   fatorExagero = v;
   notificar();
@@ -1100,6 +1107,7 @@ export function definirGradeReal(g: GradeTerreno): void {
   for (let i = 0; i < alturas.length; i++) alturas[i] = alturas[i]! - media;
 
   fonteAtiva = "mde";
+  fatorExagero = exageroPadraoMde;
   grade = alturas;
   rotuloGrade = g.rotulo || `MDE · ${Math.round(g.lado)} m de lado`;
   aplicarLado(g.lado);
@@ -1112,6 +1120,7 @@ export function definirGradeReal(g: GradeTerreno): void {
 /** Volta ao relevo procedural — o padrão, que nunca depende de arquivo nenhum. */
 export function voltarAoProcedural(): void {
   fonteAtiva = "procedural";
+  fatorExagero = 1; // o campo procedural é sempre o de sempre
   RES = RES_PROCEDURAL;
   grade = null;
   estatistica = null;
