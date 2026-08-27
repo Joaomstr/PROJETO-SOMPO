@@ -5,11 +5,10 @@ import { useCatalogo, useEscopo, useEstado } from "@/app/estado";
 import { priorizar } from "@/dominio/ia";
 import { Shell, Cabecalho } from "@/componentes/layout";
 import { KPI, Painel, Vazio, EsqueletoPainel, Botao, tempoRelativo } from "@/componentes/comuns";
-import { SeloRisco, SeloIA, SeloDegradado, SeloOnline } from "@/componentes/selos";
+import { SeloRisco, SeloDegradado, SeloOnline } from "@/componentes/selos";
 import { EstadoInicial } from "@/componentes/estado-inicial";
 import { MapaOperacional } from "@/componentes/mapa";
 import { MiniLinha } from "@/componentes/graficos";
-import { RailIA } from "@/componentes/rail-ia";
 import { gerarResumoIA, type ResultadoIA } from "@/dominio/ia.functions";
 
 export const Route = createFileRoute("/painel")({
@@ -94,10 +93,10 @@ function Painel_() {
   }
 
   return (
-    <Shell rail={<RailIA />}>
+    <Shell>
       <Cabecalho
         titulo="Dashboard operacional"
-        descricao="Primeira dobra com visão executiva da frota. Ordenação por risco, mapa com corpos d'água e recomendações proativas da IA no rail à direita."
+        descricao="Visão executiva da frota: ordenação por risco, mapa com corpos d'água e alertas em tempo real."
         acoes={
           <>
             <Link to="/mapa" className="selo selo-neutro">
@@ -159,11 +158,7 @@ function Painel_() {
       <div className="grade-12">
         {/* Coluna esquerda: priorização */}
         <div className="col-span-12 space-y-4 xl:col-span-4">
-          <Painel
-            titulo="Lista priorizada por risco"
-            semCorpo
-            acoes={<SeloIA texto="Ordenada pela IA" />}
-          >
+          <Painel titulo="Lista priorizada por risco" semCorpo>
             <div className="max-h-[420px] overflow-y-auto">
               {prioridade.length === 0 ? (
                 <Vazio

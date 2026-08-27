@@ -12,7 +12,6 @@ import {
   SeloOrigem,
 } from "@/componentes/selos";
 import { GraficoDrivers, GraficoHistoricoScore } from "@/componentes/graficos";
-import { RailIA } from "@/componentes/rail-ia";
 import { obterRegiao } from "@/dominio/ambiente.functions";
 import { obterRota } from "@/dominio/mapa.functions";
 
@@ -109,7 +108,7 @@ function Detalhe() {
     );
 
   return (
-    <Shell rail={<RailIA equipamentoId={eq.id} />}>
+    <Shell>
       <Cabecalho
         titulo={eq.nome}
         descricao={`${eq.modelo} · ${eq.ano} · condutor ${eq.condutor} · ${catalogo.FAZENDAS.find((f) => f.id === eq.fazendaId)?.nome}`}

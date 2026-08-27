@@ -130,7 +130,7 @@ function Login() {
         ativo: meu.perfil?.ativo ?? true,
       };
       motor?.entrar(usuario, { real: true, origem: "supabase", authUserId: data.session.user.id });
-      void navigate({ to: perfilView === "condutor" ? "/condutor" : "/painel" });
+      void navigate({ to: "/painel" });
     } catch (ex) {
       setErro(ex instanceof Error ? ex.message : "Falha inesperada ao entrar.");
     } finally {

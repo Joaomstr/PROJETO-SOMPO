@@ -6,8 +6,8 @@
 
 /*
  * DESIGN SYSTEM — Agro Risco ERP (prevenção de perdas em frota agrícola segurada)
- * Direção: ERP clássico de área de trabalho, na linha do Windows 7 — base clara,
- * azul-aço institucional, cantos quase retos, densidade alta, 1 px de borda em
+ * Direção: ERP clássico de área de trabalho, na linha do Windows 11 — base clara,
+ * clara e chapada, azul institucional, cantos suaves, densidade alta, 1 px de borda em
  * tudo que é painel. Cor nunca é o único portador de significado: sempre
  * acompanhada de rótulo/ícone. As telas 3D (simulador e gêmeo) mantêm o próprio
  * visual; o que elas herdam daqui são só os painéis laterais.
@@ -85,7 +85,7 @@
 }
 
 :root {
-  --radius: 0.25rem;
+  --radius: 0.375rem;
 
   --background: oklch(0.955 0.006 250);
   --foreground: oklch(0.26 0.018 255);
@@ -131,10 +131,6 @@
   --degradado: oklch(0.5 0.02 255);
   --agua: oklch(0.5 0.1 235);
 
-  /* Barra de título e menu, na família do Aero. */
-  --titulo-de: oklch(0.55 0.1 252);
-  --titulo-ate: oklch(0.42 0.11 257);
-  --menu-fundo: oklch(0.965 0.006 250);
 }
 
 /* O ERP tem um só tema, claro — decisão de produto, não omissão. */
@@ -279,7 +275,55 @@
     border-color: var(--color-linha);
   }
 
-  /* ---- Navegação lateral ---- */
+  /* ---- Barra de menus (ERP) ---- */
+  .menu-raiz {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.25rem;
+    white-space: nowrap;
+    padding: 0.45rem 0.75rem;
+    font-size: 0.8125rem;
+    color: var(--color-foreground);
+    border-radius: var(--radius-sm);
+    border-bottom: 2px solid transparent;
+    transition: background-color 100ms ease;
+  }
+  .menu-raiz:hover {
+    background-color: var(--color-superficie-alta);
+  }
+  .menu-raiz[data-ativo] {
+    border-bottom-color: var(--color-primary);
+    color: var(--color-primary);
+    font-weight: 600;
+  }
+  .menu-lista {
+    position: absolute;
+    top: 100%;
+    z-index: 50;
+    margin-top: 0.25rem;
+    min-width: 14rem;
+    padding: 0.25rem;
+    background: var(--color-popover);
+    border: 1px solid var(--color-linha);
+    border-radius: var(--radius-md);
+    box-shadow: var(--shadow-flutuante);
+  }
+  .menu-opcao {
+    display: flex;
+    width: 100%;
+    align-items: center;
+    gap: 0.5rem;
+    padding: 0.45rem 0.6rem;
+    font-size: 0.8125rem;
+    text-align: left;
+    border-radius: var(--radius-sm);
+    color: var(--color-foreground);
+  }
+  .menu-opcao:hover {
+    background-color: var(--color-superficie-alta);
+  }
+
+  /* ---- Navegação lateral (legado; sem uso após a barra de menus) ---- */
   .nav-item {
     display: flex;
     align-items: center;
