@@ -77,6 +77,20 @@ function GemeoDigital() {
           alturas: base64ParaAlturas(grade.alturasB64),
           rotulo: grade.rotulo,
         });
+        void (async () => {
+          try {
+            const { baixarCarZip } = await import("@/dominio/catalogo.functions");
+            const z = await baixarCarZip({ data: { fazendaId } });
+            if (!vivo || !z.b64) return;
+            const { lerCar, poligonosEmMetros } = await import("@/dominio/campo3d/car");
+            const bytes = Uint8Array.from(atob(z.b64), (c) => c.charCodeAt(0));
+            const { imovel } = await lerCar(bytes);
+            if (!vivo) return;
+            terreno.definirRecorteCar({ codigo: imovel.codigo, ...poligonosEmMetros(imovel) });
+          } catch (e) {
+            console.warn("Recorte do CAR indisponível:", e);
+          }
+        })();
         try {
           const { montarTexturaSatelite } = await import("@/dominio/campo3d/satelite");
           const foto = await montarTexturaSatelite({

@@ -1102,6 +1102,7 @@ export function voltarAoProcedural(): void {
   aguaReal = [];
   texturaSateliteAtual = null;
   coberturaAtual = null;
+  recorteCar = null;
   aplicarLado(ladoProcedural);
   aplicarFeicoesProcedurais();
   rotuloGrade = rotuloProcedural();

@@ -16,6 +16,7 @@
 import * as THREE from "three";
 import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 import { construirCoberturaVisual } from "../cobertura-visual";
+import { construirCamadasCar } from "../camadas-car";
 import {
   alturaEm,
   CORREGO,
@@ -134,6 +135,9 @@ export function construirCampoVisual(): CampoVisual {
   // construtor da cena dirigível, para os dois chãos serem o mesmo chão.
   const cobertura = construirCoberturaVisual();
   if (cobertura) grupo.add(cobertura.grupo);
+  // Divisa, APP e Reserva Legal — o dado jurídico do CAR sobre o relevo.
+  const camadas = construirCamadasCar();
+  if (camadas) grupo.add(camadas.grupo);
 
   return {
     grupo,

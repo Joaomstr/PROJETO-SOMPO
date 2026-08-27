@@ -42,6 +42,7 @@ import {
   texturaSatelite,
 } from "@/dominio/campo3d/terreno";
 import { construirCoberturaVisual, type CoberturaVisual } from "../cobertura-visual";
+import { construirCamadasCar, type CamadasCar } from "../camadas-car";
 import { COR, blocoM, chapaM, cilindro, material, roda } from "./lego";
 import { Ocean } from "../sketchbook/world/Ocean";
 import type { World } from "../sketchbook/world/World";
@@ -737,6 +738,8 @@ export function construirFazenda(world: World): Fazenda {
   grupo.add(cercasSint);
   let coberturaViva: CoberturaVisual | null = construirCoberturaVisual();
   if (coberturaViva) grupo.add(coberturaViva.grupo);
+  let camadasCar: CamadasCar | null = construirCamadasCar();
+  if (camadasCar) grupo.add(camadasCar.grupo);
 
   // Placa de entrada: a primeira coisa que se vê ao sair do galpão.
   const placa = new THREE.Group();
@@ -860,6 +863,13 @@ export function construirFazenda(world: World): Fazenda {
         grupo.add(coberturaViva.grupo);
         registrarCsm(coberturaViva.grupo);
       }
+
+      if (camadasCar) {
+        grupo.remove(camadasCar.grupo);
+        camadasCar.descartar();
+      }
+      camadasCar = construirCamadasCar();
+      if (camadasCar) grupo.add(camadasCar.grupo);
       aplicarModo();
 
       // A água também é filha da grade: o nível e o contorno saem de

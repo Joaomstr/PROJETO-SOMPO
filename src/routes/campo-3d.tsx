@@ -455,6 +455,23 @@ function Campo3D() {
         });
         setMdeInfo(`Relevo real recuperado do banco (${r.grade.arquivoNome || "sem arquivo"}).`);
         setReiniciarEm(Date.now());
+        // O recorte legal volta do ZIP arquivado com a fazenda: o documento
+        // de origem re-parseado no navegador — nada novo para persistir.
+        void (async () => {
+          try {
+            const { baixarCarZip } = await import("@/dominio/catalogo.functions");
+            const z = await baixarCarZip({ data: { fazendaId } });
+            if (!vivo || !z.b64) return;
+            const { lerCar, poligonosEmMetros } = await import("@/dominio/campo3d/car");
+            const bytes = Uint8Array.from(atob(z.b64), (c) => c.charCodeAt(0));
+            const { imovel } = await lerCar(bytes);
+            const { definirRecorteCar } = await import("@/dominio/campo3d/terreno");
+            if (!vivo) return;
+            definirRecorteCar({ codigo: imovel.codigo, ...poligonosEmMetros(imovel) });
+          } catch (e) {
+            console.warn("Recorte do CAR indisponível:", e);
+          }
+        })();
         // A imagem de satélite não é persistida (pesada); volta por busca ao
         // vivo, ancorada na sede — acabamento, nunca condição para o relevo.
         void (async () => {

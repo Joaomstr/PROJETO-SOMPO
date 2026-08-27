@@ -48,7 +48,7 @@ export function CarUpload({ fazendaId, aoAplicar }: PropsCarUpload) {
     try {
       /* ---- 1. o contorno, do próprio ZIP, no navegador ---- */
       setOcupado("Lendo os shapefiles do CAR…");
-      const { lerCar } = await import("@/dominio/campo3d/car");
+      const { lerCar, poligonosEmMetros } = await import("@/dominio/campo3d/car");
       const { imovel, resumo: leitura } = await lerCar(new Uint8Array(await arquivo.arrayBuffer()));
 
       /* ---- 2. relevo (servidor) e imagem de satélite (navegador), juntos ---- */
@@ -98,6 +98,11 @@ export function CarUpload({ fazendaId, aoAplicar }: PropsCarUpload) {
       const { definirTexturaSatelite, definirCobertura } =
         await import("@/dominio/campo3d/terreno");
       const { montarCobertura } = await import("@/dominio/campo3d/cobertura");
+      // Camadas legais do CAR (divisa, APP, Reserva Legal) para a cena e
+      // para `restricaoEm` — o dado jurídico vira geometria.
+      const { definirRecorteCar } = await import("@/dominio/campo3d/terreno");
+      const locais = poligonosEmMetros(imovel);
+      definirRecorteCar({ codigo: imovel.codigo, ...locais });
       // Textura e cobertura entram em silêncio ANTES da grade: uma
       // reconstrução, não três.
       definirCobertura(imagem ? montarCobertura(imagem, origem) : null, false);
