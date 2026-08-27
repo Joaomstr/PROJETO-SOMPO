@@ -37,14 +37,22 @@ export interface RespostaRefinoIA {
 
 const SISTEMA =
   "Você analisa UMA imagem de satélite de uma propriedade rural brasileira para um gêmeo " +
-  "digital 3D. Identifique APENAS o que está visível com clareza: construções (casa, galpão, " +
-  "silo, estufa), corpos d'água (açude, represa, trecho de rio) e manchas de mata fechada que " +
-  "um classificador de cor pode ter perdido (mata seca, sombra densa). NÃO invente nada: na " +
-  "dúvida, omita. Responda SOMENTE com JSON válido, sem cerca de código, no formato: " +
+  "digital 3D. Sua tarefa é ser EXAUSTIVO no que é visível — o classificador de cor que roda " +
+  "antes de você já pega o óbvio; você existe para o resto. " +
+  "CONSTRUÇÕES: TODAS, uma a uma — casa pequena, galpão (mesmo de telhado escuro ou " +
+  "enferrujado), silo, estufa, curral, edificação parcialmente coberta por árvore. " +
+  "ÁGUA: todo açude, represa, tanque de piscicultura e trecho de rio — INCLUSIVE os " +
+  "esverdeados, barrentos ou com aguapé, que enganam classificador de cor. Lagoa verde é água, " +
+  "não mata. " +
+  "MATA: manchas de mata fechada que pareçam subrepresentadas (mata seca, sombra densa, " +
+  "eucaliptal). " +
+  "NÃO invente o que não está visível; na dúvida sobre a CLASSE, escolha a mais provável e " +
+  "diga no rótulo (ex.: 'açude esverdeado', 'galpão de telha escura'). Responda SOMENTE com " +
+  "JSON válido, sem cerca de código, no formato: " +
   '{"deteccoes":[{"classe":"construcao|arvores|agua","cx":0.0,"cy":0.0,"larguraFrac":0.0,' +
   '"alturaFrac":0.0,"rotulo":"texto curto"}]} — cx/cy são o CENTRO do objeto em frações [0..1] ' +
   "da imagem com origem no canto superior esquerdo; larguraFrac/alturaFrac a extensão. " +
-  "Liste cada construção individualmente; agrupe mata e água por mancha contígua.";
+  "Liste cada construção e cada corpo d'água individualmente; agrupe mata por mancha contígua.";
 
 export const refinarCoberturaIA = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
@@ -146,7 +154,7 @@ export const refinarCoberturaIA = createServerFn({ method: "POST" })
           alturaFrac: Math.max(0.001, Math.min(1, alturaFrac)),
           rotulo: String(o["rotulo"] ?? classe).slice(0, 60),
         });
-        if (deteccoes.length >= 120) break;
+        if (deteccoes.length >= 250) break;
       }
 
       try {

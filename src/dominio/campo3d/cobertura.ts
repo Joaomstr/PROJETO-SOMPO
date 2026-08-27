@@ -24,7 +24,7 @@ function hashCelula(ix: number, iz: number, semente: number): number {
   return s - Math.floor(s);
 }
 
-const ARVORES_MAXIMO = 6000;
+const ARVORES_MAXIMO = 20000;
 const CONSTRUCOES_MAXIMO = 60;
 const AGUA_MAXIMO = 5000;
 
@@ -58,6 +58,7 @@ export function montarCobertura(foto: TexturaSatelite, origem: string): Cobertur
       // verdes claros e ficam de fora (viram só textura do chão).
       else if (vg > vr + 6 && vg > vb + 14 && brilho < 96) classe = 1;
       else if (vg > vr + 14 && vg > vb + 22 && brilho < 118) classe = 1;
+      else if (vg > vr + 18 && vg > vb + 26 && brilho < 138) classe = 1;
       // Telhado: claro e quase sem saturação, ou terracota.
       else if (
         (brilho > 168 && Math.abs(vr - vg) < 26 && Math.abs(vg - vb) < 30) ||
@@ -134,7 +135,7 @@ export function montarCobertura(foto: TexturaSatelite, origem: string): Cobertur
   // Passo adaptativo: floresta grande demais para o teto → rareia por stride.
   let celulasMata = 0;
   for (let i = 0; i < limpo.length; i++) if (limpo[i] === 1) celulasMata++;
-  const porCelula = celulasMata > 0 ? Math.min(2, ARVORES_MAXIMO / celulasMata) : 0;
+  const porCelula = celulasMata > 0 ? Math.min(3, ARVORES_MAXIMO / celulasMata) : 0;
   for (let iz = 0; iz < res && arvores.length < ARVORES_MAXIMO; iz++) {
     for (let ix = 0; ix < res && arvores.length < ARVORES_MAXIMO; ix++) {
       if (limpo[iz * res + ix] !== 1) continue;
@@ -271,16 +272,32 @@ export function aplicarDeteccoesIA(
       continue;
     }
 
-    // Mata/água: pinta as células do retângulo que ainda estavam vazias.
     const codigo = d.classe === "arvores" ? 1 : 3;
     const ix0 = Math.max(0, Math.floor((centro.x - larguraM / 2 + metade) / celulaM));
     const ix1 = Math.min(res - 1, Math.ceil((centro.x + larguraM / 2 + metade) / celulaM));
     const iz0 = Math.max(0, Math.floor((centro.z - alturaM / 2 + metade) / celulaM));
     const iz1 = Math.min(res - 1, Math.ceil((centro.z + alturaM / 2 + metade) / celulaM));
+
+    // ÁGUA da IA VENCE mata e vazio: açude esverdeado/barrento é o caso em que
+    // a cor engana (vira "mata" na heurística) e a visão acerta. Só telhado
+    // detectado não é sobrescrito. Mata da IA continua só preenchendo vazio.
+    if (codigo === 3) {
+      const dentroDoLago = (ax: number, az: number) =>
+        ax >= -metade + ix0 * celulaM &&
+        ax <= -metade + (ix1 + 1) * celulaM &&
+        az >= -metade + iz0 * celulaM &&
+        az <= -metade + (iz1 + 1) * celulaM;
+      // Árvore plantada onde agora é lago sai da cena.
+      for (let i = arvores.length - 1; i >= 0; i--) {
+        const a = arvores[i]!;
+        if (dentroDoLago(a.x, a.z)) arvores.splice(i, 1);
+      }
+    }
+
     for (let iz = iz0; iz <= iz1; iz++) {
       for (let ix = ix0; ix <= ix1; ix++) {
         const i = iz * res + ix;
-        if (classes[i] !== 0) continue;
+        if (codigo === 3 ? classes[i] === 2 : classes[i] !== 0) continue;
         classes[i] = codigo;
         const x = -metade + (ix + hashCelula(ix, iz, 21)) * celulaM;
         const z = -metade + (iz + hashCelula(ix, iz, 22)) * celulaM;
