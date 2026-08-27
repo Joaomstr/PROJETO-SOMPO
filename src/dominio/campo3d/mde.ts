@@ -28,7 +28,8 @@
  * navegador do operador e vira grade na hora.
  */
 
-import { RES, type GradeTerreno } from "./terreno";
+// O GeoTIFF manual tambem sai na grade FINA do gemeo — mesmo teto do CAR.
+import { RES_MAXIMA as RES, type GradeTerreno } from "./terreno";
 
 /* ------------------------------------------------------------------ */
 /* Estrutura do TIFF                                                   */
@@ -257,10 +258,13 @@ export async function inflarDeflate(
   if (typeof DecompressionStream === "undefined") {
     throw new Error("Este ambiente não descomprime Deflate (DecompressionStream ausente).");
   }
-  const tentativas = formato === "auto" ? (["deflate", "deflate-raw"] as const) : ([formato] as const);
+  const tentativas =
+    formato === "auto" ? (["deflate", "deflate-raw"] as const) : ([formato] as const);
   for (const f of tentativas) {
     try {
-      const fluxo = new Blob([entrada as BlobPart]).stream().pipeThrough(new DecompressionStream(f));
+      const fluxo = new Blob([entrada as BlobPart])
+        .stream()
+        .pipeThrough(new DecompressionStream(f));
       return new Uint8Array(await new Response(fluxo).arrayBuffer());
     } catch {
       /* tenta o próximo envelope */

@@ -49,7 +49,7 @@
 import { createServerFn } from "@tanstack/react-start";
 import { alturasParaBase64, inflarDeflate } from "./mde";
 import { localParaLatLon } from "./sensores";
-import { RES } from "./terreno";
+import { RES_MAXIMA } from "./terreno";
 
 const URL_TERRARIUM = "https://s3.amazonaws.com/elevation-tiles-prod/terrarium";
 const FONTE = "AWS Terrain Tiles (terrarium)";
@@ -115,10 +115,11 @@ function vazia(
   ladoM: number,
   centro: { lat: number; lon: number },
   motivo: string,
+  res = RES_MAXIMA,
 ): RespostaElevacao {
   return {
     alturasB64: "",
-    res: RES,
+    res,
     ladoM,
     centro,
     zoom: 0,
@@ -300,8 +301,9 @@ async function baixarTile(z: number, x: number, y: number): Promise<Uint8Array> 
  * protege o endpoint, não a matemática.
  */
 export interface GradeElevacaoBruta {
-  /** `RES × RES`, linha-maior, já CENTRADA na cota média. */
+  /** `res × res`, linha-maior, já CENTRADA na cota média. */
   alturas: Float32Array;
+  res: number;
   ladoM: number;
   centro: { lat: number; lon: number };
   zoom: number;
@@ -329,9 +331,12 @@ export async function montarGradeDeElevacao(dados: {
   lon: number;
   ladoM: number;
   origem?: string;
+  /** Amostras por lado da grade (padrão: a fina do gêmeo). */
+  res?: number;
 }): Promise<{ grade: GradeElevacaoBruta | null; erro: string | null }> {
   const centro = { lat: dados.lat, lon: dados.lon };
   const ladoM = dados.ladoM;
+  const RES = Math.min(RES_MAXIMA, Math.max(64, Math.floor(dados.res ?? RES_MAXIMA)));
 
   /* ---- 1. zoom: o mais barato que ainda resolve a grade ---- */
   // A grade tem RES amostras no lado; pedir tile mais fino que o passo da
@@ -501,6 +506,7 @@ export async function montarGradeDeElevacao(dados: {
   return {
     grade: {
       alturas,
+      res: RES,
       ladoM,
       centro,
       zoom,
@@ -538,6 +544,8 @@ export const buscarElevacaoReal = createServerFn({ method: "POST" })
       origem?: string;
       /** Para o registro em `auditoria`. */
       fazendaId?: string;
+      /** Amostras por lado (64..512; padrão 512 — a grade fina do gêmeo). */
+      res?: number;
     }) => d,
   )
   .handler(async ({ data }): Promise<RespostaElevacao> => {
@@ -560,6 +568,7 @@ export const buscarElevacaoReal = createServerFn({ method: "POST" })
         lon: centro.lon,
         ladoM,
         ...(data.origem ? { origem: data.origem } : {}),
+        ...(data.res ? { res: data.res } : {}),
       });
     } catch (e) {
       resultado = {
@@ -594,7 +603,7 @@ export const buscarElevacaoReal = createServerFn({ method: "POST" })
 
     return {
       alturasB64: alturasParaBase64(grade.alturas),
-      res: RES,
+      res: grade.res,
       ladoM: grade.ladoM,
       centro: grade.centro,
       zoom: grade.zoom,

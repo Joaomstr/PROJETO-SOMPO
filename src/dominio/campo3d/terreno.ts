@@ -53,8 +53,19 @@ export interface GradeTerreno {
   rotulo: string;
 }
 
-/** Resolução do heightfield: interpolado bilinearmente entre as amostras. */
-export const RES = 256;
+/** Resolução procedural histórica — a da bancada de física, imutável. */
+export const RES_PROCEDURAL = 256;
+/** Teto da grade fina do gêmeo (célula ~3,6 m num campo de 1,9 km). */
+export const RES_MAXIMA = 512;
+
+/**
+ * Resolução do heightfield EM USO — `let`, como `LADO`: no procedural é
+ * sempre 256 (bit a bit o campo de sempre, o que a bancada verifica); no modo
+ * gêmeo a grade pode vir mais fina, e é isso que deixa as MEDIÇÕES da máquina
+ * aparecerem — o dado de satélite não ganha nada com célula menor, mas um
+ * barranco de 5 m medido pelo GPS do trator só existe se a grade o comportar.
+ */
+export let RES = RES_PROCEDURAL;
 
 /**
  * Lado do campo procedural histórico: 800 m = 64 ha. Toda a geografia
@@ -1070,10 +1081,14 @@ export function definirGradeReal(g: GradeTerreno): void {
     throw new Error(`Grade inválida: lado=${g.lado} m.`);
   }
 
+  // A resolução da grade recebida É ADOTADA (com teto): reamostrar para
+  // baixo jogaria fora exatamente o detalhe que a grade fina existe para ter.
+  const resAlvo = Math.min(RES_MAXIMA, Math.max(64, resEntrada));
   const alturas =
-    resEntrada === RES
-      ? Float32Array.from(g.alturas.subarray(0, RES * RES))
-      : reamostrar(g.alturas, resEntrada, RES);
+    resEntrada === resAlvo
+      ? Float32Array.from(g.alturas.subarray(0, resAlvo * resAlvo))
+      : reamostrar(g.alturas, resEntrada, resAlvo);
+  RES = resAlvo;
 
   let soma = 0;
   for (let i = 0; i < alturas.length; i++) {
@@ -1097,6 +1112,7 @@ export function definirGradeReal(g: GradeTerreno): void {
 /** Volta ao relevo procedural — o padrão, que nunca depende de arquivo nenhum. */
 export function voltarAoProcedural(): void {
   fonteAtiva = "procedural";
+  RES = RES_PROCEDURAL;
   grade = null;
   estatistica = null;
   aguaReal = [];
