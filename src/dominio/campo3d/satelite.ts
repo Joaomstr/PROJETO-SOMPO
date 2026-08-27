@@ -32,10 +32,10 @@ export const ATRIBUICAO_IMAGEM =
   "Imagem: Esri World Imagery — Maxar, Earthstar Geographics e comunidade de usuários GIS";
 
 const TAM_TILE = 256;
-/** Teto de tiles: 8×8 cobre 4 km em z17 com folga. */
-const TILES_MAXIMO = 64;
-/** Alvo de resolução da textura: ~1 px/m aparece casa; acima é peso morto. */
-const CANVAS_MAXIMO = 2048;
+/** Teto de tiles: 16×16 cobre 4 km em z18. ~15 KB cada — cabe com folga. */
+const TILES_MAXIMO = 256;
+/** Alvo de resolução: ~2 px/m — dirigindo rente ao chão, 1 px/m borra. */
+const CANVAS_MAXIMO = 4096;
 const TEMPO_MAXIMO_MS = 20000;
 
 async function baixarTile(z: number, x: number, y: number): Promise<ImageBitmap> {
@@ -75,7 +75,7 @@ export async function montarTexturaSatelite(dados: {
     const y1 = Math.floor(tileDeLat(cantoSO.lat, zoom));
     const quantos = (x1 - x0 + 1) * (y1 - y0 + 1);
     const pxPorM = 1 / resolucaoM(lat, zoom);
-    if ((quantos <= TILES_MAXIMO && pxPorM <= 1.4) || zoom <= 12) break;
+    if ((quantos <= TILES_MAXIMO && pxPorM <= 2.1) || zoom <= 12) break;
     zoom--;
   }
 
@@ -126,10 +126,24 @@ export async function montarTexturaSatelite(dados: {
   }
   await Promise.all(pedidos);
 
+  // Amostra 256×256 para a classificação de cobertura (árvore/telhado/água):
+  // classificar no tamanho cheio custaria 16× mais e não muda o resultado,
+  // porque cada célula da grade de cobertura já cobre vários metros.
+  const mini = document.createElement("canvas");
+  mini.width = 256;
+  mini.height = 256;
+  const mctx = mini.getContext("2d");
+  let celulas: { res: number; rgba: Uint8ClampedArray } | undefined;
+  if (mctx) {
+    mctx.drawImage(canvas, 0, 0, 256, 256);
+    celulas = { res: 256, rgba: mctx.getImageData(0, 0, 256, 256).data };
+  }
+
   return {
     // JPEG: a imagem de satélite não tem transparência e o data-URL cai de
     // ~8 MB (PNG) para ~400 KB sem diferença visível sobre o relevo.
     dataUrl: canvas.toDataURL("image/jpeg", 0.85),
+    ...(celulas ? { celulas } : {}),
     ladoM,
     zoom,
     resolucaoM: resolucaoM(lat, zoom),

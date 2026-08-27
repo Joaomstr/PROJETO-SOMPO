@@ -1075,6 +1075,7 @@ export function voltarAoProcedural(): void {
   estatistica = null;
   aguaReal = [];
   texturaSateliteAtual = null;
+  coberturaAtual = null;
   aplicarLado(ladoProcedural);
   aplicarFeicoesProcedurais();
   rotuloGrade = rotuloProcedural();
@@ -1103,6 +1104,8 @@ export interface TexturaSatelite {
   resolucaoM: number;
   tiles: number;
   atribuicao: string;
+  /** Amostra reduzida da imagem (RGBA, linha 0 = norte) para classificação. */
+  celulas?: { res: number; rgba: Uint8ClampedArray };
 }
 
 let texturaSateliteAtual: TexturaSatelite | null = null;
@@ -1123,6 +1126,59 @@ export function texturaSatelite(): TexturaSatelite | null {
   // Lado divergente = imagem de outro recorte; melhor chão liso que chão errado.
   if (Math.abs(texturaSateliteAtual.ladoM - LADO) > 1) return null;
   return texturaSateliteAtual;
+}
+
+/* ------------------------------------------------------------------ */
+/* Cobertura 3D do campo (árvores, construções, água detectadas)       */
+/* ------------------------------------------------------------------ */
+
+/**
+ * O que a imagem de satélite REVELA sobre o campo, promovido a volume 3D:
+ * mata vira árvore de verdade, telhado vira construção, rio vira lâmina de
+ * água — cada um NO PONTO em que a fotografia o mostra. A classificação
+ * (`cobertura.ts`) é heurística de cor e diz isso com todas as letras no
+ * rótulo; ela nunca alimenta física nem risco, só a cena.
+ */
+export type ClasseCobertura3d = "arvores" | "construcao" | "agua";
+
+export interface CoberturaCampo {
+  /** Lado do campo no momento da classificação — divergiu, expirou. */
+  ladoM: number;
+  /** Grade de classes `res × res`, MESMA convenção da grade de alturas:
+   *  índice = iz*res + ix, com x = -METADE + ix*célula e z = -METADE + iz*célula. */
+  res: number;
+  /** 0 = nada · 1 = árvores · 2 = construção · 3 = água. */
+  classes: Uint8Array;
+  celulaM: number;
+  arvores: Array<{ x: number; z: number; escala: number }>;
+  construcoes: Array<{ x: number; z: number; larguraM: number; profundidadeM: number }>;
+  /** Centros de célula com água detectada. */
+  agua: Array<{ x: number; z: number }>;
+  origem: string;
+}
+
+let coberturaAtual: CoberturaCampo | null = null;
+
+export function definirCobertura(c: CoberturaCampo | null, avisar = true): void {
+  coberturaAtual = c;
+  if (avisar) notificar();
+}
+
+export function coberturaCampo(): CoberturaCampo | null {
+  if (!coberturaAtual) return null;
+  if (Math.abs(coberturaAtual.ladoM - LADO) > 1) return null;
+  return coberturaAtual;
+}
+
+/** Classe de cobertura no ponto, ou `null` fora dela / sem cobertura. */
+export function classeCoberturaEm(x: number, z: number): ClasseCobertura3d | null {
+  const c = coberturaCampo();
+  if (!c) return null;
+  const ix = Math.floor((x + METADE) / c.celulaM);
+  const iz = Math.floor((z + METADE) / c.celulaM);
+  if (ix < 0 || iz < 0 || ix >= c.res || iz >= c.res) return null;
+  const v = c.classes[iz * c.res + ix];
+  return v === 1 ? "arvores" : v === 2 ? "construcao" : v === 3 ? "agua" : null;
 }
 
 /**

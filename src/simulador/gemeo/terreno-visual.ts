@@ -15,6 +15,7 @@
  */
 import * as THREE from "three";
 import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
+import { construirCoberturaVisual } from "../cobertura-visual";
 import {
   alturaEm,
   CORREGO,
@@ -129,6 +130,10 @@ export function construirCampoVisual(): CampoVisual {
   const grupo = new THREE.Group();
   grupo.add(malhaTerreno());
   grupo.add(malhaAgua());
+  // Árvores, construções e água detectadas na imagem de satélite — o mesmo
+  // construtor da cena dirigível, para os dois chãos serem o mesmo chão.
+  const cobertura = construirCoberturaVisual();
+  if (cobertura) grupo.add(cobertura.grupo);
 
   return {
     grupo,

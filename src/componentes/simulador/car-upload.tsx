@@ -95,8 +95,12 @@ export function CarUpload({ fazendaId, aoAplicar }: PropsCarUpload) {
 
       /* ---- 3. a troca, imediata, sem reload ---- */
       const { base64ParaAlturas, PASSO_QUANTIZACAO_M } = await import("@/dominio/campo3d/mde");
-      const { definirTexturaSatelite } = await import("@/dominio/campo3d/terreno");
-      // A textura entra em silêncio ANTES da grade: uma reconstrução, não duas.
+      const { definirTexturaSatelite, definirCobertura } =
+        await import("@/dominio/campo3d/terreno");
+      const { montarCobertura } = await import("@/dominio/campo3d/cobertura");
+      // Textura e cobertura entram em silêncio ANTES da grade: uma
+      // reconstrução, não três.
+      definirCobertura(imagem ? montarCobertura(imagem, origem) : null, false);
       definirTexturaSatelite(imagem, false);
       definirGradeReal({
         fonte: "mde",

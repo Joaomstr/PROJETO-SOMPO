@@ -84,7 +84,10 @@ function GemeoDigital() {
             lon: fazendaTerreno.lon,
             ladoM: grade.ladoM,
           });
-          if (vivo) terreno.definirTexturaSatelite(foto);
+          if (!vivo) return;
+          const { montarCobertura } = await import("@/dominio/campo3d/cobertura");
+          terreno.definirCobertura(montarCobertura(foto, "satélite"), false);
+          terreno.definirTexturaSatelite(foto);
         } catch (e) {
           console.warn("Imagem de satélite indisponível:", e);
         }

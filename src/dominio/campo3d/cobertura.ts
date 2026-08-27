@@ -1,0 +1,222 @@
+/**
+ * Classificação de cobertura do solo a partir da IMAGEM de satélite: onde a
+ * fotografia mostra mata fechada nascem árvores 3D, onde mostra telhado nasce
+ * uma construção, onde mostra água escura nasce lâmina d'água — cada volume
+ * NO PONTO em que a imagem o mostra.
+ *
+ * É heurística de COR, e assume isso: verde escuro denso = copa de árvore,
+ * pixel claro e acinzentado (ou terracota) = telhado, pixel escuro azulado =
+ * água. Funciona bem em imagem rural de 0,5–1 m/pixel; erra em sombra de
+ * nuvem e asfalto — por isso o resultado alimenta SÓ a cena. Física, sensores
+ * e modelo de risco nunca leem esta classificação.
+ *
+ * A convenção de eixos segue a grade de alturas: célula [iz][ix] cobre
+ * x = -metade + ix·célula, z = -metade + iz·célula (+z = norte). A amostra da
+ * imagem vem com a linha 0 no NORTE, então a linha `r` da imagem vira
+ * iz = res - 1 - r.
+ */
+import type { CoberturaCampo, TexturaSatelite } from "./terreno";
+
+/** Jitter determinístico por célula — mesma floresta em toda sessão. */
+function hashCelula(ix: number, iz: number, semente: number): number {
+  const s = Math.sin(ix * 127.1 + iz * 311.7 + semente * 74.7) * 43758.5453;
+  return s - Math.floor(s);
+}
+
+const ARVORES_MAXIMO = 6000;
+const CONSTRUCOES_MAXIMO = 60;
+const AGUA_MAXIMO = 5000;
+
+export function montarCobertura(foto: TexturaSatelite, origem: string): CoberturaCampo | null {
+  const amostra = foto.celulas;
+  if (!amostra) return null;
+  const res = amostra.res;
+  const rgba = amostra.rgba;
+  const ladoM = foto.ladoM;
+  const celulaM = ladoM / res;
+  const metade = ladoM / 2;
+
+  const classes = new Uint8Array(res * res);
+
+  /* ---- 1. classe por célula, direto da cor ---- */
+  for (let r = 0; r < res; r++) {
+    const iz = res - 1 - r; // linha 0 da imagem = norte = +z
+    for (let ix = 0; ix < res; ix++) {
+      const p = (r * res + ix) * 4;
+      const vr = rgba[p]!;
+      const vg = rgba[p + 1]!;
+      const vb = rgba[p + 2]!;
+      const brilho = (vr + vg + vb) / 3;
+
+      let classe = 0;
+      // Água: escura SEM verde dominante (sombra de copa é escura mas puxa o
+      // verde) e sem vermelho acima do azul (solo escuro puxa o vermelho).
+      if (brilho < 56 && vg < vr + 5 && vb > vr - 8) classe = 3;
+      else if (vb > vg + 10 && vb > 82 && brilho < 120) classe = 3;
+      // Mata: verde dominante e ESCURO — copa fechada. Pasto/lavoura são
+      // verdes claros e ficam de fora (viram só textura do chão).
+      else if (vg > vr + 6 && vg > vb + 14 && brilho < 96) classe = 1;
+      else if (vg > vr + 14 && vg > vb + 22 && brilho < 118) classe = 1;
+      // Telhado: claro e quase sem saturação, ou terracota.
+      else if (
+        (brilho > 168 && Math.abs(vr - vg) < 26 && Math.abs(vg - vb) < 30) ||
+        (vr > 148 && vr > vg + 34 && vg > vb - 8 && brilho > 92)
+      ) {
+        classe = 2;
+      }
+      classes[iz * res + ix] = classe;
+    }
+  }
+
+  /* ---- 1b. água só em mancha contígua: rio e açude são contínuos ---- */
+  // Sombra de árvore e mancha de solo escuro salpicam células isoladas;
+  // exige componente conexo de pelo menos 6 células (~300 m² em campo de
+  // 2 km) para a célula continuar sendo água.
+  {
+    const visto = new Uint8Array(res * res);
+    for (let i0 = 0; i0 < classes.length; i0++) {
+      if (classes[i0] !== 3 || visto[i0]) continue;
+      const componente = [i0];
+      const fila = [i0];
+      visto[i0] = 1;
+      while (fila.length) {
+        const atual = fila.pop()!;
+        const ax = atual % res;
+        const az = Math.floor(atual / res);
+        for (const [dx, dz] of [
+          [1, 0],
+          [-1, 0],
+          [0, 1],
+          [0, -1],
+        ] as const) {
+          const nx = ax + dx;
+          const nz = az + dz;
+          if (nx < 0 || nz < 0 || nx >= res || nz >= res) continue;
+          const ni = nz * res + nx;
+          if (classes[ni] === 3 && !visto[ni]) {
+            visto[ni] = 1;
+            componente.push(ni);
+            fila.push(ni);
+          }
+        }
+      }
+      if (componente.length < 6) for (const i of componente) classes[i] = 0;
+    }
+  }
+
+  /* ---- 2. limpeza: telhado isolado é ruído, não casa ---- */
+  // Uma casa em célula de ~2–7 m ocupa um bloco; um único pixel claro no meio
+  // do talhão é palha, pedra ou carro. Exige pelo menos um vizinho da mesma
+  // classe.
+  const limpo = Uint8Array.from(classes);
+  for (let iz = 0; iz < res; iz++) {
+    for (let ix = 0; ix < res; ix++) {
+      if (classes[iz * res + ix] !== 2) continue;
+      let vizinhos = 0;
+      for (const [dx, dz] of [
+        [1, 0],
+        [-1, 0],
+        [0, 1],
+        [0, -1],
+      ] as const) {
+        const nx = ix + dx;
+        const nz = iz + dz;
+        if (nx < 0 || nz < 0 || nx >= res || nz >= res) continue;
+        if (classes[nz * res + nx] === 2) vizinhos++;
+      }
+      if (!vizinhos) limpo[iz * res + ix] = 0;
+    }
+  }
+
+  /* ---- 3. árvores: 1–2 por célula de mata, com jitter determinístico ---- */
+  const arvores: CoberturaCampo["arvores"] = [];
+  // Passo adaptativo: floresta grande demais para o teto → rareia por stride.
+  let celulasMata = 0;
+  for (let i = 0; i < limpo.length; i++) if (limpo[i] === 1) celulasMata++;
+  const porCelula = celulasMata > 0 ? Math.min(2, ARVORES_MAXIMO / celulasMata) : 0;
+  for (let iz = 0; iz < res && arvores.length < ARVORES_MAXIMO; iz++) {
+    for (let ix = 0; ix < res && arvores.length < ARVORES_MAXIMO; ix++) {
+      if (limpo[iz * res + ix] !== 1) continue;
+      const quantas =
+        porCelula >= 1 ? Math.round(porCelula) : hashCelula(ix, iz, 1) < porCelula ? 1 : 0;
+      for (let k = 0; k < quantas; k++) {
+        arvores.push({
+          x: -metade + (ix + hashCelula(ix, iz, 2 + k)) * celulaM,
+          z: -metade + (iz + hashCelula(ix, iz, 5 + k)) * celulaM,
+          escala: 0.8 + hashCelula(ix, iz, 9 + k) * 0.9,
+        });
+      }
+    }
+  }
+
+  /* ---- 4. construções: componentes conexos de células de telhado ---- */
+  const construcoes: CoberturaCampo["construcoes"] = [];
+  const visitado = new Uint8Array(res * res);
+  for (let iz = 0; iz < res && construcoes.length < CONSTRUCOES_MAXIMO; iz++) {
+    for (let ix = 0; ix < res && construcoes.length < CONSTRUCOES_MAXIMO; ix++) {
+      const i0 = iz * res + ix;
+      if (limpo[i0] !== 2 || visitado[i0]) continue;
+      // Varredura em largura do componente.
+      const fila = [i0];
+      visitado[i0] = 1;
+      let minX = ix;
+      let maxX = ix;
+      let minZ = iz;
+      let maxZ = iz;
+      let n = 0;
+      while (fila.length && n < 400) {
+        const atual = fila.pop()!;
+        n++;
+        const ax = atual % res;
+        const az = Math.floor(atual / res);
+        if (ax < minX) minX = ax;
+        if (ax > maxX) maxX = ax;
+        if (az < minZ) minZ = az;
+        if (az > maxZ) maxZ = az;
+        for (const [dx, dz] of [
+          [1, 0],
+          [-1, 0],
+          [0, 1],
+          [0, -1],
+        ] as const) {
+          const nx = ax + dx;
+          const nz = az + dz;
+          if (nx < 0 || nz < 0 || nx >= res || nz >= res) continue;
+          const ni = nz * res + nx;
+          if (limpo[ni] === 2 && !visitado[ni]) {
+            visitado[ni] = 1;
+            fila.push(ni);
+          }
+        }
+      }
+      // Grande demais é afloramento/estrada clara; pequeno demais já caiu na limpeza.
+      if (n < 2 || n > 60) continue;
+      construcoes.push({
+        x: -metade + ((minX + maxX + 1) / 2) * celulaM,
+        z: -metade + ((minZ + maxZ + 1) / 2) * celulaM,
+        larguraM: Math.max(6, Math.min(28, (maxX - minX + 1) * celulaM)),
+        profundidadeM: Math.max(6, Math.min(28, (maxZ - minZ + 1) * celulaM)),
+      });
+    }
+  }
+
+  /* ---- 5. água: centros de célula ---- */
+  const agua: CoberturaCampo["agua"] = [];
+  for (let iz = 0; iz < res && agua.length < AGUA_MAXIMO; iz++) {
+    for (let ix = 0; ix < res && agua.length < AGUA_MAXIMO; ix++) {
+      if (limpo[iz * res + ix] !== 3) continue;
+      agua.push({ x: -metade + (ix + 0.5) * celulaM, z: -metade + (iz + 0.5) * celulaM });
+    }
+  }
+
+  return {
+    ladoM,
+    res,
+    classes: limpo,
+    celulaM,
+    arvores,
+    construcoes,
+    agua,
+    origem,
+  };
+}

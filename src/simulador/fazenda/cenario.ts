@@ -36,9 +36,12 @@ import {
   alturaEm,
   distanciaAguaM,
   distanciaEstrada,
+  classeCoberturaEm,
   encharcamentoEm,
+  gradeAtual,
   texturaSatelite,
 } from "@/dominio/campo3d/terreno";
+import { construirCoberturaVisual, type CoberturaVisual } from "../cobertura-visual";
 import { COR, blocoM, chapaM, cilindro, material, roda } from "./lego";
 import { Ocean } from "../sketchbook/world/Ocean";
 import type { World } from "../sketchbook/world/World";
@@ -454,6 +457,10 @@ function vegetacao(): THREE.Group {
     if (distanciaEstrada(x, z) < ESTRADA.largura) continue;
     if (Math.hypot(x - SEDE.x, z - SEDE.z) < SEDE.raio + 6) continue;
 
+    // Onde a cobertura REAL diz mata, telhado ou água, quem planta é ela —
+    // lavoura procedural dentro de floresta de verdade seria mentira dupla.
+    if (classeCoberturaEm(x, z)) continue;
+
     const molhado = encharcamentoEm(x, z);
     const dAgua = distanciaAguaM(x, z);
 
@@ -722,9 +729,14 @@ export function construirFazenda(world: World): Fazenda {
     corpos.push(corpo);
   }
 
-  grupo.add(vegetacao());
-  grupo.add(fardos());
-  grupo.add(cercas());
+  let vegetal = vegetacao();
+  grupo.add(vegetal);
+  const fardosSint = fardos();
+  grupo.add(fardosSint);
+  const cercasSint = cercas();
+  grupo.add(cercasSint);
+  let coberturaViva: CoberturaVisual | null = construirCoberturaVisual();
+  if (coberturaViva) grupo.add(coberturaViva.grupo);
 
   // Placa de entrada: a primeira coisa que se vê ao sair do galpão.
   const placa = new THREE.Group();
@@ -764,6 +776,35 @@ export function construirFazenda(world: World): Fazenda {
     o.receiveShadow = true;
   });
 
+  /**
+   * O que é INVENTADO (sede cinematográfica, fardos, cercas, placa) só existe
+   * no campo procedural. Sobre relevo e imagem REAIS, manter um galpão
+   * fictício no centro da fazenda seria exatamente o lago sintético que este
+   * projeto se recusa a desenhar.
+   */
+  function aplicarModo(): void {
+    const procedural = gradeAtual().fonte === "procedural";
+    sede.visible = procedural;
+    fardosSint.visible = procedural;
+    cercasSint.visible = procedural;
+    placa.visible = procedural;
+  }
+  aplicarModo();
+
+  function registrarCsm(raiz: THREE.Object3D): void {
+    raiz.traverse((filho) => {
+      const malha = filho as THREE.Mesh;
+      if (!malha.isMesh) return;
+      const mats = Array.isArray(malha.material) ? malha.material : [malha.material];
+      for (const mat of mats) {
+        if (!mat || registrados.has(mat)) continue;
+        registrados.add(mat);
+        world.sky.csm.setupMaterial(mat);
+      }
+    });
+  }
+  if (coberturaViva) registrarCsm(coberturaViva.grupo);
+
   world.graphicsWorld.add(grupo);
 
   return {
@@ -798,6 +839,28 @@ export function construirFazenda(world: World): Fazenda {
       chao = corpoTerreno();
       world.physicsWorld.addBody(chao);
       corpos.push(chao);
+
+      // Vegetação e cobertura são filhas da grade tanto quanto a malha: sem
+      // refazê-las, cada árvore ficaria flutuando na altura do relevo antigo.
+      grupo.remove(vegetal);
+      vegetal.traverse((o) => {
+        const m = o as THREE.Mesh;
+        if (m.isMesh) m.geometry?.dispose();
+      });
+      vegetal = vegetacao();
+      grupo.add(vegetal);
+      registrarCsm(vegetal);
+
+      if (coberturaViva) {
+        grupo.remove(coberturaViva.grupo);
+        coberturaViva.descartar();
+      }
+      coberturaViva = construirCoberturaVisual();
+      if (coberturaViva) {
+        grupo.add(coberturaViva.grupo);
+        registrarCsm(coberturaViva.grupo);
+      }
+      aplicarModo();
 
       // A água também é filha da grade: o nível e o contorno saem de
       // `terreno.ts` e mudam junto com ela.

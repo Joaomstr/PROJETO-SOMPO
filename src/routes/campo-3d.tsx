@@ -417,7 +417,11 @@ function Campo3D() {
               lon: alvo.lon,
               ladoM: r.grade.ladoM,
             });
-            if (vivo) definirTexturaSatelite(foto);
+            if (!vivo) return;
+            const { montarCobertura } = await import("@/dominio/campo3d/cobertura");
+            const { definirCobertura } = await import("@/dominio/campo3d/terreno");
+            definirCobertura(montarCobertura(foto, "satélite"), false);
+            definirTexturaSatelite(foto);
           } catch (e) {
             console.warn("Imagem de satélite indisponível:", e);
           }
