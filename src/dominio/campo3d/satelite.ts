@@ -221,3 +221,63 @@ export async function aplicarOrtofoto(dados: {
       "Ortofoto do operador (voo de drone)" + (base ? ` · fundo: ${base.atribuicao}` : ""),
   };
 }
+
+/* ------------------------------------------------------------------ */
+/* Camadas do CAR pintadas no chão                                     */
+/* ------------------------------------------------------------------ */
+
+import type { RecorteCar } from "./terreno";
+
+/**
+ * Pinta APP, Reserva Legal e a divisa DIRETO NA TEXTURA do terreno — a tinta
+ * acompanha cada ondulação do relevo, como demarcação feita no chão. É o
+ * complemento das cortinas verticais: a cortina marca o limite ao longe, a
+ * pintura marca a ÁREA sob as rodas. A amostra de classificação (`celulas`)
+ * segue a da imagem ORIGINAL: tinta não vira "água" nem confunde a cobertura.
+ */
+export async function pintarCamadasNaTextura(
+  foto: TexturaSatelite,
+  recorte: RecorteCar,
+): Promise<TexturaSatelite> {
+  const fundo = await createImageBitmap(await (await fetch(foto.dataUrl)).blob());
+  const canvas = document.createElement("canvas");
+  canvas.width = fundo.width;
+  canvas.height = fundo.height;
+  const ctx = canvas.getContext("2d");
+  if (!ctx) return foto;
+  ctx.drawImage(fundo, 0, 0);
+  fundo.close();
+
+  const metade = foto.ladoM / 2;
+  const px = (x: number) => ((x + metade) / foto.ladoM) * canvas.width;
+  const py = (z: number) => ((metade - z) / foto.ladoM) * canvas.height;
+
+  const tracar = (registros: RecorteCar["contorno"]) => {
+    ctx.beginPath();
+    for (const registro of registros) {
+      for (const anel of registro) {
+        if (anel.length < 3) continue;
+        ctx.moveTo(px(anel[0]![0]), py(anel[0]![1]));
+        for (let i = 1; i < anel.length; i++) ctx.lineTo(px(anel[i]![0]), py(anel[i]![1]));
+        ctx.closePath();
+      }
+    }
+  };
+
+  ctx.fillStyle = "rgba(14, 159, 159, 0.20)";
+  tracar(recorte.app);
+  ctx.fill("evenodd");
+  ctx.fillStyle = "rgba(30, 94, 46, 0.22)";
+  tracar(recorte.reservaLegal);
+  ctx.fill("evenodd");
+
+  ctx.strokeStyle = "rgba(43, 108, 176, 0.9)";
+  ctx.lineWidth = Math.max(2, canvas.width / 1200);
+  tracar(recorte.contorno);
+  ctx.stroke();
+
+  return {
+    ...foto,
+    dataUrl: canvas.toDataURL("image/jpeg", 0.88),
+  };
+}

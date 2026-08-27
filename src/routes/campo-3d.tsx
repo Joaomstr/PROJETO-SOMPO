@@ -543,7 +543,13 @@ function Campo3D() {
             const { montarCobertura } = await import("@/dominio/campo3d/cobertura");
             const { definirCobertura } = await import("@/dominio/campo3d/terreno");
             definirCobertura(montarCobertura(foto, "satélite"), false);
-            definirTexturaSatelite(foto);
+            const recorteAgora = recorteCarAtual();
+            if (recorteAgora) {
+              const { pintarCamadasNaTextura } = await import("@/dominio/campo3d/satelite");
+              definirTexturaSatelite(await pintarCamadasNaTextura(foto, recorteAgora));
+            } else {
+              definirTexturaSatelite(foto);
+            }
           } catch (e) {
             console.warn("Imagem de satélite indisponível:", e);
           }

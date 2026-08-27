@@ -312,3 +312,78 @@ export function aplicarDeteccoesIA(
 
   return { ...base, classes, arvores, agua, construcoes, origem };
 }
+
+/* ------------------------------------------------------------------ */
+/* Desconto de copa (correção bare-earth)                              */
+/* ------------------------------------------------------------------ */
+
+/**
+ * O MDE aberto (SRTM/Copernicus) é modelo de SUPERFÍCIE: dentro da mata ele
+ * mede a COPA, não o chão — a fazenda ganha um "morro" falso de 10–15 m onde
+ * há floresta. O FABDEM corrige isso globalmente, mas a licença dele é
+ * não-comercial; aqui aplicamos a MESMA ideia com o dado que já temos: onde a
+ * classificação da imagem diz mata fechada, desconta-se a altura típica de
+ * copa, com a máscara borrada para a borda da mata virar rampa e não degrau.
+ *
+ * É correção declarada (entra no rótulo), conservadora (12 m — copa de mata
+ * atlântica secundária/eucaliptal jovem) e reversível: a grade original está
+ * no MDE de origem.
+ */
+export function descontarCopaDaMata(
+  alturas: Float32Array,
+  res: number,
+  ladoM: number,
+  cobertura: CoberturaCampo,
+  alturaCopaM = 12,
+): { alturas: Float32Array; celulasDeMata: number } {
+  const resCob = cobertura.res;
+  // Máscara 0..1 da mata, borrada duas vezes (3×3) — borda vira rampa.
+  let mascara = new Float32Array(resCob * resCob);
+  let celulasDeMata = 0;
+  for (let i = 0; i < mascara.length; i++) {
+    if (cobertura.classes[i] === 1) {
+      mascara[i] = 1;
+      celulasDeMata++;
+    }
+  }
+  if (!celulasDeMata) return { alturas: Float32Array.from(alturas), celulasDeMata: 0 };
+  for (let passo = 0; passo < 2; passo++) {
+    const borrada = new Float32Array(resCob * resCob);
+    for (let iz = 0; iz < resCob; iz++) {
+      for (let ix = 0; ix < resCob; ix++) {
+        let soma = 0;
+        let n = 0;
+        for (let dz = -1; dz <= 1; dz++) {
+          for (let dx = -1; dx <= 1; dx++) {
+            const nx = ix + dx;
+            const nz = iz + dz;
+            if (nx < 0 || nz < 0 || nx >= resCob || nz >= resCob) continue;
+            soma += mascara[nz * resCob + nx]!;
+            n++;
+          }
+        }
+        borrada[iz * resCob + ix] = soma / n;
+      }
+    }
+    mascara = borrada;
+  }
+
+  const saida = Float32Array.from(alturas);
+  for (let iz = 0; iz < res; iz++) {
+    for (let ix = 0; ix < res; ix++) {
+      // Amostra bilinear da máscara (grades de resoluções diferentes).
+      const fx = (ix / (res - 1)) * (resCob - 1);
+      const fz = (iz / (res - 1)) * (resCob - 1);
+      const cx = Math.min(resCob - 2, Math.floor(fx));
+      const cz = Math.min(resCob - 2, Math.floor(fz));
+      const tx = fx - cx;
+      const tz = fz - cz;
+      const m =
+        (mascara[cz * resCob + cx]! * (1 - tx) + mascara[cz * resCob + cx + 1]! * tx) * (1 - tz) +
+        (mascara[(cz + 1) * resCob + cx]! * (1 - tx) + mascara[(cz + 1) * resCob + cx + 1]! * tx) *
+          tz;
+      if (m > 0.02) saida[iz * res + ix] = saida[iz * res + ix]! - alturaCopaM * m;
+    }
+  }
+  return { alturas: saida, celulasDeMata };
+}

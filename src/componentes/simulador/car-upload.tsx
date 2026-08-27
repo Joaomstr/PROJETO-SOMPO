@@ -97,22 +97,42 @@ export function CarUpload({ fazendaId, aoAplicar }: PropsCarUpload) {
       const { base64ParaAlturas, PASSO_QUANTIZACAO_M } = await import("@/dominio/campo3d/mde");
       const { definirTexturaSatelite, definirCobertura } =
         await import("@/dominio/campo3d/terreno");
-      const { montarCobertura } = await import("@/dominio/campo3d/cobertura");
+      const { montarCobertura, descontarCopaDaMata } = await import("@/dominio/campo3d/cobertura");
       // Camadas legais do CAR (divisa, APP, Reserva Legal) para a cena e
       // para `restricaoEm` — o dado jurídico vira geometria.
       const { definirRecorteCar } = await import("@/dominio/campo3d/terreno");
       const locais = poligonosEmMetros(imovel);
-      definirRecorteCar({ codigo: imovel.codigo, ...locais });
-      // Textura e cobertura entram em silêncio ANTES da grade: uma
-      // reconstrução, não três.
-      definirCobertura(imagem ? montarCobertura(imagem, origem) : null, false);
-      definirTexturaSatelite(imagem, false);
+      const recorte = { codigo: imovel.codigo, ...locais };
+      definirRecorteCar(recorte);
+      const cobertura = imagem ? montarCobertura(imagem, origem) : null;
+      definirCobertura(cobertura, false);
+
+      // Correção bare-earth: o MDE aberto mede a COPA dentro da mata; onde a
+      // imagem mostra floresta, desconta-se a altura típica de copa (mesma
+      // ideia do FABDEM, com o nosso próprio mapa de mata).
+      let alturas = base64ParaAlturas(elevacao.alturasB64);
+      let rotulo = elevacao.rotulo;
+      if (cobertura) {
+        const semCopa = descontarCopaDaMata(alturas, elevacao.res, elevacao.ladoM, cobertura);
+        if (semCopa.celulasDeMata > 0) {
+          alturas = semCopa.alturas;
+          rotulo += " · copa da mata descontada (~12 m)";
+        }
+      }
+
+      // As camadas do CAR também PINTADAS no chão: a tinta acompanha o relevo.
+      let texturaFinal = imagem;
+      if (imagem) {
+        const { pintarCamadasNaTextura } = await import("@/dominio/campo3d/satelite");
+        texturaFinal = await pintarCamadasNaTextura(imagem, recorte);
+      }
+      definirTexturaSatelite(texturaFinal, false);
       definirGradeReal({
         fonte: "mde",
         lado: elevacao.ladoM,
         res: elevacao.res,
-        alturas: base64ParaAlturas(elevacao.alturasB64),
-        rotulo: elevacao.rotulo,
+        alturas,
+        rotulo,
       });
       aoAplicar();
 

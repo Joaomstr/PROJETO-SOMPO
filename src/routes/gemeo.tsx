@@ -122,7 +122,15 @@ function GemeoDigital() {
           if (!vivo) return;
           const { montarCobertura } = await import("@/dominio/campo3d/cobertura");
           terreno.definirCobertura(montarCobertura(foto, "satélite"), false);
-          terreno.definirTexturaSatelite(foto);
+          // O ZIP re-parseado em paralelo geralmente já definiu o recorte —
+          // se sim, as camadas vão pintadas no chão também.
+          const recorteAgora = terreno.recorteCarAtual();
+          if (recorteAgora) {
+            const { pintarCamadasNaTextura } = await import("@/dominio/campo3d/satelite");
+            terreno.definirTexturaSatelite(await pintarCamadasNaTextura(foto, recorteAgora));
+          } else {
+            terreno.definirTexturaSatelite(foto);
+          }
         } catch (e) {
           console.warn("Imagem de satélite indisponível:", e);
         }

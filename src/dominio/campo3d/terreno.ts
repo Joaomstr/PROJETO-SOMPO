@@ -560,7 +560,16 @@ export function alturaEm(x: number, z: number): number {
   const h11 = g[(iz + 1) * RES + ix + 1]!;
   // Multiplicar por 1 é exato em IEEE-754: com exagero desligado, o número é
   // bit a bit o de sempre — a regra dura do procedural continua valendo.
-  return ((h00 * (1 - tx) + h10 * tx) * (1 - tz) + (h01 * (1 - tx) + h11 * tx) * tz) * fatorExagero;
+  const interpolada =
+    ((h00 * (1 - tx) + h10 * tx) * (1 - tz) + (h01 * (1 - tx) + h11 * tx) * tz) * fatorExagero;
+  // Micro-relevo do modo gêmeo: ±8 cm de textura determinística ABAIXO da
+  // resolução do dado — solo real não é plástico esticado, e é isto que o
+  // chassi (e o MPU6050 simulado) sente ao rolar. Nunca no procedural, que já
+  // tem a própria rugosidade e é o campo imutável da bancada.
+  if (fonteAtiva === "mde") {
+    return interpolada + (ruido(x * 0.85, z * 0.85) - 0.5) * 0.16;
+  }
+  return interpolada;
 }
 
 /* ------------------------------------------------------------------ */
