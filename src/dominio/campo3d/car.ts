@@ -834,3 +834,45 @@ export function poligonosEmMetros(imovel: ImovelCar): PoligonosLocais {
     reservaLegal: converter(imovel.reservaLegal),
   };
 }
+
+/* ------------------------------------------------------------------ */
+/* UF                                                                  */
+/* ------------------------------------------------------------------ */
+
+const SIGLA_POR_ESTADO: Record<string, string> = {
+  acre: "AC",
+  alagoas: "AL",
+  amapa: "AP",
+  amazonas: "AM",
+  bahia: "BA",
+  ceara: "CE",
+  "distrito federal": "DF",
+  "espirito santo": "ES",
+  goias: "GO",
+  maranhao: "MA",
+  "mato grosso": "MT",
+  "mato grosso do sul": "MS",
+  "minas gerais": "MG",
+  para: "PA",
+  paraiba: "PB",
+  parana: "PR",
+  pernambuco: "PE",
+  piaui: "PI",
+  "rio de janeiro": "RJ",
+  "rio grande do norte": "RN",
+  "rio grande do sul": "RS",
+  rondonia: "RO",
+  roraima: "RR",
+  "santa catarina": "SC",
+  "sao paulo": "SP",
+  sergipe: "SE",
+  tocantins: "TO",
+};
+
+/** "São Paulo" → "SP". O `.dbf` do CAR traz o estado por extenso. */
+export function siglaUf(estado: string | null): string {
+  if (!estado) return "";
+  const chave = estado.normalize("NFD").replace(/[̀-ͯ]/g, "").trim().toLowerCase();
+  if (chave.length === 2) return chave.toUpperCase();
+  return SIGLA_POR_ESTADO[chave] ?? "";
+}

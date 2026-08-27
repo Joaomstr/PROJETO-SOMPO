@@ -1,6 +1,7 @@
 import { createFileRoute } from "@tanstack/react-router";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import {
+  FileArchive,
   Building2,
   Droplets,
   MapPin,
@@ -26,6 +27,7 @@ import {
   salvarFazenda,
 } from "@/dominio/catalogo.functions";
 import type { Cliente, Equipamento, Fazenda } from "@/dominio/tipos";
+import type { ImovelCar } from "@/dominio/campo3d/car";
 
 export const Route = createFileRoute("/fazendas")({
   head: () => ({
@@ -158,11 +160,53 @@ function FormFazenda({
   const [salvando, setSalvando] = useState(false);
   const [erro, setErro] = useState<string | null>(null);
 
+  /**
+   * A fazenda pode NASCER do ZIP do CAR: o operador sobe o arquivo da
+   * consulta pública e o contorno preenche município, UF, sede e área — e,
+   * ao salvar, o terreno 3D real (relevo do recorte) já é gerado e gravado
+   * para a unidade. Nenhum campo fica na mão do operador além do nome.
+   */
+  const carRef = useRef<HTMLInputElement>(null);
+  const [imovelCar, setImovelCar] = useState<ImovelCar | null>(null);
+  const [carArquivo, setCarArquivo] = useState("");
+  const [carInfo, setCarInfo] = useState<string | null>(null);
+  const [etapa, setEtapa] = useState<string | null>(null);
+
+  const aoEscolherCar = async (evento: React.ChangeEvent<HTMLInputElement>) => {
+    const arquivo = evento.target.files?.[0];
+    evento.target.value = "";
+    if (!arquivo) return;
+    setErro(null);
+    setEtapa("Lendo o ZIP do CAR…");
+    try {
+      const { lerCar, siglaUf } = await import("@/dominio/campo3d/car");
+      const { imovel } = await lerCar(new Uint8Array(await arquivo.arrayBuffer()));
+      setImovelCar(imovel);
+      setCarArquivo(arquivo.name);
+      if (imovel.municipio) setMunicipio(imovel.municipio);
+      const sigla = siglaUf(imovel.uf);
+      if (sigla) setUf(sigla);
+      setLat(imovel.centro.lat.toFixed(6));
+      setLon(imovel.centro.lon.toFixed(6));
+      setAreaHa(imovel.areaHa.toFixed(2));
+      if (!nome.trim() && imovel.municipio) setNome(`Fazenda ${imovel.municipio}`);
+      setCarInfo(
+        `Imóvel ${imovel.codigo ?? "(sem código)"} · ${imovel.areaHa.toFixed(2)} ha medidos · ` +
+          `campo de ${Math.round(imovel.ladoM)} m — o 3D será gerado ao salvar.`,
+      );
+    } catch (e) {
+      setImovelCar(null);
+      setErro(e instanceof Error ? e.message : "Não foi possível ler o ZIP do CAR.");
+    } finally {
+      setEtapa(null);
+    }
+  };
+
   const salvar = async () => {
     setSalvando(true);
     setErro(null);
     try {
-      await salvarFazenda({
+      const r = await salvarFazenda({
         data: {
           ...(inicial ? { id: inicial.id } : {}),
           clienteId,
@@ -174,17 +218,97 @@ function FormFazenda({
           areaHa: Number(areaHa) || 0,
         },
       });
+
+      // Veio do CAR: o terreno 3D real da unidade nasce junto com ela.
+      // Falha aqui NÃO desfaz o cadastro — o relevo pode ser gerado depois
+      // pelo mesmo ZIP na tela do simulador.
+      if (imovelCar && r.id) {
+        try {
+          setEtapa("Gerando o terreno 3D real da unidade…");
+          const { buscarElevacaoReal } = await import("@/dominio/campo3d/elevacao.functions");
+          const elevacao = await buscarElevacaoReal({
+            data: {
+              lat: imovelCar.centro.lat,
+              lon: imovelCar.centro.lon,
+              ladoM: imovelCar.ladoM,
+              origem: imovelCar.codigo ? `CAR ${imovelCar.codigo.slice(0, 18)}…` : "CAR",
+              fazendaId: r.id,
+            },
+          });
+          if (elevacao.degradado) throw new Error(elevacao.detalhe ?? "fonte indisponível");
+          setEtapa("Gravando o terreno para a unidade…");
+          const { salvarGradeTerreno } = await import("@/dominio/campo3d/terreno.functions");
+          const { PASSO_QUANTIZACAO_M } = await import("@/dominio/campo3d/mde");
+          const grava = await salvarGradeTerreno({
+            data: {
+              fazendaId: r.id,
+              rotulo: elevacao.rotulo,
+              ladoM: elevacao.ladoM,
+              res: elevacao.res,
+              passoQuantizacaoM: PASSO_QUANTIZACAO_M,
+              cotaMediaM: elevacao.cotaMediaM,
+              amplitudeM: elevacao.desnivelM,
+              alturasB64: elevacao.alturasB64,
+              arquivoNome: carArquivo,
+              arquivoBytes: 0,
+              crs: "SIRGAS 2000 (EPSG:4674)",
+              ladoEstimado: false,
+            },
+          });
+          if (grava.degradado) throw new Error(grava.detalhe ?? "não gravou");
+        } catch (e) {
+          setErro(
+            "A unidade foi salva, mas o terreno 3D não: " +
+              (e instanceof Error ? e.message : "falha desconhecida") +
+              " — dá para gerar depois subindo o mesmo ZIP no Simulador 3D.",
+          );
+          setEtapa(null);
+          setSalvando(false);
+          await motor?.carregarTudo();
+          return;
+        }
+      }
+
       await motor?.carregarTudo();
       aoFechar();
     } catch (e) {
       setErro(e instanceof Error ? e.message : "Falha ao salvar fazenda.");
     } finally {
+      setEtapa(null);
       setSalvando(false);
     }
   };
 
   return (
     <div className="space-y-2 rounded-md border border-linha bg-superficie p-3">
+      <div className="flex flex-wrap items-center gap-2">
+        <input
+          ref={carRef}
+          type="file"
+          accept=".zip,application/zip"
+          onChange={(e) => void aoEscolherCar(e)}
+          className="hidden"
+          aria-label="ZIP do CAR da unidade"
+        />
+        <Botao
+          tamanho="sm"
+          variante="primario"
+          disabled={etapa != null || salvando}
+          onClick={() => carRef.current?.click()}
+          titulo="ZIP baixado de consultapublica.car.gov.br — preenche o cadastro e gera o 3D"
+        >
+          <FileArchive className="size-3.5" aria-hidden />
+          {imovelCar ? "Trocar o ZIP do CAR" : "Preencher pelo ZIP do CAR"}
+        </Botao>
+        <span className="text-[11px] text-muted-foreground">
+          {etapa ?? "O CAR preenche município, sede e área — só o nome fica com você."}
+        </span>
+      </div>
+      {carInfo && (
+        <p className="numero rounded-md border border-linha bg-painel px-2 py-1 text-[11px] text-muted-foreground">
+          {carInfo}
+        </p>
+      )}
       <div className="grid grid-cols-2 gap-2 md:grid-cols-3">
         <label className={`${rotulo} col-span-2 md:col-span-1`}>
           Nome da unidade
@@ -249,9 +373,9 @@ function FormFazenda({
           tamanho="sm"
           variante="primario"
           onClick={() => void salvar()}
-          disabled={salvando || !nome.trim() || !lat || !lon}
+          disabled={salvando || etapa != null || !nome.trim() || !lat || !lon}
         >
-          {salvando ? "Salvando…" : "Salvar unidade"}
+          {etapa ?? (salvando ? "Salvando…" : imovelCar ? "Salvar e gerar o 3D" : "Salvar unidade")}
         </Botao>
         <Botao tamanho="sm" variante="fantasma" onClick={aoFechar}>
           Cancelar
