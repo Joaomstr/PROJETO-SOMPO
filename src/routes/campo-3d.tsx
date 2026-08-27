@@ -52,6 +52,8 @@ import {
   texturaSateliteMesmoOculta,
   coberturaCampo,
   definirCobertura,
+  recorteCarAtual,
+  definirTexturaSatelite,
 } from "@/dominio/campo3d/terreno";
 import {
   obterGradeTerreno,
@@ -183,6 +185,58 @@ function Campo3D() {
   const [iaOcupado, setIaOcupado] = useState(false);
   const [iaInfo, setIaInfo] = useState<string | null>(null);
   const [iaErro, setIaErro] = useState<string | null>(null);
+
+  const ortoRef = useRef<HTMLInputElement>(null);
+
+  /**
+   * Ortofoto do drone: centímetros de chão dentro do imóvel, satélite de
+   * contexto fora. Exige o contorno do CAR carregado — é ele que diz ONDE a
+   * imagem se encaixa (norte para cima, cobrindo o imóvel, como o WebODM e
+   * o Pix4D exportam).
+   */
+  const aoEscolherOrtofoto = async (evento: React.ChangeEvent<HTMLInputElement>) => {
+    const arquivo = evento.target.files?.[0];
+    evento.target.value = "";
+    if (!arquivo) return;
+    setIaErro(null);
+    setIaInfo(null);
+    try {
+      const recorte = recorteCarAtual();
+      if (!recorte) {
+        setIaErro("Suba primeiro o ZIP do CAR: é o contorno dele que posiciona a ortofoto.");
+        return;
+      }
+      let minX = Infinity;
+      let maxX = -Infinity;
+      let minZ = Infinity;
+      let maxZ = -Infinity;
+      for (const registro of recorte.contorno)
+        for (const anel of registro)
+          for (const [x, z] of anel) {
+            if (x < minX) minX = x;
+            if (x > maxX) maxX = x;
+            if (z < minZ) minZ = z;
+            if (z > maxZ) maxZ = z;
+          }
+      const { aplicarOrtofoto } = await import("@/dominio/campo3d/satelite");
+      const { montarCobertura } = await import("@/dominio/campo3d/cobertura");
+      const foto = await aplicarOrtofoto({
+        arquivo,
+        base: texturaSateliteMesmoOculta(),
+        ladoM: gradeAtual().lado,
+        retangulo: { minX, maxX, minZ, maxZ },
+      });
+      definirCobertura(montarCobertura(foto, "ortofoto"), false);
+      definirTexturaSatelite(foto);
+      setReiniciarEm(Date.now());
+      setIaInfo(
+        `Ortofoto aplicada: ${(foto.resolucaoM * 100).toFixed(0)} cm/px dentro do imóvel — ` +
+          "árvores e construções reclassificadas pela imagem nova.",
+      );
+    } catch (e) {
+      setIaErro(e instanceof Error ? e.message : "Não foi possível aplicar a ortofoto.");
+    }
+  };
 
   /** Claude olha a imagem de satélite e acrescenta o que a cor não pegou. */
   const refinarComIA = async () => {
@@ -950,6 +1004,21 @@ function Campo3D() {
                       title="Claude analisa a imagem de satélite e acrescenta o que a heurística de cor perdeu"
                     >
                       {iaOcupado ? "analisando a imagem…" : "Refinar 3D com IA (Anthropic)"}
+                    </button>
+                    <input
+                      ref={ortoRef}
+                      type="file"
+                      accept="image/jpeg,image/png"
+                      onChange={(e) => void aoEscolherOrtofoto(e)}
+                      className="hidden"
+                      aria-label="Ortofoto do drone (JPG/PNG, norte para cima)"
+                    />
+                    <button
+                      onClick={() => ortoRef.current?.click()}
+                      className="selo selo-neutro"
+                      title="JPG/PNG do voo de drone, norte para cima, cobrindo o imóvel — centímetros de chão dentro da divisa"
+                    >
+                      Ortofoto do drone
                     </button>
                   </div>
                 )}

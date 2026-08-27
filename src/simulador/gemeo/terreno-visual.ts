@@ -25,6 +25,8 @@ import {
   LAGO,
   NIVEL_AGUA,
   RES,
+  restricaoEm,
+  temContornoConhecido,
   texturaSatelite,
   zonaEm,
   type Zona,
@@ -84,6 +86,18 @@ function malhaTerreno(): THREE.Mesh {
     tex.colorSpace = THREE.SRGBColorSpace;
     tex.anisotropy = 8;
     material = new THREE.MeshStandardMaterial({ map: tex, roughness: 0.96, metalness: 0 });
+    // Fora do contorno do imóvel o chão escurece — a fazenda "cortadinha".
+    if (temContornoConhecido()) {
+      const sombras = new Float32Array(pos.count * 3);
+      for (let i = 0; i < pos.count; i++) {
+        const fator = restricaoEm(pos.getX(i), pos.getZ(i)) === "fora_do_imovel" ? 0.34 : 1;
+        sombras[i * 3] = fator;
+        sombras[i * 3 + 1] = fator;
+        sombras[i * 3 + 2] = fator;
+      }
+      g.setAttribute("color", new THREE.BufferAttribute(sombras, 3));
+      material.vertexColors = true;
+    }
   } else {
     material = new THREE.MeshStandardMaterial({
       vertexColors: true,

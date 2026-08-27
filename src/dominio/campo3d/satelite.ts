@@ -151,3 +151,73 @@ export async function montarTexturaSatelite(dados: {
     atribuicao: ATRIBUICAO_IMAGEM,
   };
 }
+
+/* ------------------------------------------------------------------ */
+/* Ortofoto do drone                                                   */
+/* ------------------------------------------------------------------ */
+
+/**
+ * Costura a ORTOFOTO do operador (voo de drone) por cima da imagem de
+ * satélite: dentro do retângulo do imóvel entra a foto de centímetros; fora
+ * dele continua o satélite dando contexto. A premissa, dita na tela: a imagem
+ * precisa estar com o NORTE PARA CIMA e cobrir o imóvel inteiro (é o recorte
+ * padrão que WebODM/Pix4D exportam a partir do contorno).
+ */
+export async function aplicarOrtofoto(dados: {
+  arquivo: Blob;
+  base: TexturaSatelite | null;
+  ladoM: number;
+  /** Retângulo do imóvel em metros locais (+x leste, +z norte). */
+  retangulo: { minX: number; maxX: number; minZ: number; maxZ: number };
+}): Promise<TexturaSatelite> {
+  const { base, ladoM, retangulo } = dados;
+  const imagem = await createImageBitmap(dados.arquivo);
+
+  const larguraCanvas = 4096;
+  const canvas = document.createElement("canvas");
+  canvas.width = larguraCanvas;
+  canvas.height = larguraCanvas;
+  const ctx = canvas.getContext("2d");
+  if (!ctx) throw new Error("Canvas 2D indisponível neste navegador.");
+  ctx.imageSmoothingQuality = "high";
+
+  // Fundo: o satélite que já existe, ou um verde neutro sem rede.
+  if (base) {
+    const fundo = await createImageBitmap(await (await fetch(base.dataUrl)).blob());
+    ctx.drawImage(fundo, 0, 0, larguraCanvas, larguraCanvas);
+    fundo.close();
+  } else {
+    ctx.fillStyle = "#55663f";
+    ctx.fillRect(0, 0, larguraCanvas, larguraCanvas);
+  }
+
+  // Metros locais → pixel do canvas (linha 0 = norte = +z máximo).
+  const metade = ladoM / 2;
+  const px = (x: number) => ((x + metade) / ladoM) * larguraCanvas;
+  const py = (z: number) => ((metade - z) / ladoM) * larguraCanvas;
+  const x0 = px(retangulo.minX);
+  const y0 = py(retangulo.maxZ);
+  ctx.drawImage(imagem, x0, y0, px(retangulo.maxX) - x0, py(retangulo.minZ) - y0);
+  imagem.close();
+
+  const mini = document.createElement("canvas");
+  mini.width = 256;
+  mini.height = 256;
+  const mctx = mini.getContext("2d");
+  let celulas: { res: number; rgba: Uint8ClampedArray } | undefined;
+  if (mctx) {
+    mctx.drawImage(canvas, 0, 0, 256, 256);
+    celulas = { res: 256, rgba: mctx.getImageData(0, 0, 256, 256).data };
+  }
+
+  return {
+    dataUrl: canvas.toDataURL("image/jpeg", 0.88),
+    ...(celulas ? { celulas } : {}),
+    ladoM,
+    zoom: 0,
+    resolucaoM: (retangulo.maxX - retangulo.minX) / 4096,
+    tiles: 0,
+    atribuicao:
+      "Ortofoto do operador (voo de drone)" + (base ? ` · fundo: ${base.atribuicao}` : ""),
+  };
+}

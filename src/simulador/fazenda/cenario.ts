@@ -39,6 +39,8 @@ import {
   classeCoberturaEm,
   encharcamentoEm,
   gradeAtual,
+  restricaoEm,
+  temContornoConhecido,
   texturaSatelite,
 } from "@/dominio/campo3d/terreno";
 import { construirCoberturaVisual, type CoberturaVisual } from "../cobertura-visual";
@@ -135,6 +137,20 @@ function malhaTerreno(): THREE.Mesh {
     tex.colorSpace = THREE.SRGBColorSpace;
     tex.anisotropy = 8;
     material = new THREE.MeshStandardMaterial({ map: tex, roughness: 0.95, metalness: 0 });
+    // A fazenda "cortadinha": fora do contorno do CAR o chão escurece — o
+    // entorno vira contexto apagado e o imóvel salta. Cor por vértice
+    // MULTIPLICA o mapa no three, então dentro é branco (foto intacta).
+    if (temContornoConhecido()) {
+      const sombras = new Float32Array(pos.count * 3);
+      for (let i = 0; i < pos.count; i++) {
+        const fator = restricaoEm(pos.getX(i), pos.getZ(i)) === "fora_do_imovel" ? 0.34 : 1;
+        sombras[i * 3] = fator;
+        sombras[i * 3 + 1] = fator;
+        sombras[i * 3 + 2] = fator;
+      }
+      g.setAttribute("color", new THREE.BufferAttribute(sombras, 3));
+      material.vertexColors = true;
+    }
   } else {
     material = new THREE.MeshStandardMaterial({
       vertexColors: true,
