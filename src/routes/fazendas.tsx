@@ -1,9 +1,12 @@
-import { createFileRoute } from "@tanstack/react-router";
+import { createFileRoute, Link } from "@tanstack/react-router";
 import { useEffect, useRef, useState } from "react";
 import {
+  ChevronDown,
+  ChevronRight,
   Download,
   FileArchive,
   UserPlus,
+  Wrench,
   Building2,
   Droplets,
   MapPin,
@@ -72,6 +75,13 @@ function pontoComoPoligono(lat: number, lon: number, meiosM = 70): Array<[number
 /* ------------------------------------------------------------------ */
 
 const campo = "h-8 w-full rounded-md border border-input bg-superficie px-2 text-xs";
+
+/** Valor segurado por extenso na lista da frota. */
+const REAIS_FROTA = new Intl.NumberFormat("pt-BR", {
+  style: "currency",
+  currency: "BRL",
+  maximumFractionDigits: 0,
+});
 const rotulo = "block text-[11px] text-muted-foreground";
 
 function FormCliente({ inicial, aoFechar }: { inicial?: Cliente; aoFechar: () => void }) {
@@ -714,6 +724,8 @@ function CartaoFazenda({ fazenda, podeEditar }: { fazenda: Fazenda; podeEditar: 
   const [editando, setEditando] = useState(false);
   const [novoEquip, setNovoEquip] = useState(false);
   const [editEquip, setEditEquip] = useState<Equipamento | null>(null);
+  /** Linha da frota expandida — uma por vez, para a lista não virar paredão. */
+  const [equipAberto, setEquipAberto] = useState<string | null>(null);
 
   const frota = catalogo.EQUIPAMENTOS.filter((e) => e.fazendaId === fazenda.id);
 
@@ -908,41 +920,123 @@ function CartaoFazenda({ fazenda, podeEditar }: { fazenda: Fazenda; podeEditar: 
           <ul className="space-y-1">
             {frota.map((e) => {
               const disp = catalogo.DISPOSITIVOS.find((d) => d.equipamentoId === e.id);
+              const aberto = equipAberto === e.id;
               return (
-                <li
-                  key={e.id}
-                  className="flex items-center justify-between gap-2 rounded border border-linha bg-superficie px-2 py-1 text-xs"
-                >
-                  <span className="min-w-0 truncate">
-                    {e.nome}
-                    <span className="text-muted-foreground">
-                      {" "}
-                      · {e.modelo || e.tipo}
-                      {e.ano ? ` · ${e.ano}` : ""}
-                    </span>
-                    {disp ? (
-                      <span className="ml-1.5 selo selo-baixo numero">{disp.deviceId}</span>
-                    ) : (
-                      <span className="ml-1.5 selo selo-moderado">sem rastreador</span>
+                <li key={e.id} className="rounded border border-linha bg-superficie text-xs">
+                  <div className="flex items-center justify-between gap-2 px-2 py-1">
+                    <button
+                      onClick={() => setEquipAberto(aberto ? null : e.id)}
+                      className="flex min-w-0 flex-1 items-center gap-1.5 text-left"
+                      aria-expanded={aberto}
+                      title={aberto ? "Recolher" : "Abrir os detalhes"}
+                    >
+                      {aberto ? (
+                        <ChevronDown
+                          className="size-3 shrink-0 text-muted-foreground"
+                          aria-hidden
+                        />
+                      ) : (
+                        <ChevronRight
+                          className="size-3 shrink-0 text-muted-foreground"
+                          aria-hidden
+                        />
+                      )}
+                      <span className="min-w-0 truncate">
+                        {e.nome}
+                        <span className="text-muted-foreground">
+                          {" "}
+                          · {e.modelo || e.tipo}
+                          {e.ano ? ` · ${e.ano}` : ""}
+                        </span>
+                        {disp ? (
+                          <span className="ml-1.5 selo selo-baixo numero">{disp.deviceId}</span>
+                        ) : (
+                          <span className="ml-1.5 selo selo-moderado">sem rastreador</span>
+                        )}
+                      </span>
+                    </button>
+                    {podeEditar && (
+                      <span className="flex shrink-0 gap-1.5">
+                        <button
+                          onClick={() => setEditEquip(e)}
+                          className="text-muted-foreground hover:text-primary"
+                          title="Editar"
+                        >
+                          <Pencil className="size-3" aria-hidden />
+                        </button>
+                        <button
+                          onClick={() => void excluirMaquina(e.id, e.nome)}
+                          className="text-muted-foreground hover:text-risco-critico"
+                          title="Excluir"
+                        >
+                          <Trash2 className="size-3" aria-hidden />
+                        </button>
+                      </span>
                     )}
-                  </span>
-                  {podeEditar && (
-                    <span className="flex shrink-0 gap-1.5">
-                      <button
-                        onClick={() => setEditEquip(e)}
-                        className="text-muted-foreground hover:text-primary"
-                        title="Editar"
-                      >
-                        <Pencil className="size-3" aria-hidden />
-                      </button>
-                      <button
-                        onClick={() => void excluirMaquina(e.id, e.nome)}
-                        className="text-muted-foreground hover:text-risco-critico"
-                        title="Excluir"
-                      >
-                        <Trash2 className="size-3" aria-hidden />
-                      </button>
-                    </span>
+                  </div>
+
+                  {aberto && (
+                    <div className="space-y-1.5 border-t border-linha px-2 py-2">
+                      <div className="grid grid-cols-2 gap-2 md:grid-cols-4">
+                        <p>
+                          <span className="text-muted-foreground">Tipo</span>
+                          <br />
+                          {e.tipo}
+                        </p>
+                        <p>
+                          <span className="text-muted-foreground">Modelo</span>
+                          <br />
+                          {e.modelo || "—"}
+                        </p>
+                        <p>
+                          <span className="text-muted-foreground">Ano</span>
+                          <br />
+                          <span className="numero">{e.ano || "—"}</span>
+                        </p>
+                        <p>
+                          <span className="text-muted-foreground">Valor segurado</span>
+                          <br />
+                          <span className="numero">
+                            {e.valorSeguradoBRL ? REAIS_FROTA.format(e.valorSeguradoBRL) : "—"}
+                          </span>
+                        </p>
+                      </div>
+
+                      <p>
+                        <span className="text-muted-foreground">Condutores</span>
+                        <br />
+                        {e.condutores.length
+                          ? e.condutores
+                              .map((c) => c.nome + (c.telefone ? ` (${c.telefone})` : ""))
+                              .join(" · ")
+                          : e.condutor || "nenhum cadastrado"}
+                      </p>
+
+                      <div className="flex flex-wrap items-center gap-2 border-t border-linha pt-1.5">
+                        <span className="text-muted-foreground">Rastreador:</span>
+                        {disp ? (
+                          <>
+                            <span className="selo selo-baixo numero">{disp.deviceId}</span>
+                            <Link
+                              to="/dispositivos"
+                              className="text-primary underline underline-offset-2"
+                            >
+                              ver em Dispositivos
+                            </Link>
+                          </>
+                        ) : (
+                          <Link
+                            to="/provisionamento"
+                            search={{ equipamento: e.id }}
+                            className="inline-flex items-center gap-1 text-primary underline underline-offset-2"
+                            title="Abrir o provisionamento já com este equipamento selecionado"
+                          >
+                            <Wrench className="size-3" aria-hidden /> Cadastrar rastreador
+                            (provisionamento)
+                          </Link>
+                        )}
+                      </div>
+                    </div>
                   )}
                 </li>
               );

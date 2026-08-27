@@ -23,13 +23,19 @@ export const Route = createFileRoute("/provisionamento")({
     ],
   }),
   component: Provisionamento,
+  // Vindo do cadastro da frota: /provisionamento?equipamento=<id> ja abre com
+  // o equipamento certo selecionado.
+  validateSearch: (s: Record<string, unknown>) => ({
+    ...(typeof s["equipamento"] === "string" ? { equipamento: s["equipamento"] } : {}),
+  }),
 });
 
 function Provisionamento() {
   const catalogo = useCatalogo();
   const motor = useMotor();
+  const busca = Route.useSearch();
   const [deviceId, setDeviceId] = useState("");
-  const [equipamentoId, setEquipamentoId] = useState("");
+  const [equipamentoId, setEquipamentoId] = useState(busca.equipamento ?? "");
   const [apelido, setApelido] = useState("");
   const [firmware, setFirmware] = useState("REV J");
   const [intervalo, setIntervalo] = useState(10);
