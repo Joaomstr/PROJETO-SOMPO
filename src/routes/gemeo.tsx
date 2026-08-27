@@ -1,5 +1,5 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
-import { lazy, Suspense, useEffect, useMemo, useState } from "react";
+import { lazy, Suspense, useEffect, useMemo, useRef, useState } from "react";
 import { Boxes, Crosshair, RefreshCw, Sun } from "lucide-react";
 import { useCatalogo, useEscopo, useEstado } from "@/app/estado";
 import { Shell, Cabecalho } from "@/componentes/layout";
@@ -41,6 +41,17 @@ function GemeoDigital() {
   const [seguindo, setSeguindo] = useState<string | null>(null);
   const [hora, setHora] = useState(14);
   const [enquadrarEm, setEnquadrarEm] = useState(0);
+  /** "Relevo ajustado por N medições da máquina" — o selo do gêmeo fiel. */
+  const [ajusteRelevo, setAjusteRelevo] = useState<string | null>(null);
+  /** A grade CRUA do banco: o refino parte sempre dela, nunca de si mesmo. */
+  const baseRelevo = useRef<{
+    alturas: Float32Array;
+    res: number;
+    ladoM: number;
+    cotaMediaM: number;
+    rotulo: string;
+  } | null>(null);
+  const medicoesUsadas = useRef(0);
 
   // A unidade da sessão é o padrão; a troca aqui é local, para comparar
   // unidades sem mexer no escopo do resto do portal.
@@ -70,11 +81,21 @@ function GemeoDigital() {
         if (!vivo || r.degradado || !r.grade) return;
         const { base64ParaAlturas } = await import("@/dominio/campo3d/mde");
         const grade = r.grade;
+        const alturasBanco = base64ParaAlturas(grade.alturasB64);
+        baseRelevo.current = {
+          alturas: alturasBanco,
+          res: grade.res,
+          ladoM: grade.ladoM,
+          cotaMediaM: grade.cotaMediaM,
+          rotulo: grade.rotulo,
+        };
+        medicoesUsadas.current = 0;
+        setAjusteRelevo(null);
         terreno.definirGradeReal({
           fonte: "mde",
           lado: grade.ladoM,
           res: grade.res,
-          alturas: base64ParaAlturas(grade.alturasB64),
+          alturas: alturasBanco,
           rotulo: grade.rotulo,
         });
         void (async () => {
@@ -114,6 +135,67 @@ function GemeoDigital() {
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [fazendaId, areaHaTerreno]);
+
+  /**
+   * RELEVO MEDIDO PELA MÁQUINA — a ideia do operador virou laço: cada pacote
+   * REAL traz a altitude do GPS, e por onde o trator passa o relevo do gêmeo
+   * é corrigido para o que a máquina mediu (viés de GPS removido pela
+   * mediana, picos descartados, correção morrendo longe do rastro —
+   * `relevo-medido.ts`). Reprocessa a cada 10 medições novas, sempre a
+   * partir da grade crua do banco.
+   */
+  useEffect(() => {
+    const base = baseRelevo.current;
+    if (!base || !fazendaTerreno) return;
+    const dispositivosDaFazenda = new Set(
+      catalogo.DISPOSITIVOS.filter((d) => d.fazendaId === fazendaId).map((d) => d.deviceId),
+    );
+    if (!dispositivosDaFazenda.size) return;
+    const reais = estado.telemetriaRecente.filter(
+      (t) =>
+        dispositivosDaFazenda.has(t.deviceId) &&
+        !t.simulado &&
+        t.fixValido &&
+        !t.posicaoFallback &&
+        Number.isFinite(t.altitudeM) &&
+        t.altitudeM !== 0,
+    );
+    if (reais.length < 8 || reais.length < medicoesUsadas.current + 10) return;
+    let vivo = true;
+    void (async () => {
+      const { latLonParaLocal } = await import("@/dominio/campo3d/sensores");
+      const { refinarGradePorMedicoes } = await import("@/dominio/campo3d/relevo-medido");
+      const terreno = await import("@/dominio/campo3d/terreno");
+      if (!vivo) return;
+      const medicoes = reais.map((t) => {
+        const pLocal = latLonParaLocal(t.lat, t.lon, fazendaTerreno.lat, fazendaTerreno.lon);
+        return { x: pLocal.x, z: pLocal.z, altitudeM: t.altitudeM };
+      });
+      const r = refinarGradePorMedicoes(
+        base.alturas,
+        base.res,
+        base.ladoM,
+        base.cotaMediaM,
+        medicoes,
+      );
+      if (!r || !vivo) return;
+      medicoesUsadas.current = reais.length;
+      terreno.definirGradeReal({
+        fonte: "mde",
+        lado: base.ladoM,
+        res: base.res,
+        alturas: r.alturas,
+        rotulo: base.rotulo + ` · ajustado por ${r.pontosUsados} medições da máquina`,
+      });
+      setAjusteRelevo(
+        `relevo ajustado por ${r.pontosUsados} medições (até ${r.maiorAjusteM.toFixed(1)} m)`,
+      );
+    })();
+    return () => {
+      vivo = false;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [estado.telemetriaRecente, fazendaId, fazendaTerreno]);
 
   const fazendasVisiveis = useMemo(
     () => catalogo.FAZENDAS.filter((f) => escopo.permitidas.includes(f.id)),
@@ -158,6 +240,14 @@ function GemeoDigital() {
         acoes={
           <>
             {reais > 0 && <span className="selo selo-baixo">{reais} com dado real</span>}
+            {ajusteRelevo && (
+              <span
+                className="selo selo-baixo"
+                title="Onde a máquina passou, o relevo é o que o GPS dela mediu — viés removido pela mediana, picos descartados"
+              >
+                {ajusteRelevo}
+              </span>
+            )}
             {simulados > 0 && <span className="selo selo-simulado">{simulados} simulado(s)</span>}
             <Botao tamanho="sm" onClick={() => setEnquadrarEm(Date.now())}>
               <Crosshair className="size-3.5" aria-hidden /> Enquadrar frota
