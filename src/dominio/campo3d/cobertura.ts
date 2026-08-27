@@ -16,6 +16,7 @@
  * iz = res - 1 - r.
  */
 import type { CoberturaCampo, TexturaSatelite } from "./terreno";
+import type { DeteccaoIA } from "./cobertura-ia.functions";
 
 /** Jitter determinístico por célula — mesma floresta em toda sessão. */
 function hashCelula(ix: number, iz: number, semente: number): number {
@@ -219,4 +220,78 @@ export function montarCobertura(foto: TexturaSatelite, origem: string): Cobertur
     agua,
     origem,
   };
+}
+
+/* ------------------------------------------------------------------ */
+/* Mescla com as detecções da IA                                       */
+/* ------------------------------------------------------------------ */
+
+/**
+ * Aplica sobre a cobertura heurística o que a visão do modelo encontrou.
+ * As detecções chegam em frações da IMAGEM (origem noroeste, y para o sul) e
+ * viram metros locais aqui — a mesma conversão de eixos do classificador.
+ * A heurística permanece por baixo: a IA acrescenta e corrige, não recomeça.
+ */
+export function aplicarDeteccoesIA(
+  base: CoberturaCampo,
+  deteccoes: DeteccaoIA[],
+  origem: string,
+): CoberturaCampo {
+  const res = base.res;
+  const celulaM = base.celulaM;
+  const metade = base.ladoM / 2;
+  const classes = Uint8Array.from(base.classes);
+  const arvores = [...base.arvores];
+  const agua = [...base.agua];
+  const construcoes = [...base.construcoes];
+
+  const paraLocal = (cx: number, cy: number) => ({
+    x: -metade + cx * base.ladoM,
+    z: metade - cy * base.ladoM, // y da imagem cresce para o SUL
+  });
+
+  for (const d of deteccoes) {
+    const centro = paraLocal(d.cx, d.cy);
+    const larguraM = d.larguraFrac * base.ladoM;
+    const alturaM = d.alturaFrac * base.ladoM;
+
+    if (d.classe === "construcao") {
+      // Perto de uma já detectada (heurística ou IA anterior)? É a mesma.
+      const repetida = construcoes.some(
+        (c) => Math.hypot(c.x - centro.x, c.z - centro.z) < Math.max(10, larguraM),
+      );
+      if (!repetida) {
+        construcoes.push({
+          x: centro.x,
+          z: centro.z,
+          larguraM: Math.max(5, Math.min(40, larguraM)),
+          profundidadeM: Math.max(5, Math.min(40, alturaM)),
+        });
+      }
+      continue;
+    }
+
+    // Mata/água: pinta as células do retângulo que ainda estavam vazias.
+    const codigo = d.classe === "arvores" ? 1 : 3;
+    const ix0 = Math.max(0, Math.floor((centro.x - larguraM / 2 + metade) / celulaM));
+    const ix1 = Math.min(res - 1, Math.ceil((centro.x + larguraM / 2 + metade) / celulaM));
+    const iz0 = Math.max(0, Math.floor((centro.z - alturaM / 2 + metade) / celulaM));
+    const iz1 = Math.min(res - 1, Math.ceil((centro.z + alturaM / 2 + metade) / celulaM));
+    for (let iz = iz0; iz <= iz1; iz++) {
+      for (let ix = ix0; ix <= ix1; ix++) {
+        const i = iz * res + ix;
+        if (classes[i] !== 0) continue;
+        classes[i] = codigo;
+        const x = -metade + (ix + hashCelula(ix, iz, 21)) * celulaM;
+        const z = -metade + (iz + hashCelula(ix, iz, 22)) * celulaM;
+        if (codigo === 1 && arvores.length < ARVORES_MAXIMO) {
+          arvores.push({ x, z, escala: 0.8 + hashCelula(ix, iz, 23) * 0.9 });
+        } else if (codigo === 3 && agua.length < AGUA_MAXIMO) {
+          agua.push({ x: -metade + (ix + 0.5) * celulaM, z: -metade + (iz + 0.5) * celulaM });
+        }
+      }
+    }
+  }
+
+  return { ...base, classes, arvores, agua, construcoes, origem };
 }

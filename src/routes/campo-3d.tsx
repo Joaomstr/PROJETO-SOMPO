@@ -44,6 +44,14 @@ import {
   ladoDaArea,
   temAguaConhecida,
   voltarAoProcedural,
+  definirExageroRelevo,
+  exageroRelevo,
+  definirFotoVisivel,
+  fotoVisivel,
+  temTexturaSatelite,
+  texturaSateliteMesmoOculta,
+  coberturaCampo,
+  definirCobertura,
 } from "@/dominio/campo3d/terreno";
 import {
   obterGradeTerreno,
@@ -172,6 +180,49 @@ function Campo3D() {
   const [mdeAviso, setMdeAviso] = useState<string | null>(null);
   const [mdeInfo, setMdeInfo] = useState<string | null>(null);
   const arquivoRef = useRef<HTMLInputElement>(null);
+  const [iaOcupado, setIaOcupado] = useState(false);
+  const [iaInfo, setIaInfo] = useState<string | null>(null);
+  const [iaErro, setIaErro] = useState<string | null>(null);
+
+  /** Claude olha a imagem de satélite e acrescenta o que a cor não pegou. */
+  const refinarComIA = async () => {
+    const foto = texturaSateliteMesmoOculta();
+    if (!foto) return;
+    setIaOcupado(true);
+    setIaErro(null);
+    setIaInfo(null);
+    try {
+      const { refinarCoberturaIA } = await import("@/dominio/campo3d/cobertura-ia.functions");
+      const r = await refinarCoberturaIA({
+        data: { imagemDataUrl: foto.dataUrl, ladoM: foto.ladoM },
+      });
+      if (r.degradado) {
+        setIaErro(r.detalhe ?? "O refino por IA não respondeu.");
+        return;
+      }
+      const { montarCobertura, aplicarDeteccoesIA } = await import("@/dominio/campo3d/cobertura");
+      const base = coberturaCampo() ?? montarCobertura(foto, "satélite");
+      if (!base) {
+        setIaErro("A imagem não trouxe a amostra de classificação — refaça o upload.");
+        return;
+      }
+      const nova = aplicarDeteccoesIA(base, r.deteccoes, `satélite + ${r.modelo}`);
+      definirCobertura(nova);
+      setReiniciarEm(Date.now());
+      const c = r.deteccoes.filter((d) => d.classe === "construcao").length;
+      const m = r.deteccoes.filter((d) => d.classe === "arvores").length;
+      const a = r.deteccoes.filter((d) => d.classe === "agua").length;
+      setIaInfo(
+        `${r.modelo}: ${r.deteccoes.length} detecção(ões) — ${c} construção(ões), ` +
+          `${m} mancha(s) de mata, ${a} de água. Cena: ${nova.construcoes.length} construções, ` +
+          `${nova.arvores.length} árvores.`,
+      );
+    } catch (e) {
+      setIaErro(e instanceof Error ? e.message : "Falha no refino por IA.");
+    } finally {
+      setIaOcupado(false);
+    }
+  };
 
   const [veiculo, setVeiculo] = useState<EstadoVeiculo>(() => criarEstadoVeiculo());
   const [sensores, setSensores] = useState<EstadoSensores>(SENSORES_INICIAIS);
@@ -837,6 +888,62 @@ function Campo3D() {
                 <Campo rotulo="Amostras" valor={`${grade.res}×${grade.res}`} mono />
               </div>
             </div>
+
+            {grade.fonte === "mde" && (
+              <div className="mt-2 space-y-1.5 rounded-md border border-linha bg-superficie p-2">
+                <div className="flex flex-wrap items-center gap-1.5 text-[11px]">
+                  <span className="text-muted-foreground">Relevo:</span>
+                  {[1, 1.5, 2, 3].map((f) => (
+                    <button
+                      key={f}
+                      onClick={() => {
+                        definirExageroRelevo(f);
+                        setReiniciarEm(Date.now());
+                      }}
+                      className={`selo ${exageroRelevo() === f ? "selo-ia" : "selo-neutro"}`}
+                      title="Exagero vertical — a física acompanha: a inclinação sentida muda junto"
+                    >
+                      {String(f).replace(".", ",")}×
+                    </button>
+                  ))}
+                  <span className="text-muted-foreground">
+                    (o dado de ~30 m suaviza morro pequeno; o exagero devolve a leitura — e a física
+                    acompanha)
+                  </span>
+                </div>
+                {temTexturaSatelite() && (
+                  <div className="flex flex-wrap items-center gap-1.5 text-[11px]">
+                    <span className="text-muted-foreground">Chão:</span>
+                    <button
+                      onClick={() => definirFotoVisivel(true)}
+                      className={`selo ${fotoVisivel() ? "selo-ia" : "selo-neutro"}`}
+                    >
+                      foto de satélite
+                    </button>
+                    <button
+                      onClick={() => definirFotoVisivel(false)}
+                      className={`selo ${!fotoVisivel() ? "selo-ia" : "selo-neutro"}`}
+                    >
+                      pintura por zonas
+                    </button>
+                    <button
+                      onClick={() => void refinarComIA()}
+                      disabled={iaOcupado}
+                      className="selo selo-simulado"
+                      title="Claude analisa a imagem de satélite e acrescenta o que a heurística de cor perdeu"
+                    >
+                      {iaOcupado ? "analisando a imagem…" : "Refinar 3D com IA (Anthropic)"}
+                    </button>
+                  </div>
+                )}
+                {iaInfo && (
+                  <p className="numero rounded border border-linha bg-painel px-2 py-1 text-[10px] text-muted-foreground">
+                    {iaInfo}
+                  </p>
+                )}
+                {iaErro && <p className="text-[10px] text-risco-moderado">{iaErro}</p>}
+              </div>
+            )}
 
             {catalogo.FAZENDAS.length > 0 ? (
               <label className="mt-2 block text-[11px] text-muted-foreground">

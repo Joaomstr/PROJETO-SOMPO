@@ -539,7 +539,7 @@ export function alturaEm(x: number, z: number): number {
   if (ix < 0 || iz < 0 || ix >= RES - 1 || iz >= RES - 1) {
     const cx = Math.max(0, Math.min(RES - 1, ix));
     const cz = Math.max(0, Math.min(RES - 1, iz));
-    return g[cz * RES + cx]!;
+    return g[cz * RES + cx]! * fatorExagero;
   }
   const tx = fx - ix;
   const tz = fz - iz;
@@ -547,7 +547,33 @@ export function alturaEm(x: number, z: number): number {
   const h10 = g[iz * RES + ix + 1]!;
   const h01 = g[(iz + 1) * RES + ix]!;
   const h11 = g[(iz + 1) * RES + ix + 1]!;
-  return (h00 * (1 - tx) + h10 * tx) * (1 - tz) + (h01 * (1 - tx) + h11 * tx) * tz;
+  // Multiplicar por 1 é exato em IEEE-754: com exagero desligado, o número é
+  // bit a bit o de sempre — a regra dura do procedural continua valendo.
+  return ((h00 * (1 - tx) + h10 * tx) * (1 - tz) + (h01 * (1 - tx) + h11 * tx) * tz) * fatorExagero;
+}
+
+/* ------------------------------------------------------------------ */
+/* Exagero vertical                                                    */
+/* ------------------------------------------------------------------ */
+
+/**
+ * Exagero VERTICAL do relevo — recurso clássico de visualização de terreno
+ * (todo GIS tem), para o morro que o dado de ~30 m suaviza voltar a parecer
+ * morro. Aplica-se na única fonte de altura, então A FÍSICA ACOMPANHA: com
+ * 2×, a inclinação que o trator sente e o MPU6050 mede também dobra — a tela
+ * avisa isso. Padrão 1× = dado cru.
+ */
+let fatorExagero = 1;
+
+export function definirExageroRelevo(fator: number): void {
+  const v = Math.max(1, Math.min(3, fator));
+  if (v === fatorExagero) return;
+  fatorExagero = v;
+  notificar();
+}
+
+export function exageroRelevo(): number {
+  return fatorExagero;
 }
 
 /**
@@ -1109,6 +1135,7 @@ export interface TexturaSatelite {
 }
 
 let texturaSateliteAtual: TexturaSatelite | null = null;
+let texturaVisivel = true;
 
 /**
  * Define (ou limpa) a imagem de satélite. `avisar: false` segura a
@@ -1117,12 +1144,40 @@ let texturaSateliteAtual: TexturaSatelite | null = null;
  */
 export function definirTexturaSatelite(t: TexturaSatelite | null, avisar = true): void {
   texturaSateliteAtual = t;
+  if (t) texturaVisivel = true;
   if (avisar) notificar();
+}
+
+/**
+ * Liga/desliga a FOTO sem perder a imagem baixada: com ela desligada o chão
+ * volta à pintura por zonas, e religar não custa nenhum tile novo. As
+ * árvores/construções detectadas não dependem disto.
+ */
+export function definirFotoVisivel(visivel: boolean): void {
+  if (texturaVisivel === visivel) return;
+  texturaVisivel = visivel;
+  notificar();
+}
+
+export function fotoVisivel(): boolean {
+  return texturaVisivel;
+}
+
+/** A textura mesmo quando oculta — para o refino por IA reusar a imagem. */
+export function texturaSateliteMesmoOculta(): TexturaSatelite | null {
+  if (!texturaSateliteAtual) return null;
+  if (Math.abs(texturaSateliteAtual.ladoM - LADO) > 1) return null;
+  return texturaSateliteAtual;
+}
+
+/** A textura ainda existe (mesmo oculta)? Para a tela saber se o toggle cabe. */
+export function temTexturaSatelite(): boolean {
+  return texturaSateliteAtual != null && Math.abs(texturaSateliteAtual.ladoM - LADO) <= 1;
 }
 
 /** Imagem de satélite em uso, se cobrir o lado atual do campo. */
 export function texturaSatelite(): TexturaSatelite | null {
-  if (!texturaSateliteAtual) return null;
+  if (!texturaSateliteAtual || !texturaVisivel) return null;
   // Lado divergente = imagem de outro recorte; melhor chão liso que chão errado.
   if (Math.abs(texturaSateliteAtual.ladoM - LADO) > 1) return null;
   return texturaSateliteAtual;
