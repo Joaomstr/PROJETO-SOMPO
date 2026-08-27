@@ -15,7 +15,7 @@
  * CONVENÇÃO DE COORDENADAS
  * As máquinas são desenhadas com Y = 0 no chão e +Z para a frente (a mesma
  * frente que o veículo de raycast usa, `indexForwardAxis: 2`). No fim da
- * montagem tudo desce `alturaCgM`, porque o cannon põe o centro de massa na
+ * montagem tudo desce `alturaCgM`, porque a física põe o centro de massa na
  * ORIGEM do corpo: é essa altura que decide em que inclinação a máquina tomba.
  *
  * As especificações não são inventadas. Massa, entre-eixos, potência e raio de
@@ -269,7 +269,7 @@ function interiorCabine(alturaPiso: number): { grupo: THREE.Group; volante: THRE
 /**
  * Fecha a montagem.
  *
- * Desce tudo `alturaCgM` para que a origem do modelo — que é onde o cannon
+ * Desce tudo `alturaCgM` para que a origem do modelo — que é onde a física
  * coloca o centro de massa — fique na altura real do centro de gravidade.
  */
 function finalizar(
@@ -403,7 +403,10 @@ export function montarTrator(): ModeloMaquina {
       rpmCorte: 2600,
       torqueMaxNm: 310,
     },
-    marchas: [-90, 0, 180, 110, 68, 42, 26, 16],
+    // Relações totais motor→roda. A última define a velocidade de transporte:
+    // 22 dá 33 km/h a 2200 rpm com roda de 0,87 m, que é a faixa de um trator
+    // utilitário de 75 cv. Antes era 16 — 45 km/h, velocidade de picape.
+    marchas: [-90, 0, 180, 110, 68, 42, 26, 22],
     estercoMaxRad: 0.62,
     alturaCgM: 1.02,
     suspensao: {
@@ -554,7 +557,9 @@ export function montarColheitadeira(): ModeloMaquina {
       rpmCorte: 2400,
       torqueMaxNm: 1150,
     },
-    marchas: [-90, 0, 200, 110, 60, 34, 25],
+    // Colheitadeira anda pouco em estrada: 25 km/h no topo, com a penúltima
+    // marcha em 19. Antes o topo era 33 km/h, rápido demais para 12,4 t.
+    marchas: [-90, 0, 200, 110, 60, 44, 35],
     estercoMaxRad: 0.72,
     alturaCgM: 1.72,
     suspensao: {
@@ -681,7 +686,9 @@ export function montarPulverizador(): ModeloMaquina {
       rpmCorte: 2500,
       torqueMaxNm: 720,
     },
-    marchas: [-80, 0, 180, 105, 60, 34, 17],
+    // Pulverizador autopropelido é a máquina rápida do pátio: 39 km/h de topo.
+    // Antes eram 50 km/h, o que só existe em veículo de estrada.
+    marchas: [-80, 0, 180, 105, 60, 34, 22],
     estercoMaxRad: 0.68,
     alturaCgM: 1.95,
     suspensao: {
@@ -801,7 +808,8 @@ export function montarCarregadeira(): ModeloMaquina {
       rpmCorte: 2450,
       torqueMaxNm: 560,
     },
-    marchas: [-70, 0, 160, 90, 45, 24, 14],
+    // Pá carregadeira: 37 km/h de deslocamento. Antes eram 45 km/h.
+    marchas: [-70, 0, 160, 90, 45, 24, 18],
     estercoMaxRad: 0.75,
     alturaCgM: 1.1,
     suspensao: {

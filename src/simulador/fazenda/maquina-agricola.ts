@@ -1,5 +1,5 @@
 import * as THREE from "three";
-import * as CANNON from "cannon-es";
+import { Body, Quaternion, Vec3 } from "../sketchbook/physics/motor";
 import { Car } from "../sketchbook/vehicles/Car";
 import { Vehicle } from "../sketchbook/vehicles/Vehicle";
 import type { World } from "../sketchbook/world/World";
@@ -10,9 +10,23 @@ import {
   fracaoTorque,
   type EstadoVeiculo,
 } from "@/dominio/campo3d/veiculo";
+import { SpringSimulator } from "../sketchbook/physics/spring_simulation/SpringSimulator";
 import type { ModeloMaquina } from "./maquinas";
 
 const G = 9.80665;
+
+/**
+ * Coeficiente de aderência máximo de um pneu agrícola em piso firme e seco.
+ * É o teto do que o solo devolve — acima disso a roda só gira em falso.
+ */
+const ATRITO_MAX_PNEU = 0.9;
+
+/**
+ * Profundidade que a máquina vadeia sem morrer, como fração do raio da roda.
+ * Meia roda é o limite prático de um trator sem snorkel: acima disso a água
+ * chega à admissão de ar, à embreagem e ao escapamento, e o diesel para.
+ */
+const PROFUNDIDADE_VADEAVEL = 0.5;
 
 /**
  * Máquina agrícola dirigível — o `Car` do Sketchbook, especializado.
@@ -49,12 +63,16 @@ export class MaquinaAgricola extends Car {
   private luzesLigadas = false;
   /** Teto de impulso do freio de serviço pedido pelo operador (N·s por roda). */
   private freioComandadoNs = 0;
-  private velocidadeAnterior = new CANNON.Vec3();
+  private velocidadeAnterior = new Vec3();
   private aceleracaoFiltrada = new THREE.Vector3(0, G, 0);
   private tempoTombado = 0;
   private patinagemAtual = 0;
   private cargaAtual = 0;
   private rpmAtual: number;
+  /** Arrasto do solo aplicado ao chassi no ultimo passo (N). */
+  arrastoDoSoloN = 0;
+  /** Motor parado por agua na admissao. */
+  motorAfogado = false;
 
   constructor(modelo: ModeloMaquina) {
     super(modelo);
@@ -64,9 +82,10 @@ export class MaquinaAgricola extends Car {
     this.raioRoda = 0.5;
 
     /* ---- massa real ---- */
-    // O `Vehicle` nasce com 50 kg. A força da suspensão do cannon é
-    // multiplicada pela massa do chassi, então sem corrigir isto a máquina
-    // afunda no chão e o tombamento nunca acontece na inclinação certa.
+    // O `Vehicle` nasce com 50 kg. A força da suspensão do veículo de raycast
+    // é multiplicada pela massa do chassi — no Bullet, no motor anterior e no
+    // Rapier igualmente (medido) —, então sem corrigir isto a máquina afunda
+    // no chão e o tombamento nunca acontece na inclinação certa.
     this.collision.mass = esp.massaKg;
     this.collision.updateMassProperties();
     this.collision.angularDamping = 0.12;
@@ -93,11 +112,9 @@ export class MaquinaAgricola extends Car {
       info.dampingRelaxation = s.amortRelaxamento;
       info.frictionSlip = s.atritoBase;
       info.rollInfluence = s.influenciaRolagem;
-      // O padrão do cannon são 6 kN — menos que o peso de UMA roda desta
-      // máquina. Sem levantar o teto o chassi encosta no chão.
+      // O padrão do motor de raycast são 6 kN — menos que o peso de UMA roda
+      // desta máquina. Sem levantar o teto o chassi encosta no chão.
       info.maxSuspensionForce = 1e7;
-      info.useCustomSlidingRotationalSpeed = true;
-      info.customSlidingRotationalSpeed = -30;
       // O ponto de ancoragem tem que ficar acima do centro da roda pelo curso
       // de repouso; o valor fixo do Sketchbook era para um carro pequeno.
       info.chassisConnectionPointLocal.set(
@@ -120,14 +137,65 @@ export class MaquinaAgricola extends Car {
     }
     this.gearsMaxSpeeds = tabela;
     this.maxGears = esp.marchas.length - 2;
-    // Força de tração. O `Car` divide por marcha, então este é o valor da 1ª —
-    // e é a última marcha que manda no dimensionamento: nela a força cai para
-    // `engineForce / maxGears` e ainda precisa vencer a resistência ao
-    // rolamento, que num solo agrícola já custa ~0,055 × peso (perto de 1,8 kN
-    // num trator de 3,4 t). Com o valor antigo a última marcha empatava com o
-    // arrasto e a máquina simplesmente não ganhava velocidade.
-    this.engineForce = esp.massaKg * 9;
+
+    /* ---- força de tração ---- */
+    /*
+     * O `Car` divide a força pela marcha, então este número é o da 1ª. Ele
+     * deixou de ser um múltiplo arbitrário da massa (`massaKg × 9`) e passou a
+     * sair das duas coisas que de fato limitam um trator:
+     *
+     *   TORQUE — o que o motor entrega na roda na primeira relação:
+     *            τ_motor × relação ÷ raio da roda.
+     *   ADERÊNCIA — o que o pneu consegue transmitir ao solo antes de girar em
+     *            falso: μ × peso. Nenhuma máquina puxa mais do que isso, por
+     *            mais motor que tenha; é justamente por isso que trator leva
+     *            lastro e roda com pneu largo.
+     *
+     * Em todas as máquinas do catálogo é a ADERÊNCIA que manda (o trator de
+     * 75 cv teria 64 kN de torque na 1ª contra 30 kN de aderência), o que
+     * mantém a calibração praticamente onde estava — mas agora por um motivo
+     * físico, e não por um fator de ajuste.
+     */
+    const forcaDeTorque = (esp.motor.torqueMaxNm * Math.abs(esp.marchas[2] ?? 100)) / this.raioRoda;
+    const forcaDeAderencia = esp.massaKg * G * ATRITO_MAX_PNEU;
+    this.engineForce = Math.min(forcaDeTorque, forcaDeAderencia);
+
+    /* ---- direção ---- */
     this.maxSteerVal = esp.estercoMaxRad;
+    /*
+     * Máquina agrícola não vira como carro. Duas mudanças, ambas para o lado
+     * de menos agilidade:
+     *
+     *  - a mola do esterçamento fica MAIS PESADA e MAIS AMORTECIDA (o `Car`
+     *    usa massa 10 / amortecimento 0,6). Direção hidrostática de trator
+     *    leva perto de meio segundo entre o comando e a roda no ângulo, não
+     *    dois décimos;
+     *  - o esterço encolhe MAIS DEPRESSA com a velocidade. O `Car` corta o
+     *    ângulo por `velocidade × 0,3`; aqui o fator é maior, então em
+     *    velocidade de transporte sobra uma fração do ângulo de manobra. É o
+     *    que impede a máquina de 3,4 t com centro de gravidade alto de fazer
+     *    uma curva de 35° a 30 km/h — que, na vida real, é como ela tomba.
+     */
+    this.steeringSimulator = new SpringSimulator(60, 22, 0.78);
+    this.fatorEstercoVelocidade = 0.55;
+
+    /* ---- histerese do câmbio ---- */
+    /*
+     * O `Car` reduz assim que a marcha fica 20 % "longa" para a velocidade
+     * (`limiteReducao = 1,2`). Isso é apertado demais para uma máquina pesada
+     * sob carga, e a conta mostra por quê: quando a máquina sobe de marcha,
+     * ela está por definição na velocidade de topo da marcha anterior — o que
+     * dá exatamente 1,0 na marcha nova. Aí vêm os 0,2 s de troca, em que a
+     * força é ZERO; numa rampa de 17° a gravidade tira 0,6 m/s nesse intervalo,
+     * o fator passa de 1,2 e o câmbio reduz. Reduzir custa outros 0,2 s de
+     * força zero, e o ciclo se realimenta: medido, o trator ficava preso a
+     * 3,5 km/h na encosta, subindo e descendo de marcha indefinidamente.
+     *
+     * Com 2,2 a marcha só cai quando a velocidade realmente desabou, que é
+     * como um trator é dirigido: segura a marcha e deixa o motor "puxar
+     * embaixo" em vez de caçar relação.
+     */
+    this.limiteReducao = 1.8;
   }
 
   /* ------------------------------------------------------------------ */
@@ -164,11 +232,26 @@ export class MaquinaAgricola extends Car {
    * É o gancho que o Sketchbook já usava para o esterçamento; aqui ele ganha o
    * terreno. Sem isso, lama e terra firme seriam a mesma coisa.
    */
-  public override physicsPreStep(body: CANNON.Body, car: Car): void {
+  public override physicsPreStep(body: Body, car: Car): void {
     super.physicsPreStep(body, car);
 
     const esp = this.modelo.especificacao;
     const dt = this.world?.physicsFrameTime ?? 1 / 60;
+    let arrastoSobTracaoN = 0;
+
+    /* ---- água ---- */
+    const fundo = body.position.y - esp.alturaCgM;
+    const dentroDagua = distanciaAguaM(body.position.x, body.position.z) <= 0.5;
+    const submerso = dentroDagua ? Math.max(0, NIVEL_AGUA - fundo) : 0;
+    /*
+     * MOTOR AFOGADO. Faltava a consequência mais óbvia de entrar na água: o
+     * motor MORRE. Um diesel aspira ar por uma tomada baixa; passada a meia
+     * roda, entra água no lugar de ar e o motor para — não desacelera, para.
+     * Sem isso o modelo produzia a cena que a bancada flagrou: o trator
+     * descendo o leito do córrego a 9 km/h com 6,7 m de água por cima,
+     * trocando marcha normalmente.
+     */
+    this.motorAfogado = submerso > this.raioRoda * PROFUNDIDADE_VADEAVEL;
 
     for (const info of this.rayCastVehicle.wheelInfos) {
       const contato = info.raycastResult.hitPointWorld;
@@ -180,12 +263,17 @@ export class MaquinaAgricola extends Car {
 
       /*
        * Resistência ao rolamento: o solo cobra torque só para atravessar.
-       * No cannon o freio é um TETO DE IMPULSO, por isso a força vira F·dt.
+       *
+       * O freio é um TETO DE IMPULSO, por isso a força vira F·dt. Isso não
+       * mudou com o Rapier — a documentação dele diz "maximum amount of
+       * braking impulse", e a medição confirmou: é a mesma grandeza do Bullet
+       * e do motor anterior, N·s por roda e por passo.
        *
        * Este valor é ATRIBUÍDO a cada passo, nunca acumulado. A primeira
        * versão fazia `if (info.brake < arrasto) info.brake = arrasto`, e como
-       * nada no cannon nem no Sketchbook zera `brake` entre quadros, o campo
-       * virava uma catraca: guardava o maior arrasto já visto e nunca descia.
+       * nada no motor de física nem no Sketchbook zera `brake` entre quadros,
+       * o campo virava uma catraca: guardava o maior arrasto já visto e nunca
+       * descia.
        * O pico vinha do próprio nascimento da máquina — a tela a solta meio
        * metro acima do solo, a suspensão encaixa um transiente de ~44 kN numa
        * roda só, e o trator passava o resto da sessão arrastando 9,6 kN em vez
@@ -195,21 +283,46 @@ export class MaquinaAgricola extends Car {
        * realimentava a perda. Em 30 s de acelerador a fundo o trator fazia
        * 2,5 km/h com 57 subidas e 56 descidas de marcha.
        */
-      const arrasto = rolamentoEm(x, z) * info.suspensionForce * dt;
-      info.brake = this.freioComandadoNs + arrasto;
+      const arrastoN = rolamentoEm(x, z) * info.suspensionForce;
+      info.brake = this.freioComandadoNs + arrastoN * dt;
+      if (info.engineForce !== 0) arrastoSobTracaoN += arrastoN;
     }
 
-    /* ---- água ---- */
-    const fundo = body.position.y - esp.alturaCgM;
-    const dentroDagua = distanciaAguaM(body.position.x, body.position.z) <= 0.5;
-    const submerso = dentroDagua ? Math.max(0, NIVEL_AGUA - fundo) : 0;
+    /*
+     * ---- o solo cobra também quando o motor puxa ----
+     *
+     * O veículo de raycast do Bullet — e portanto o do motor anterior e o do
+     * Rapier — IGNORA o freio da roda enquanto há força de tração nela: ou o
+     * motor manda, ou o atrito de rolamento manda, nunca os dois. Consequência
+     * prática: a resistência do solo desaparecia exatamente quando ela mais
+     * importa, com o acelerador pisado. A várzea encharcada, que cobra cinco
+     * vezes o que a estrada cobra, ficava tão barata quanto ela.
+     *
+     * Isso passava despercebido porque o câmbio, sob carga, trocava de marcha
+     * o tempo todo, e nos 0,2 s de cada troca a força de tração é zero — aí o
+     * freio voltava a valer. Era um acidente segurando a máquina na lama, não
+     * física.
+     *
+     * A correção aplica o arrasto do solo como uma FORÇA no chassi, contrária
+     * ao movimento, só nas rodas que estão tracionando. Sem contagem dupla: a
+     * roda que traciona cobra por aqui, a que roda solta cobra pelo freio.
+     */
+    if (arrastoSobTracaoN > 0) {
+      const v = body.velocity;
+      const vh = Math.hypot(v.x, v.z);
+      if (vh > 0.05) {
+        body.applyForce(
+          new Vec3((-arrastoSobTracaoN * v.x) / vh, 0, (-arrastoSobTracaoN * v.z) / vh),
+        );
+      }
+    }
+    this.arrastoDoSoloN = arrastoSobTracaoN;
+
+    /* ---- empuxo e arrasto da água ---- */
     if (submerso > 0) {
       // Empuxo parcial e arrasto: a máquina não boia, ela perde o chão.
       const fracao = Math.min(1, submerso / 1.6);
-      body.applyForce(
-        new CANNON.Vec3(0, esp.massaKg * G * 0.55 * fracao, 0),
-        new CANNON.Vec3(0, 0, 0),
-      );
+      body.applyForce(new Vec3(0, esp.massaKg * G * 0.55 * fracao, 0), new Vec3(0, 0, 0));
       body.linearDamping = 0.01 + fracao * 0.65;
       body.angularDamping = 0.12 + fracao * 0.5;
     } else {
@@ -217,6 +330,17 @@ export class MaquinaAgricola extends Car {
       body.angularDamping = 0.12;
     }
     this.estado.submersoM = submerso;
+
+    // Motor morto e marcha engatada travam a transmissão: a roda não gira, e a
+    // máquina fica onde parou. Sem isto ela escorregava leito abaixo por
+    // minutos a fio — o veículo de raycast não tem atrito ESTÁTICO, então uma
+    // roda solta desce qualquer rampa se ninguém a segurar.
+    if (this.motorAfogado) {
+      for (const info of this.rayCastVehicle.wheelInfos) {
+        info.engineForce = 0;
+        info.brake = Math.max(info.brake, info.suspensionForce * info.frictionSlip * dt);
+      }
+    }
   }
 
   /* ------------------------------------------------------------------ */
@@ -236,10 +360,7 @@ export class MaquinaAgricola extends Car {
     e.arfagem = euler.x;
     e.rolagem = euler.z;
 
-    const angLocal = this.collision.vectorToLocalFrame(
-      this.collision.angularVelocity,
-      new CANNON.Vec3(),
-    );
+    const angLocal = this.collision.vectorToLocalFrame(this.collision.angularVelocity, new Vec3());
     e.velRolagem = angLocal.z;
     e.velArfagem = angLocal.x;
     e.velGuinada = angLocal.y;
@@ -252,9 +373,19 @@ export class MaquinaAgricola extends Car {
     e.vz = this.collision.velocity.z;
     e.velocidadeFrenteMs = this.speed;
 
-    /* ---- rodas ---- */
+    /*
+     * ---- rodas ----
+     *
+     * PATINAGEM. O motor de raycast anterior publicava `skidInfo` por roda —
+     * o fator do Bullet que diz quanto da força pedida ao pneu o solo não
+     * conseguiu devolver. O Rapier não expõe esse campo, então a ponte
+     * (`physics/motor.ts`) o reconstrói com a mesma conta, a partir da carga
+     * vertical, do atrito disponível e do impulso pedido, e publica já
+     * invertido em `info.patinagem`: 0 = agarrado, 1 = girando em falso —
+     * exatamente a convenção que `veiculo.ts` documenta.
+     */
     e.rodas.length = 0;
-    let piorAderencia = 1;
+    let piorPatinagem = 0;
     for (let i = 0; i < this.wheels.length; i++) {
       const roda = this.wheels[i]!;
       const info = this.rayCastVehicle.wheelInfos[roda.rayCastWheelInfoIndex]!;
@@ -271,7 +402,7 @@ export class MaquinaAgricola extends Car {
         velCompressao: -info.suspensionRelativeVelocity,
         cargaN: info.suspensionForce,
         omega: info.deltaRotation / Math.max(1e-6, timeStep),
-        slip: 1 - Math.min(1, info.skidInfo),
+        slip: Math.min(1, info.patinagem),
         deriva: 0,
         noChao,
         contatoX: info.raycastResult.hitPointWorld.x,
@@ -280,9 +411,9 @@ export class MaquinaAgricola extends Car {
         atrito: info.frictionSlip / Math.max(0.001, esp.suspensao.atritoBase),
         giro: info.rotation,
       });
-      if (roda.drive === "awd") piorAderencia = Math.min(piorAderencia, info.skidInfo);
+      if (roda.drive === "awd") piorPatinagem = Math.max(piorPatinagem, info.patinagem);
     }
-    this.patinagemAtual = 1 - piorAderencia;
+    this.patinagemAtual = Math.min(1, piorPatinagem);
     e.patinagem = this.patinagemAtual;
 
     /* ---- motor ---- */
@@ -291,12 +422,19 @@ export class MaquinaAgricola extends Car {
     const relacao = emRe ? esp.marchas[0]! : (esp.marchas[this.gear + 1] ?? esp.marchas[2]!);
     const rpmDaRoda =
       (Math.abs(this.speed) / this.raioRoda) * Math.abs(relacao) * (60 / (2 * Math.PI));
-    const acelerando = this.actions["throttle"]?.isPressed || this.actions["reverse"]?.isPressed;
-    const alvo = Math.max(esp.motor.rpmMinimo + (acelerando ? 350 : 0), rpmDaRoda);
+    // Com o motor afogado o acelerador não chega a lugar nenhum: é o que a
+    // telemetria tem que dizer, senão o pacote REV J afirma um motor que
+    // parou de existir.
+    const acelerando =
+      !this.motorAfogado &&
+      (this.actions["throttle"]?.isPressed || this.actions["reverse"]?.isPressed);
+    const alvo = this.motorAfogado
+      ? 0
+      : Math.max(esp.motor.rpmMinimo + (acelerando ? 350 : 0), rpmDaRoda);
     // O volante do motor tem inércia: a rotação persegue o alvo, não salta.
     this.rpmAtual = THREE.MathUtils.clamp(
       THREE.MathUtils.lerp(this.rpmAtual, alvo, Math.min(1, timeStep * 7)),
-      esp.motor.rpmMinimo,
+      this.motorAfogado ? 0 : esp.motor.rpmMinimo,
       esp.motor.rpmCorte,
     );
     e.rpm = this.rpmAtual;
@@ -323,7 +461,7 @@ export class MaquinaAgricola extends Car {
     // Força específica: aceleração do corpo MENOS gravidade, no referencial do
     // chassi. É o que um MPU6050 devolve — em repouso marca +1 g, não zero.
     if (timeStep > 1e-5) {
-      const dv = new CANNON.Vec3();
+      const dv = new Vec3();
       this.collision.velocity.vsub(this.velocidadeAnterior, dv);
       const especifica = new THREE.Vector3(
         dv.x / timeStep,
@@ -400,11 +538,20 @@ export class MaquinaAgricola extends Car {
 
   /** Recoloca a máquina em pé num ponto do campo. */
   reposicionar(x: number, y: number, z: number, guinada = 0): void {
-    const q = new CANNON.Quaternion().setFromEuler(0, guinada, 0);
+    const q = new Quaternion().setFromEuler(0, guinada, 0);
     this.collision.position.set(x, y, z);
+    // A pose de desenho é interpolada entre dois passos. Sem reescrever também
+    // o passo ANTERIOR, o primeiro quadro depois do reposicionamento sai a
+    // meio caminho entre o ponto novo e o antigo — e é essa pose que a
+    // telemetria publica como guinada e inclinação.
+    this.collision.previousPosition.set(x, y, z);
     this.collision.interpolatedPosition.set(x, y, z);
     this.collision.quaternion.copy(q);
+    this.collision.previousQuaternion.copy(q);
     this.collision.interpolatedQuaternion.copy(q);
+    // O `Car` volta a esta pose quando se vê de rodas para o ar e parado; se
+    // ela ficasse na do nascimento, desvirar também giraria a máquina.
+    this.collision.initQuaternion.copy(q);
     this.collision.velocity.setZero();
     this.collision.angularVelocity.setZero();
     this.collision.force.setZero();

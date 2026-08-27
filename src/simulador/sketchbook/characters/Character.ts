@@ -3,7 +3,8 @@
  * Codigo do Sketchbook (swift502, licenca MIT) — https://github.com/swift502/Sketchbook
  *
  * Este arquivo e de terceiros e foi trazido praticamente como esta. As unicas
- * mudancas sao as que o three.js 0.185 e o cannon-es exigem para compilar e
+ * mudancas sao as que o three.js 0.185 e o motor de fisica atual (Rapier,
+ * pela ponte em `physics/motor.ts`) exigem para compilar e
  * rodar; a logica e a original.
  *
  * A verificacao estrita de tipos esta desligada AQUI de proposito: o projeto
@@ -15,7 +16,7 @@
  * desta linha existir.
  */
 import * as THREE from 'three';
-import * as CANNON from 'cannon-es';
+import { Body, ResultadoRaio, Vec3 } from '../physics/motor';
 import * as Utils from '../core/FunctionLibrary';
 
 import { KeyBinding } from '../core/KeyBinding';
@@ -77,7 +78,7 @@ export class Character extends THREE.Object3D implements IWorldEntity
 	public characterCapsule: CapsuleCollider;
 	
 	// Ray casting
-	public rayResult: CANNON.RaycastResult = new CANNON.RaycastResult();
+	public rayResult: ResultadoRaio = new ResultadoRaio();
 	public rayHasHit: boolean = false;
 	public rayCastLength: number = 0.57;
 	public raySafeOffset: number = 0.03;
@@ -141,7 +142,7 @@ export class Character extends THREE.Object3D implements IWorldEntity
 		// Player Capsule
 		this.characterCapsule = new CapsuleCollider({
 			mass: 1,
-			position: new CANNON.Vec3(),
+			position: new THREE.Vector3(),
 			height: 0.5,
 			radius: 0.25,
 			segments: 8,
@@ -170,8 +171,8 @@ export class Character extends THREE.Object3D implements IWorldEntity
 		this.raycastBox.visible = false;
 
 		// Physics pre/post step callback bindings
-		this.characterCapsule.body.preStep = (body: CANNON.Body) => { this.physicsPreStep(body, this); };
-		this.characterCapsule.body.postStep = (body: CANNON.Body) => { this.physicsPostStep(body, this); };
+		this.characterCapsule.body.antesDoPasso = (body: Body) => { this.physicsPreStep(body, this); };
+		this.characterCapsule.body.depoisDoPasso = (body: Body) => { this.physicsPostStep(body, this); };
 
 		// States
 		this.setState(new Idle(this));
@@ -206,9 +207,9 @@ export class Character extends THREE.Object3D implements IWorldEntity
 	{
 		if (this.physicsEnabled)
 		{
-			this.characterCapsule.body.previousPosition = new CANNON.Vec3(x, y, z);
-			this.characterCapsule.body.position = new CANNON.Vec3(x, y, z);
-			this.characterCapsule.body.interpolatedPosition = new CANNON.Vec3(x, y, z);
+			this.characterCapsule.body.previousPosition = new Vec3(x, y, z);
+			this.characterCapsule.body.position = new Vec3(x, y, z);
+			this.characterCapsule.body.interpolatedPosition = new Vec3(x, y, z);
 		}
 		else
 		{
@@ -444,8 +445,8 @@ export class Character extends THREE.Object3D implements IWorldEntity
 			let newPos = new THREE.Vector3();
 			this.getWorldPosition(newPos);
 
-			this.characterCapsule.body.position.copy(Utils.cannonVector(newPos));
-			this.characterCapsule.body.interpolatedPosition.copy(Utils.cannonVector(newPos));
+			this.characterCapsule.body.position.copy(Utils.vetorFisico(newPos));
+			this.characterCapsule.body.interpolatedPosition.copy(Utils.vetorFisico(newPos));
 		}
 
 		this.updateMatrixWorld();
@@ -807,7 +808,7 @@ export class Character extends THREE.Object3D implements IWorldEntity
 		}
 	}
 
-	public physicsPreStep(body: CANNON.Body, character: Character): void
+	public physicsPreStep(body: Body, character: Character): void
 	{
 		character.feetRaycast();
 
@@ -833,8 +834,8 @@ export class Character extends THREE.Object3D implements IWorldEntity
 		// Player ray casting
 		// Create ray
 		let body = this.characterCapsule.body;
-		const start = new CANNON.Vec3(body.position.x, body.position.y, body.position.z);
-		const end = new CANNON.Vec3(body.position.x, body.position.y - this.rayCastLength - this.raySafeOffset, body.position.z);
+		const start = new Vec3(body.position.x, body.position.y, body.position.z);
+		const end = new Vec3(body.position.x, body.position.y - this.rayCastLength - this.raySafeOffset, body.position.z);
 		// Raycast options
 		const rayCastOptions = {
 			collisionFilterMask: CollisionGroups.Default,
@@ -844,7 +845,7 @@ export class Character extends THREE.Object3D implements IWorldEntity
 		this.rayHasHit = this.world.physicsWorld.raycastClosest(start, end, rayCastOptions, this.rayResult);
 	}
 
-	public physicsPostStep(body: CANNON.Body, character: Character): void
+	public physicsPostStep(body: Body, character: Character): void
 	{
 		// Get velocities
 		let simulatedVelocity = new THREE.Vector3(body.velocity.x, body.velocity.y, body.velocity.z);
@@ -886,7 +887,7 @@ export class Character extends THREE.Object3D implements IWorldEntity
 			// Move on top of moving objects
 			if (character.rayResult.body.mass > 0)
 			{
-				let pointVelocity = new CANNON.Vec3();
+				let pointVelocity = new Vec3();
 				character.rayResult.body.getVelocityAtWorldPoint(character.rayResult.hitPointWorld, pointVelocity);
 				newVelocity.add(Utils.threeVector(pointVelocity));
 			}
@@ -933,11 +934,11 @@ export class Character extends THREE.Object3D implements IWorldEntity
 				// Flatten velocity
 				body.velocity.y = 0;
 				let speed = Math.max(character.velocitySimulator.position.length() * 4, character.initJumpSpeed);
-				body.velocity = Utils.cannonVector(character.orientation.clone().multiplyScalar(speed));
+				body.velocity = Utils.vetorFisico(character.orientation.clone().multiplyScalar(speed));
 			}
 			else {
 				// Moving objects compensation
-				let add = new CANNON.Vec3();
+				let add = new Vec3();
 				character.rayResult.body.getVelocityAtWorldPoint(character.rayResult.hitPointWorld, add);
 				body.velocity.vsub(add, body.velocity);
 			}

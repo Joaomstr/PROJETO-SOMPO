@@ -3,7 +3,8 @@
  * Codigo do Sketchbook (swift502, licenca MIT) — https://github.com/swift502/Sketchbook
  *
  * Este arquivo e de terceiros e foi trazido praticamente como esta. As unicas
- * mudancas sao as que o three.js 0.185 e o cannon-es exigem para compilar e
+ * mudancas sao as que o three.js 0.185 e o motor de fisica atual (Rapier,
+ * pela ponte em `physics/motor.ts`) exigem para compilar e
  * rodar; a logica e a original.
  *
  * A verificacao estrita de tipos esta desligada AQUI de proposito: o projeto
@@ -15,7 +16,7 @@
  * desta linha existir.
  */
 import * as THREE from 'three';
-import * as CANNON from 'cannon-es';
+import { Quaternion, Vec3 } from '../physics/motor';
 import { SimulationFrame } from '../physics/spring_simulation/SimulationFrame';
 import { World } from '../world/World';
 import { Side } from '../enums/Side';
@@ -173,24 +174,24 @@ export function springV(source: THREE.Vector3, dest: THREE.Vector3, velocity: TH
 	source.add(velocity);
 }
 
-export function threeVector(vec: CANNON.Vec3): THREE.Vector3
+export function threeVector(vec: Vec3): THREE.Vector3
 {
 	return new THREE.Vector3(vec.x, vec.y, vec.z);
 }
 
-export function cannonVector(vec: THREE.Vector3): CANNON.Vec3
+export function vetorFisico(vec: THREE.Vector3): Vec3
 {
-	return new CANNON.Vec3(vec.x, vec.y, vec.z);
+	return new Vec3(vec.x, vec.y, vec.z);
 }
 
-export function threeQuat(quat: CANNON.Quaternion): THREE.Quaternion
+export function threeQuat(quat: Quaternion): THREE.Quaternion
 {
 	return new THREE.Quaternion(quat.x, quat.y, quat.z, quat.w);
 }
 
-export function cannonQuat(quat: THREE.Quaternion): CANNON.Quaternion
+export function quaternioFisico(quat: THREE.Quaternion): Quaternion
 {
-	return new CANNON.Quaternion(quat.x, quat.y, quat.z, quat.w);
+	return new Quaternion(quat.x, quat.y, quat.z, quat.w);
 }
 
 export function setupMeshProperties(child: any): void

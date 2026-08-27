@@ -2,18 +2,18 @@
  * Bancada de ensaio: roda o simulador DE VERDADE, sem navegador.
  *
  * POR QUE ISTO EXISTE
- * A física do campo 3D não é mais nossa: é o motor portado do Sketchbook
- * (three.js + cannon-es) dirigindo uma `MaquinaAgricola` sobre a fazenda de
- * `cenario.ts`. Um banco de provas que reimplementasse esse laço estaria
- * testando a reimplementação, não o produto — e passaria verde enquanto a
- * telemetria real saía errada. Então a bancada não imita o simulador: ela
- * monta o mesmo mundo, a mesma máquina e o mesmo terreno de colisão que a
- * tela monta, e roda o mesmo laço de quadro.
+ * A física do campo 3D não é nossa: é o motor portado do Sketchbook (three.js
+ * + Rapier) dirigindo uma `MaquinaAgricola` sobre a fazenda de `cenario.ts`.
+ * Um banco de provas que reimplementasse esse laço estaria testando a
+ * reimplementação, não o produto — e passaria verde enquanto a telemetria real
+ * saía errada. Então a bancada não imita o simulador: ela monta o mesmo mundo,
+ * a mesma máquina e o mesmo terreno de colisão que a tela monta, e roda o
+ * mesmo laço de quadro.
  *
  * O QUE PRECISOU SER CONTORNADO, E POR QUÊ
  * O `World` do Sketchbook mistura duas coisas no construtor: o desenho
  * (renderizador WebGL, composer, câmera, gerenciador de entrada, observador de
- * redimensionamento) e a física (mundo do cannon, passo fixo, laço). Sob o Bun
+ * redimensionamento) e a física (mundo do Rapier, passo fixo, laço). Sob o Bun
  * não existe WebGL nem `document`, então o construtor é intransponível — mas
  * os MÉTODOS não dependem de nada disso. A bancada cria o objeto com
  * `Object.create(World.prototype)`, o que produz um `World` legítimo com todos
@@ -26,11 +26,16 @@
  * O que NÃO é exercitado aqui é só o que depende de pixel: sombras, pós-
  * processamento, câmera e entrada de teclado. Os comandos entram por
  * `triggerAction`, que é o mesmo método que o teclado chama.
+ *
+ * A CRIAÇÃO É ASSÍNCRONA, e não é escolha: o Rapier é WebAssembly e precisa
+ * de `await garantirFisica()` antes de qualquer corpo existir. É a mesma
+ * espera que a tela faz em `Simulador.criar`.
  */
 
 import * as THREE from "three";
-import * as CANNON from "cannon-es";
 import { World } from "../src/simulador/sketchbook/world/World";
+import { MundoFisico, Vec3 } from "../src/simulador/sketchbook/physics/motor";
+import { garantirFisica } from "../src/simulador/fisica";
 import { construirFazenda, type Fazenda } from "../src/simulador/fazenda/cenario";
 import { MaquinaAgricola } from "../src/simulador/fazenda/maquina-agricola";
 import { montarMaquina } from "../src/simulador/fazenda/maquinas";
@@ -105,19 +110,19 @@ export interface OpcoesBancada {
  * resto do anterior esconderia exatamente o tipo de defeito que a bancada
  * existe para pegar.
  */
-export function criarBancada(opcoes: OpcoesBancada = {}): Bancada {
+export async function criarBancada(opcoes: OpcoesBancada = {}): Promise<Bancada> {
+  // Sem isto nao existe corpo rigido nenhum: o Rapier e WebAssembly.
+  await garantirFisica();
+
   const mundo = Object.create(World.prototype) as World;
 
   /*
-   * Estes números são os do construtor do `World`. Não dá para reaproveitá-lo
-   * porque ele constrói o renderizador antes de chegar aqui; se algum dia
-   * mudarem lá, mudam aqui — é a única duplicação da bancada, e está toda
-   * neste bloco de propósito.
+   * Estes numeros sao os do construtor do `World`. Nao da para reaproveita-lo
+   * porque ele constroi o renderizador antes de chegar aqui; se algum dia
+   * mudarem la, mudam aqui — e a unica duplicacao da bancada, e esta toda
+   * neste bloco de proposito.
    */
-  const fisica = new CANNON.World({ gravity: new CANNON.Vec3(0, -9.81, 0) });
-  fisica.broadphase = new CANNON.SAPBroadphase(fisica);
-  (fisica.solver as CANNON.GSSolver).iterations = 10;
-  fisica.allowSleep = true;
+  const fisica = new MundoFisico({ gravity: new Vec3(0, -9.81, 0) });
 
   Object.assign(mundo, {
     physicsWorld: fisica,
@@ -132,7 +137,6 @@ export function criarBancada(opcoes: OpcoesBancada = {}): Bancada {
     scenarios: [],
     paths: [],
     parallelPairs: [],
-    groundMaterial: new CANNON.Material("ground"),
     // A cascata de sombras é desenho: aceita o material e não faz nada com ele.
     sky: {
       csm: { setupMaterial: () => {} },
@@ -190,13 +194,20 @@ export function criarBancada(opcoes: OpcoesBancada = {}): Bancada {
     descartar(): void {
       mundo.remove(maquina);
       fazenda.descartar();
+      // O mundo do Rapier vive na memoria linear do WASM. Os ensaios criam
+      // dezenas de bancadas; sem liberar, elas se acumulam todas.
+      fisica.descartar();
     },
   };
 
   bancada.posicionar(
     opcoes.x ?? PARTIDA.x,
     opcoes.z ?? PARTIDA.z,
-    opcoes.guinada ?? Math.PI,
+    // Rumo zero aponta o nariz para +Z, a estrada que sai da sede para o
+    // talhao. Era pi, de frente para o barracao a 22 m — o que so nao
+    // travava a maquina porque o motor antigo descartava o rumo pedido ao
+    // assentar (colava a atitude na de nascimento do corpo, sempre zero).
+    opcoes.guinada ?? 0,
     opcoes.assentarS ?? 4,
   );
 

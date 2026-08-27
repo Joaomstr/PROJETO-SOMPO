@@ -19,7 +19,7 @@
  */
 
 import * as THREE from "three";
-import * as CANNON from "cannon-es";
+import { Body, CampoDeAlturas, Caixa, Vec3 } from "../sketchbook/physics/motor";
 import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 import {
   CORREGO,
@@ -53,7 +53,16 @@ function sorteio(semente: number) {
 
 export interface Fazenda {
   grupo: THREE.Group;
-  corpos: CANNON.Body[];
+  corpos: Body[];
+  /**
+   * Refaz o terreno — malha visual, colisor e lamina de agua — sem recriar o
+   * mundo. E o gancho que a integracao liga em `aoTrocarGrade`: quando uma
+   * grade de MDE real entra no lugar da procedural, `LADO`, `METADE`,
+   * `PASSO_M` e `NIVEL_AGUA` mudam de valor e tudo que foi gerado a partir
+   * deles precisa nascer de novo. O resto da fazenda (sede, mata, cercas)
+   * continua de pe: quem decide reconstruir o cenario inteiro e a integracao.
+   */
+  reconstruirTerreno(): void;
   descartar(): void;
 }
 
@@ -121,28 +130,34 @@ function malhaTerreno(): THREE.Mesh {
 /**
  * Campo de alturas da física.
  *
- * O cannon define o campo no plano XY com a altura em Z, então o corpo é
- * girado −90° em X: o eixo local X vira o X do mundo, o Y local vira −Z e a
- * altura vira Y. A origem do corpo é o CANTO da grade, não o centro.
+ * O motor de física anterior definia o campo no plano XY com a altura em Z, e
+ * a origem do corpo era o CANTO da grade — o corpo precisava nascer girado
+ * −90° em X e deslocado meia diagonal. No Rapier o campo já está no plano XZ
+ * com a altura em Y e é CENTRADO na origem do colisor, então o corpo fica em
+ * (0, 0, 0) sem rotação nenhuma.
+ *
+ * A indexação é a outra diferença, e ela foi MEDIDA (veja `CampoDeAlturas` em
+ * `physics/motor.ts`): coluna-maior, coluna crescendo com +x e linha com +z,
+ * ou seja `alturas[ix * RES + iz]`. A grade de `terreno.ts` é linha-maior por
+ * z (`iz * RES + ix`); as duas percorrem o MESMO campo, só que transposto.
+ *
+ * `METADE`, `PASSO_M` e `LADO` são lidos aqui dentro, no momento de usar, e
+ * nunca copiados para constante de módulo: eles mudam quando uma grade de MDE
+ * real entra no lugar da procedural.
  */
-function corpoTerreno(): CANNON.Body {
-  const dados: number[][] = [];
-  for (let i = 0; i < RES; i++) {
-    const coluna: number[] = [];
-    const x = -METADE + i * PASSO_M;
-    for (let j = 0; j < RES; j++) {
-      coluna.push(alturaEm(x, METADE - j * PASSO_M));
+function corpoTerreno(): Body {
+  const metade = METADE;
+  const passo = PASSO_M;
+  const alturas = new Float32Array(RES * RES);
+  for (let ix = 0; ix < RES; ix++) {
+    const x = -metade + ix * passo;
+    for (let iz = 0; iz < RES; iz++) {
+      alturas[ix * RES + iz] = alturaEm(x, -metade + iz * passo);
     }
-    dados.push(coluna);
   }
 
-  const forma = new CANNON.Heightfield(dados, { elementSize: PASSO_M });
-  const mat = new CANNON.Material("solo");
-  mat.friction = 0.4;
-  const corpo = new CANNON.Body({ mass: 0, material: mat });
-  corpo.addShape(forma);
-  corpo.position.set(-METADE, 0, METADE);
-  corpo.quaternion.setFromEuler(-Math.PI / 2, 0, 0);
+  const corpo = new Body({ mass: 0, atrito: 0.4 });
+  corpo.addShape(new CampoDeAlturas(RES, alturas, LADO));
   return corpo;
 }
 
@@ -581,10 +596,13 @@ function cercas(): THREE.Group {
 
 export function construirFazenda(world: World): Fazenda {
   const grupo = new THREE.Group();
-  const corpos: CANNON.Body[] = [];
+  const corpos: Body[] = [];
 
-  grupo.add(malhaTerreno());
-  const chao = corpoTerreno();
+  // O terreno fica em variaveis proprias porque e a unica parte da fazenda que
+  // sabe se reconstruir sozinha quando a grade de alturas troca.
+  let malhaDoTerreno = malhaTerreno();
+  let chao = corpoTerreno();
+  grupo.add(malhaDoTerreno);
   world.physicsWorld.addBody(chao);
   corpos.push(chao);
 
@@ -681,8 +699,8 @@ export function construirFazenda(world: World): Fazenda {
     [SEDE.x - 24, ySede + 9.2, SEDE.z + 14, 4, 3, 4],
   ];
   for (const [x, y, z, l, a, p] of solidos) {
-    const corpo = new CANNON.Body({ mass: 0 });
-    corpo.addShape(new CANNON.Box(new CANNON.Vec3(l / 2, a / 2, p / 2)));
+    const corpo = new Body({ mass: 0 });
+    corpo.addShape(new Caixa(new Vec3(l / 2, a / 2, p / 2)));
     corpo.position.set(x, y, z);
     world.physicsWorld.addBody(corpo);
     corpos.push(corpo);
@@ -704,9 +722,10 @@ export function construirFazenda(world: World): Fazenda {
   grupo.add(placa);
 
   /* ---- água: shader de oceano do próprio Sketchbook ---- */
-  const agua = malhaAgua();
+  let agua = malhaAgua();
+  let oceano = new Ocean(agua, world);
   grupo.add(agua);
-  world.registerUpdatable(new Ocean(agua, world));
+  world.registerUpdatable(oceano);
 
   /* ---- sombras ---- */
   const registrados = new Set<THREE.Material>();
@@ -734,8 +753,50 @@ export function construirFazenda(world: World): Fazenda {
   return {
     grupo,
     corpos,
+
+    /**
+     * Terreno novo, mundo velho.
+     *
+     * Troca a malha visual, o colisor de campo de alturas e a lâmina d'água
+     * pelos que a grade atual pede. Não toca em nada mais: a sede, a mata e as
+     * cercas continuam onde estavam, porque quem decide se elas ainda fazem
+     * sentido no campo novo é a integração, não o cenário.
+     *
+     * A ordem importa. O corpo velho sai do mundo ANTES de o novo entrar —
+     * dois campos de alturas sobrepostos deixariam a máquina flutuando no mais
+     * alto dos dois. E a malha antiga é descartada de verdade (`dispose`), ou
+     * cada troca de grade deixaria 256×256 vértices na memória da placa.
+     */
+    reconstruirTerreno() {
+      world.physicsWorld.removeBody(chao);
+      const i = corpos.indexOf(chao);
+      if (i >= 0) corpos.splice(i, 1);
+
+      grupo.remove(malhaDoTerreno);
+      malhaDoTerreno.geometry.dispose();
+
+      malhaDoTerreno = malhaTerreno();
+      grupo.add(malhaDoTerreno);
+      world.sky.csm.setupMaterial(malhaDoTerreno.material as THREE.Material);
+
+      chao = corpoTerreno();
+      world.physicsWorld.addBody(chao);
+      corpos.push(chao);
+
+      // A água também é filha da grade: o nível e o contorno saem de
+      // `terreno.ts` e mudam junto com ela.
+      world.unregisterUpdatable(oceano);
+      grupo.remove(agua);
+      agua.geometry.dispose();
+      agua = malhaAgua();
+      oceano = new Ocean(agua, world);
+      grupo.add(agua);
+      world.registerUpdatable(oceano);
+    },
+
     descartar() {
       for (const corpo of corpos) world.physicsWorld.removeBody(corpo);
+      world.unregisterUpdatable(oceano);
       world.graphicsWorld.remove(grupo);
       grupo.traverse((o) => {
         const malha = o as THREE.Mesh;

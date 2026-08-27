@@ -4,6 +4,7 @@ import {
   CloudRain,
   Database,
   KeyRound,
+  Mountain,
   Pause,
   Play,
   RotateCcw,
@@ -12,6 +13,7 @@ import {
   SunDim,
   Tractor,
   TriangleAlert,
+  Upload,
 } from "lucide-react";
 import { useCatalogo } from "@/app/estado";
 import { Shell, Cabecalho } from "@/componentes/layout";
@@ -32,6 +34,21 @@ import {
   type FalhaInjetada,
 } from "@/dominio/campo3d/sensores";
 import { criarEstadoVeiculo, type EstadoVeiculo } from "@/dominio/campo3d/veiculo";
+import {
+  ajustarCampoAArea,
+  aoTrocarGrade,
+  definirAguaReal,
+  definirGradeReal,
+  gradeAtual,
+  ladoDaArea,
+  temAguaConhecida,
+  voltarAoProcedural,
+} from "@/dominio/campo3d/terreno";
+import {
+  obterGradeTerreno,
+  removerGradeTerreno,
+  salvarGradeTerreno,
+} from "@/dominio/campo3d/terreno.functions";
 import { CATALOGO_MAQUINAS, type ModoCamera } from "@/simulador/simulador";
 
 // O three.js não roda no SSR e é pesado: carrega só no cliente, sob demanda.
@@ -145,6 +162,16 @@ function Campo3D() {
   const [pausado, setPausado] = useState(false);
   const [reiniciarEm, setReiniciarEm] = useState(0);
 
+  /* ---------------- gêmeo digital do terreno ---------------- */
+  const [fazendaGemeo, setFazendaGemeo] = useState("");
+  /** Muda a cada troca de grade — é o que faz a tela reler `gradeAtual()`. */
+  const [versaoGrade, setVersaoGrade] = useState(0);
+  const [mdeOcupado, setMdeOcupado] = useState(false);
+  const [mdeErro, setMdeErro] = useState<string | null>(null);
+  const [mdeAviso, setMdeAviso] = useState<string | null>(null);
+  const [mdeInfo, setMdeInfo] = useState<string | null>(null);
+  const arquivoRef = useRef<HTMLInputElement>(null);
+
   const [veiculo, setVeiculo] = useState<EstadoVeiculo>(() => criarEstadoVeiculo());
   const [sensores, setSensores] = useState<EstadoSensores>(SENSORES_INICIAIS);
   const [diagnostico, setDiagnostico] = useState<ReturnType<typeof diagnosticar> | null>(null);
@@ -182,13 +209,28 @@ function Campo3D() {
     [maquina],
   );
 
-  /** Sede do dispositivo selecionado — ancora a posição local em lat/lon reais. */
-  const sede = useMemo(() => {
+  /**
+   * Fazenda que o campo 3D representa.
+   *
+   * Por padrão é a do dispositivo informado; o operador pode escolher outra no
+   * painel do gêmeo. É UMA só para as duas coisas de propósito: o relevo que
+   * se dirige e a sede que ancora a telemetria em lat/lon precisam ser da
+   * mesma unidade, senão a máquina andaria num morro de uma fazenda e
+   * apareceria no mapa em cima de outra.
+   */
+  const fazendaAlvo = useMemo(() => {
+    const escolhida = catalogo.FAZENDAS.find((f) => f.id === fazendaGemeo);
+    if (escolhida) return escolhida;
     const disp = catalogo.DISPOSITIVOS.find((d) => d.deviceId === deviceId.trim());
-    const faz =
-      catalogo.FAZENDAS.find((f) => f.id === disp?.fazendaId) ?? catalogo.FAZENDAS[0] ?? null;
-    return faz ? { lat: faz.lat, lon: faz.lon, nome: faz.nome } : null;
-  }, [catalogo.DISPOSITIVOS, catalogo.FAZENDAS, deviceId]);
+    return catalogo.FAZENDAS.find((f) => f.id === disp?.fazendaId) ?? catalogo.FAZENDAS[0] ?? null;
+  }, [catalogo.DISPOSITIVOS, catalogo.FAZENDAS, deviceId, fazendaGemeo]);
+
+  /** Sede da fazenda alvo — ancora a posição local em lat/lon reais. */
+  const sede = useMemo(
+    () =>
+      fazendaAlvo ? { lat: fazendaAlvo.lat, lon: fazendaAlvo.lon, nome: fazendaAlvo.nome } : null,
+    [fazendaAlvo],
+  );
 
   useEffect(() => {
     try {
@@ -306,14 +348,218 @@ function Campo3D() {
     );
   };
 
+  /* ---------------- gêmeo digital: grade de elevação ---------------- */
+
+  // Toda troca de grade (upload, carga do banco, volta ao procedural) redesenha
+  // este painel. Quem reconstrói a CENA 3D é a integração, assinando o mesmo
+  // `aoTrocarGrade` — aqui só a tela é atualizada.
+  useEffect(() => aoTrocarGrade(() => setVersaoGrade((v) => v + 1)), []);
+
+  const fazendaId = fazendaAlvo?.id ?? "";
+  const fazendaAreaHa = fazendaAlvo?.areaHa ?? 0;
+  const fazendaNome = fazendaAlvo?.nome ?? "";
+
+  /**
+   * Ao trocar de fazenda: o campo passa a ter o TAMANHO real dela e, se
+   * houver relevo salvo, ele volta a valer sem o operador subir nada de novo.
+   */
+  useEffect(() => {
+    if (!fazendaId) return;
+    let vivo = true;
+    ajustarCampoAArea(fazendaAreaHa);
+    setMdeErro(null);
+    void (async () => {
+      let r: Awaited<ReturnType<typeof obterGradeTerreno>>;
+      try {
+        r = await obterGradeTerreno({ data: { fazendaId } });
+      } catch (e) {
+        // Sem sessão do Supabase (acesso local) a consulta nem sai. Isso não
+        // pode derrubar a tela: o campo procedural continua valendo.
+        if (vivo) {
+          setMdeAviso(
+            e instanceof Error
+              ? `Não foi possível consultar o relevo salvo: ${e.message}`
+              : "Não foi possível consultar o relevo salvo.",
+          );
+        }
+        return;
+      }
+      if (!vivo) return;
+      if (r.degradado) {
+        setMdeAviso(r.detalhe ?? "Não foi possível consultar o relevo salvo desta fazenda.");
+        return;
+      }
+      setMdeAviso(null);
+      if (!r.grade) return;
+      try {
+        const { base64ParaAlturas } = await import("@/dominio/campo3d/mde");
+        if (!vivo) return;
+        definirGradeReal({
+          fonte: "mde",
+          lado: r.grade.ladoM,
+          res: r.grade.res,
+          alturas: base64ParaAlturas(r.grade.alturasB64),
+          rotulo: r.grade.rotulo,
+        });
+        setMdeInfo(`Relevo real recuperado do banco (${r.grade.arquivoNome || "sem arquivo"}).`);
+        setReiniciarEm(Date.now());
+      } catch (e) {
+        if (vivo) setMdeAviso(e instanceof Error ? e.message : "Relevo salvo ilegível.");
+      }
+    })();
+    return () => {
+      vivo = false;
+    };
+  }, [fazendaId, fazendaAreaHa]);
+
+  /**
+   * Corpos d'água do modo MDE: vêm das geofences REAIS da fazenda (Overpass,
+   * tela /fazendas), nunca de um lago inventado. Sem geofence o campo declara
+   * que não conhece água, em vez de fingir terreno seco.
+   */
+  useEffect(() => {
+    if (!fazendaId) {
+      definirAguaReal([]);
+      return;
+    }
+    const poligonos = catalogo.GEOFENCES.filter(
+      (g) => g.fazendaId === fazendaId && (g.tipo === "corpo_agua" || g.tipo === "area_alagavel"),
+    );
+    if (!poligonos.length) {
+      definirAguaReal([]);
+      return;
+    }
+    let vivo = true;
+    void (async () => {
+      const { latLonParaLocal } = await import("@/dominio/campo3d/sensores");
+      if (!vivo || !fazendaAlvo) return;
+      definirAguaReal(
+        poligonos.map((g) =>
+          g.pontos.map(([lat, lon]) => {
+            const p = latLonParaLocal(lat, lon, fazendaAlvo.lat, fazendaAlvo.lon);
+            return [p.x, p.z] as [number, number];
+          }),
+        ),
+      );
+    })();
+    return () => {
+      vivo = false;
+    };
+  }, [fazendaId, fazendaAlvo, catalogo.GEOFENCES]);
+
+  /** Sobe um MDE e troca a grade na hora — sem reload e sem deploy. */
+  const aoEscolherArquivo = async (evento: React.ChangeEvent<HTMLInputElement>) => {
+    const arquivo = evento.target.files?.[0];
+    // Zera o input para que subir o MESMO arquivo de novo continue disparando.
+    evento.target.value = "";
+    if (!arquivo) return;
+
+    setMdeOcupado(true);
+    setMdeErro(null);
+    setMdeInfo(null);
+    setMdeAviso(null);
+    try {
+      const { gradeDeGeoTiff, alturasParaBase64, PASSO_QUANTIZACAO_M } =
+        await import("@/dominio/campo3d/mde");
+      const { grade, resumo } = await gradeDeGeoTiff(await arquivo.arrayBuffer(), {
+        ladoFallbackM: ladoDaArea(fazendaAreaHa),
+        nome: arquivo.name,
+      });
+      definirGradeReal(grade);
+      setReiniciarEm(Date.now());
+      setMdeInfo(
+        `${resumo.largura}×${resumo.altura} px · ${resumo.compressao} · ${resumo.crs} · ` +
+          `lado ${Math.round(resumo.ladoM)} m · relevo ${resumo.amplitudeM.toFixed(1)} m` +
+          (resumo.semDado ? ` · ${resumo.semDado} célula(s) sem dado preenchidas` : ""),
+      );
+      if (resumo.ladoEstimado) {
+        setMdeAviso(
+          "O arquivo não trouxe georreferência: o tamanho do campo veio da área cadastrada " +
+            "da fazenda, não do arquivo. O relevo é real; a escala é estimada.",
+        );
+      }
+
+      // Persistência é um passo SEPARADO: se ela falhar, o relevo continua
+      // valendo nesta sessão. A demonstração nunca depende do banco.
+      if (!fazendaId) {
+        setMdeAviso("Nenhuma fazenda cadastrada: o relevo vale nesta sessão, mas não foi gravado.");
+        return;
+      }
+      try {
+        const emUso = gradeAtual();
+        const r = await salvarGradeTerreno({
+          data: {
+            fazendaId,
+            rotulo: emUso.rotulo,
+            ladoM: emUso.lado,
+            res: emUso.res,
+            passoQuantizacaoM: PASSO_QUANTIZACAO_M,
+            cotaMediaM: resumo.cotaMediaM,
+            amplitudeM: resumo.amplitudeM,
+            alturasB64: alturasParaBase64(emUso.alturas),
+            arquivoNome: arquivo.name,
+            arquivoBytes: arquivo.size,
+            crs: resumo.crs,
+            ladoEstimado: resumo.ladoEstimado,
+          },
+        });
+        if (r.degradado) setMdeAviso(r.detalhe ?? "O relevo não foi gravado no banco.");
+      } catch (e) {
+        setMdeAviso(
+          e instanceof Error
+            ? `O relevo vale nesta sessão, mas não foi gravado: ${e.message}`
+            : "O relevo vale nesta sessão, mas não foi gravado.",
+        );
+      }
+    } catch (e) {
+      setMdeErro(e instanceof Error ? e.message : "Não foi possível ler o arquivo.");
+    } finally {
+      setMdeOcupado(false);
+    }
+  };
+
+  const voltarProcedural = () => {
+    voltarAoProcedural();
+    setReiniciarEm(Date.now());
+    setMdeInfo(null);
+    setMdeErro(null);
+  };
+
+  const descartarSalvo = async () => {
+    voltarProcedural();
+    if (!fazendaId) return;
+    try {
+      const r = await removerGradeTerreno({ data: { fazendaId } });
+      if (r.degradado) setMdeAviso(r.detalhe ?? "O relevo salvo não pôde ser descartado.");
+      else setMdeAviso(null);
+    } catch (e) {
+      setMdeAviso(e instanceof Error ? e.message : "O relevo salvo não pôde ser descartado.");
+    }
+  };
+
+  // `gradeAtual()` é estado de MÓDULO, não do React: lido direto a cada
+  // render, e `versaoGrade` (mexido por `aoTrocarGrade`) é o que garante que
+  // um render aconteça quando a grade troca. Sem memo de propósito — memoizar
+  // estado externo por uma variável de versão é justamente o que engana o
+  // exhaustive-deps, e a leitura aqui é barata (a grade já está construída).
+  void versaoGrade;
+  const grade = gradeAtual();
+  const semAgua = !temAguaConhecida();
+
   return (
     <Shell>
       <Cabecalho
         titulo="Campo 3D"
-        descricao="Motor de jogo de verdade (Sketchbook, three.js + cannon-es) rodando uma fazenda: veículo de raycast com suspensão por roda, atrito lido do solo a cada passo e transmissão diesel. Tombar e atolar acontecem de fato — e o pacote gerado é idêntico ao do firmware REV J, percorrendo o pipeline real até o banco."
+        descricao="Motor de jogo de verdade (Sketchbook, three.js + Rapier) rodando uma fazenda: veículo de raycast com suspensão por roda, atrito lido do solo a cada passo e transmissão diesel. Tombar e atolar acontecem de fato — e o pacote gerado é idêntico ao do firmware REV J, percorrendo o pipeline real até o banco."
         acoes={
           <>
             <span className="selo selo-simulado">perfil {PERFIL_SIMULADOR}</span>
+            <span
+              className={`selo ${grade.fonte === "mde" ? "selo-ia" : "selo-neutro"}`}
+              title={grade.rotulo}
+            >
+              {grade.fonte === "mde" ? "relevo real (MDE)" : "relevo procedural"}
+            </span>
             <Botao tamanho="sm" onClick={() => setPausado((p) => !p)}>
               {pausado ? (
                 <Play className="size-3.5" aria-hidden />
@@ -550,6 +796,135 @@ function Campo3D() {
 
         {/* ---------------- lateral ---------------- */}
         <div className="space-y-3">
+          <Painel
+            titulo={
+              <span className="flex items-center gap-1.5 text-xs">
+                <Mountain className="size-3.5" aria-hidden /> Gêmeo digital do terreno
+              </span>
+            }
+          >
+            <div className="rounded-md border border-linha bg-superficie p-2">
+              <p className="text-[10px] font-semibold uppercase tracking-wide text-muted-foreground">
+                Grade em uso
+              </p>
+              <p className="numero mt-0.5 text-xs text-foreground">{grade.rotulo}</p>
+              <div className="mt-1.5 grid grid-cols-3 gap-2">
+                <Campo rotulo="Fonte" valor={grade.fonte === "mde" ? "MDE real" : "Procedural"} />
+                <Campo rotulo="Lado" valor={`${Math.round(grade.lado)} m`} mono />
+                <Campo rotulo="Amostras" valor={`${grade.res}×${grade.res}`} mono />
+              </div>
+            </div>
+
+            {catalogo.FAZENDAS.length > 0 ? (
+              <label className="mt-2 block text-[11px] text-muted-foreground">
+                Fazenda representada
+                <select
+                  value={fazendaAlvo?.id ?? ""}
+                  onChange={(e) => setFazendaGemeo(e.target.value)}
+                  className="mt-1 h-8 w-full rounded-md border border-input bg-superficie px-2 text-xs"
+                >
+                  {catalogo.FAZENDAS.map((f) => (
+                    <option key={f.id} value={f.id}>
+                      {f.nome} — {f.areaHa} ha
+                    </option>
+                  ))}
+                </select>
+              </label>
+            ) : (
+              <p className="mt-2 rounded border border-risco-moderado/40 bg-risco-moderado-fraco px-2 py-1 text-[11px] text-risco-moderado">
+                Nenhuma fazenda cadastrada: o campo usa o tamanho padrão de 800 m e nada é gravado.
+                Cadastre em{" "}
+                <Link to="/fazendas" className="underline">
+                  /fazendas
+                </Link>
+                .
+              </p>
+            )}
+
+            <p className="mt-2 text-[11px] text-muted-foreground">
+              Sem arquivo, o campo é o relevo <strong>procedural</strong> de sempre, já ajustado ao
+              tamanho real da fazenda ({Math.round(ladoDaArea(fazendaAreaHa))} m de lado para{" "}
+              {fazendaAreaHa || 64} ha). Com um <strong>MDE</strong> (GeoTIFF de elevação), o campo
+              passa a ser o relevo verdadeiro da unidade — e as feições inventadas (lago, encosta,
+              pedregulho, estrada) somem, porque um lago sintético sobre relevo real não é gêmeo de
+              nada.
+            </p>
+
+            <input
+              ref={arquivoRef}
+              type="file"
+              accept=".tif,.tiff,image/tiff"
+              onChange={aoEscolherArquivo}
+              className="hidden"
+              aria-label="Arquivo de elevação (GeoTIFF)"
+            />
+            <div className="mt-2 flex flex-wrap items-center gap-2">
+              <Botao
+                tamanho="sm"
+                variante="primario"
+                disabled={mdeOcupado}
+                onClick={() => arquivoRef.current?.click()}
+                titulo="Subir um GeoTIFF de elevação da fazenda"
+              >
+                <Upload className="size-3.5" aria-hidden />
+                {mdeOcupado ? "Lendo…" : "Mudar para gêmeo"}
+              </Botao>
+              {grade.fonte === "mde" && (
+                <Botao tamanho="sm" onClick={voltarProcedural}>
+                  <RotateCcw className="size-3.5" aria-hidden /> Voltar ao procedural
+                </Botao>
+              )}
+            </div>
+
+            {grade.fonte === "mde" && fazendaId && (
+              <button
+                onClick={() => void descartarSalvo()}
+                className="mt-1.5 text-[11px] text-muted-foreground underline underline-offset-2"
+              >
+                Descartar o relevo salvo desta fazenda
+              </button>
+            )}
+
+            {mdeInfo && (
+              <p className="numero mt-2 rounded-md border border-linha bg-superficie px-2 py-1.5 text-[11px] text-muted-foreground">
+                {mdeInfo}
+              </p>
+            )}
+            {mdeErro && (
+              <p className="mt-2 rounded-md border border-risco-critico/40 bg-risco-critico-fraco px-2 py-1.5 text-[11px] text-risco-critico">
+                {mdeErro} — o campo continua no relevo procedural.
+              </p>
+            )}
+            {mdeAviso && (
+              <p className="mt-2 rounded-md border border-risco-moderado/40 bg-risco-moderado-fraco px-2 py-1.5 text-[11px] text-risco-moderado">
+                {mdeAviso}
+              </p>
+            )}
+            {grade.fonte === "mde" && semAgua && (
+              <p className="mt-2 rounded-md border border-risco-moderado/40 bg-risco-moderado-fraco px-2 py-1.5 text-[11px] text-risco-moderado">
+                Nenhum corpo d&apos;água mapeado nesta unidade: no relevo real a água vem das
+                geofences da Overpass, não de um lago desenhado. Enquanto não houver geofence, a
+                distância de água sai declarada como desconhecida. Mapeie em{" "}
+                <Link to="/fazendas" className="underline">
+                  /fazendas
+                </Link>
+                .
+              </p>
+            )}
+            <p className="mt-2 text-[11px] text-muted-foreground">
+              Não tem um MDE em mãos?{" "}
+              <a
+                href="/exemplos/mde-fazenda-exemplo.tif"
+                download
+                className="text-primary underline-offset-4 hover:underline"
+              >
+                Baixe o GeoTIFF de exemplo
+              </a>{" "}
+              (18 KB, morro a noroeste e baixada a sudeste) e suba aqui. Em produção, as folhas do
+              TOPODATA/INPE e do Copernicus GLO-30 entram do mesmo jeito.
+            </p>
+          </Painel>
+
           <PainelESP32
             sensores={sensores}
             ocorrencias={diagnostico?.ocorrencias ?? []}
@@ -569,7 +944,10 @@ function Campo3D() {
           >
             <p className="mb-2 text-[11px] text-muted-foreground">
               Use o <strong>deviceId e o token</strong> de{" "}
-              <Link to="/provisionamento" className="text-primary underline-offset-4 hover:underline">
+              <Link
+                to="/provisionamento"
+                className="text-primary underline-offset-4 hover:underline"
+              >
                 /provisionamento
               </Link>
               . Os pacotes vão pelo endpoint público, iguais aos do hardware — mas com perfil{" "}

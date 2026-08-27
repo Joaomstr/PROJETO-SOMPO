@@ -135,6 +135,11 @@ do Sketchbook — criando o `World` sem executar o construtor, que é a única
 parte que exige WebGL. Não há reimplementação da física em lugar nenhum: se o
 motor mudar, a bancada muda junto.
 
+O motor de física é o **Rapier** (WebAssembly). Ele exige inicialização
+assíncrona, então `criarBancada()` é `async` e espera `garantirFisica()` — a
+mesma espera que a tela faz em `Simulador.criar()`. É por isso que os dois
+scripts usam `await` antes de montar cada mundo.
+
 `verificar:fisica` confere o que o projeto depende de ser real: a suspensão
 sustentar exatamente o peso, o acelerômetro ler 1 g parado e nivelado, o solo
 cobrar resistência ao rolamento proporcional à carga, o trator acelerar até a
@@ -170,11 +175,9 @@ que esteja no código pode causar isso, porque nada do código foi lido ainda.
 **O que já foi verificado e não é a causa** — não repetir:
 
 - O código. `VERCEL=1 bun run build` passa e gera `.vercel/output` no formato
-  Build Output API v3, e `tsc --noEmit` passa limpo. (`bun run verificar` tem
-  um caso vermelho, o da inclinação na encosta, parado em 3,9° desde o
-  `167f8c8` — que é o commit que ressuscitou a bancada, então ele nasceu
-  vermelho. Não chega perto do deploy: um build que nem clona o repositório
-  não roda bancada nenhuma.)
+  Build Output API v3, `tsc --noEmit` passa limpo e os dois `verificar` passam
+  inteiros. De qualquer forma isso não chega perto do deploy: um build que nem
+  clona o repositório não roda bancada nenhuma.
 - A versão do Node. O projeto está em 24.x e o último deploy verde rodou em
   `nodejs24.x`. Fixar `engines.node` só cria conflito novo.
 - O preset de framework. Já trocado para "Other"; o `vercel.json` descreve o

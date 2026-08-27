@@ -2,10 +2,13 @@
  * Montagem do simulador: junta o motor do Sketchbook, a fazenda e a máquina.
  *
  * É esta classe que a interface React conhece. Ela existe para que nenhum
- * componente de tela precise falar com o three.js, com o cannon ou com o
- * mundo do Sketchbook: a tela manda "troca para a colheitadeira", "põe 16h",
- * "chove 60%" e lê o estado do veículo. Todo o resto — laço, física, câmera,
- * carregamento do personagem, descarte — fica aqui.
+ * componente de tela precise falar com o three.js, com o motor de física ou
+ * com o mundo do Sketchbook: a tela manda "troca para a colheitadeira", "põe
+ * 16h", "chove 60%" e lê o estado do veículo. Todo o resto — laço, física,
+ * câmera, carregamento do personagem, descarte — fica aqui.
+ *
+ * A montagem é ASSÍNCRONA: `Simulador.criar()` espera o Rapier (WebAssembly)
+ * antes de existir qualquer corpo rígido. Veja `src/simulador/fisica.ts`.
  */
 
 import * as THREE from "three";
@@ -18,12 +21,25 @@ import { MaquinaAgricola } from "./fazenda/maquina-agricola";
 import { Chuva, construirFazenda, type Fazenda } from "./fazenda/cenario";
 import { CATALOGO_MAQUINAS, montarMaquina } from "./fazenda/maquinas";
 import { alturaEm, PARTIDA } from "@/dominio/campo3d/terreno";
+import { garantirFisica } from "./fisica";
 import type { EstadoVeiculo } from "@/dominio/campo3d/veiculo";
 
 export { CATALOGO_MAQUINAS };
 export { UIManager };
 
 export type ModoCamera = "perseguicao" | "cabine" | "orbital" | "cinematica";
+
+/**
+ * Rumo em que a maquina nasce, em radianos.
+ *
+ * Zero aponta o nariz para +Z — a estrada de servico que sai da sede para o
+ * talhao. O valor anterior era pi, ou seja, de frente para o barracao a 22 m:
+ * bastava segurar W para bater na parede. Isso passava despercebido porque o
+ * motor antigo, ao assentar a maquina no ar, colava a atitude dela na de
+ * NASCIMENTO do corpo (sempre rumo zero) e jogava fora o rumo pedido. Agora o
+ * rumo pedido e respeitado de verdade, entao ele precisa estar certo.
+ */
+const RUMO_PARTIDA = 0;
 
 /** Onde fica o modelo do operador. Copiado do pacote original do Sketchbook. */
 const CAMINHO_OPERADOR = "/simulador/boxman.glb";
@@ -106,7 +122,21 @@ export class Simulador {
   private relogioAmostra = 0;
   private destruido = false;
 
-  constructor(opcoes: OpcoesSimulador) {
+  /**
+   * Fabrica do simulador.
+   *
+   * O construtor deixou de ser publico porque o motor de fisica agora e
+   * WebAssembly: ninguem pode criar um `World` antes de o Rapier estar
+   * carregado. Concentrar a espera aqui e o que garante que nao existe
+   * caminho de codigo capaz de montar a cena cedo demais — e o `await` fica
+   * num lugar so, em vez de espalhado por cada chamador.
+   */
+  static async criar(opcoes: OpcoesSimulador): Promise<Simulador> {
+    await garantirFisica();
+    return new Simulador(opcoes);
+  }
+
+  private constructor(opcoes: OpcoesSimulador) {
     this.opcoes = opcoes;
 
     // Sem caminho de cenário: a fazenda é construída em código, não carregada.
@@ -151,7 +181,7 @@ export class Simulador {
       PARTIDA.x,
       alturaEm(PARTIDA.x, PARTIDA.z) + modelo.especificacao.alturaCgM + 0.5,
       PARTIDA.z,
-      Math.PI,
+      RUMO_PARTIDA,
     );
     maquina.definirImplemento(this.implementoLigado);
     maquina.definirLuzes(this.hora < 6.6 || this.hora > 17.6);
@@ -217,7 +247,7 @@ export class Simulador {
       PARTIDA.x,
       alturaEm(PARTIDA.x, PARTIDA.z) + alturaCg + 0.5,
       PARTIDA.z,
-      Math.PI,
+      RUMO_PARTIDA,
     );
   }
 

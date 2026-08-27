@@ -3,7 +3,8 @@
  * Codigo do Sketchbook (swift502, licenca MIT) — https://github.com/swift502/Sketchbook
  *
  * Este arquivo e de terceiros e foi trazido praticamente como esta. As unicas
- * mudancas sao as que o three.js 0.185 e o cannon-es exigem para compilar e
+ * mudancas sao as que o three.js 0.185 e o motor de fisica atual (Rapier,
+ * pela ponte em `physics/motor.ts`) exigem para compilar e
  * rodar; a logica e a original.
  *
  * A verificacao estrita de tipos esta desligada AQUI de proposito: o projeto
@@ -14,7 +15,7 @@
  * REAIS de API foram corrigidas uma a uma, com o compilador ligado, antes
  * desta linha existir.
  */
-import * as CANNON from 'cannon-es';
+import { Body, Vec3 } from '../physics/motor';
 
 import { Vehicle } from './Vehicle';
 import { IControllable } from '../interfaces/IControllable';
@@ -64,6 +65,18 @@ export class Car extends Vehicle implements IControllable
 	};
 	/** Esterco maximo, em radianos. */
 	public maxSteerVal: number = 0.8;
+	/**
+	 * Quanto o esterco encolhe com a velocidade: o angulo maximo passa a ser
+	 * maxSteerVal dividido por max(1, velocidade x fator). Virou campo para que
+	 * uma maquina pesada possa ser menos agil que o carro de demonstracao.
+	 */
+	public fatorEstercoVelocidade: number = 0.3;
+	/**
+	 * Quanto a marcha pode ficar "longa" antes de o cambio reduzir. Virou campo
+	 * porque o valor original (1,2) e apertado demais para uma maquina pesada:
+	 * ver o comentario em `MaquinaAgricola`.
+	 */
+	public limiteReducao: number = 1.2;
 
 	private canTiltForwards: boolean = false;
 	private characterWantsToExit: boolean = false;
@@ -83,7 +96,7 @@ export class Car extends Vehicle implements IControllable
 
 		this.readCarData(gltf);
 
-		this.collision.preStep = (body: CANNON.Body) => { this.physicsPreStep(body, this); };
+		this.collision.antesDoPasso = (body: Body) => { this.physicsPreStep(body, this); };
 
 		this.actions = {
 			'throttle': new KeyBinding('KeyW'),
@@ -141,24 +154,38 @@ export class Car extends Vehicle implements IControllable
 		}
 		else
 		{
-			// Transmission 
+			/*
+			 * Transmission
+			 *
+			 * SINAL DA FORCA DE TRACAO. O motor de fisica anterior tratava
+			 * forca POSITIVA como empurrar o veiculo para TRAS, e por isso o
+			 * codigo original acelerava com `applyEngineForce(-force)` e dava
+			 * re com `applyEngineForce(force)`. O Rapier usa a convencao
+			 * oposta e natural: positivo empurra na direcao de avanco.
+			 *
+			 * Nao e detalhe cosmetico. Com o sinal trocado o veiculo anda para
+			 * tras, `this.speed` fica negativo, `powerFactor` cresce sem
+			 * limite (ele mede quanto FALTA para a velocidade da marcha) e a
+			 * forca vira realimentacao positiva: medido, o trator saia de zero
+			 * a 455 kN de tracao por roda em meio segundo, empinava e capotava.
+			 */
 			if (this.actions.reverse.isPressed)
 			{
 				const powerFactor = (gearsMaxSpeeds['R'] - this.speed) / Math.abs(gearsMaxSpeeds['R']);
 				const force = (engineForce / this.gear) * (Math.abs(powerFactor) ** 1);
 
-				this.applyEngineForce(force);
+				this.applyEngineForce(-force);
 			}
 			else
 			{
 				const powerFactor = (gearsMaxSpeeds[this.gear] - this.speed) / (gearsMaxSpeeds[this.gear] - gearsMaxSpeeds[this.gear - 1]);
 
 				if (powerFactor < 0.1 && this.gear < maxGears) this.shiftUp();
-				else if (this.gear > 1 && powerFactor > 1.2) this.shiftDown();
+				else if (this.gear > 1 && powerFactor > this.limiteReducao) this.shiftDown();
 				else if (this.actions.throttle.isPressed)
 				{
 					const force = (engineForce / this.gear) * (powerFactor ** 1);
-					this.applyEngineForce(-force);
+					this.applyEngineForce(force);
 				}
 			}
 		}
@@ -205,7 +232,7 @@ export class Car extends Vehicle implements IControllable
 		this.applyEngineForce(0);
 	}
 
-	public physicsPreStep(body: CANNON.Body, car: Car): void
+	public physicsPreStep(body: Body, car: Car): void
 	{
 		// Constants
 		const quat = Utils.threeQuat(body.quaternion);
@@ -214,7 +241,7 @@ export class Car extends Vehicle implements IControllable
 		const up = new THREE.Vector3(0, 1, 0).applyQuaternion(quat);
 
 		// Measure speed
-		this._speed = this.collision.velocity.dot(Utils.cannonVector(forward));
+		this._speed = this.collision.velocity.dot(Utils.vetorFisico(forward));
 
 		// Air spin
 		// It takes 2 seconds until you have max spin air control since you leave the ground
@@ -229,11 +256,11 @@ export class Car extends Vehicle implements IControllable
 		const airSpinAcceleration = 0.15;
 		const angVel = this.collision.angularVelocity;
 
-		const spinVectorForward = Utils.cannonVector(forward.clone());
-		const spinVectorRight = Utils.cannonVector(right.clone());
+		const spinVectorForward = Utils.vetorFisico(forward.clone());
+		const spinVectorRight = Utils.vetorFisico(right.clone());
 
-		const effectiveSpinVectorForward = Utils.cannonVector(forward.clone().multiplyScalar(airSpinAcceleration * (airSpinInfluence + flipOverInfluence)));
-		const effectiveSpinVectorRight = Utils.cannonVector(right.clone().multiplyScalar(airSpinAcceleration * (airSpinInfluence)));
+		const effectiveSpinVectorForward = Utils.vetorFisico(forward.clone().multiplyScalar(airSpinAcceleration * (airSpinInfluence + flipOverInfluence)));
+		const effectiveSpinVectorRight = Utils.vetorFisico(right.clone().multiplyScalar(airSpinAcceleration * (airSpinInfluence)));
 
 		// Right
 		if (this.actions.right.isPressed && !this.actions.left.isPressed) {
@@ -262,12 +289,12 @@ export class Car extends Vehicle implements IControllable
 		}
 
 		// Steering
-		const velocity = new CANNON.Vec3().copy(this.collision.velocity);
+		const velocity = new Vec3().copy(this.collision.velocity);
 		velocity.normalize();
 		let driftCorrection = Utils.getSignedAngleBetweenVectors(Utils.threeVector(velocity), forward);
 
 		const maxSteerVal = this.maxSteerVal;
-		let speedFactor = THREE.MathUtils.clamp(this.speed * 0.3, 1, Number.MAX_VALUE);
+		let speedFactor = THREE.MathUtils.clamp(this.speed * this.fatorEstercoVelocidade, 1, Number.MAX_VALUE);
 
 		if (this.actions.right.isPressed)
 		{

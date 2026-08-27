@@ -244,13 +244,13 @@ secao("Campo 3D · física dos sensores");
  * embaixo, três passos por amostra.
  */
 const AMOSTRA_S = 0.05;
-function simular(
+async function simular(
   cenario: { x: number; z: number; acelerando: boolean },
   segundos: number,
   falha: Parameters<typeof avancarSensores>[3] = "nenhuma",
   chuva = 0,
-): { sensores: EstadoSensores; veiculo: EstadoVeiculo } {
-  const b = criarBancada({ x: cenario.x, z: cenario.z });
+): Promise<{ sensores: EstadoSensores; veiculo: EstadoVeiculo }> {
+  const b = await criarBancada({ x: cenario.x, z: cenario.z });
   if (cenario.acelerando) b.comandar("acelerar", true);
   let e: EstadoSensores = { ...SENSORES_INICIAIS };
   const clima = { chuva, temperaturaAmbienteC: 31 - chuva * 3 };
@@ -271,12 +271,12 @@ const NA_ENCOSTA = {
   acelerando: true,
 };
 
-const parado = simular(PARADO, 120).sensores;
+const parado = (await simular(PARADO, 120)).sensores;
 ok(
   `marcha lenta fica na faixa de trabalho (${parado.temperaturaMotorC} °C)`,
   parado.temperaturaMotorC > 65 && parado.temperaturaMotorC < 90,
 );
-const emCampo = simular(NO_TALHAO, 120);
+const emCampo = await simular(NO_TALHAO, 120);
 const campo = emCampo.sensores;
 ok(
   `o trator realmente anda no talhão (${Math.abs(emCampo.veiculo.velocidadeFrenteMs * 3.6).toFixed(1)} km/h)`,
@@ -293,7 +293,7 @@ console.log(
   `       ↑ carga do motor em regime: ${(campo.carga * 100).toFixed(0)} % — o modelo térmico\n` +
     `         equilibra em 70 + carga×48 °C, então acelerador pisado tende à faixa de alerta.`,
 );
-const encosta = simular(NA_ENCOSTA, 180, "nenhuma", 0.8).sensores;
+const encosta = (await simular(NA_ENCOSTA, 180, "nenhuma", 0.8)).sensores;
 // Na encosta os dois cenários já saturaram a carga, então comparar temperatura
 // não diria nada. O que a encosta tem de próprio é a POSTURA — o eixo de risco
 // de tombamento — e a chuva, que é o que o DHT22 enxerga.
@@ -302,15 +302,15 @@ ok(
   encosta.inclinacaoGraus > 5,
 );
 ok(`chuva forte satura o ar (${encosta.umidadePct} %)`, encosta.umidadePct > 80);
-ok("parado não vibra", simular(PARADO, 10).sensores.vibracaoG < 0.05);
+ok("parado não vibra", (await simular(PARADO, 10)).sensores.vibracaoG < 0.05);
 ok("em movimento vibra", campo.vibracaoG > parado.vibracaoG);
 ok(
   "vazamento derruba a pressão",
-  simular(NO_TALHAO, 30, "vazamento_hidraulico").sensores.pressaoBar < 1.5,
+  (await simular(NO_TALHAO, 30, "vazamento_hidraulico")).sensores.pressaoBar < 1.5,
 );
 ok(
   "superaquecimento injetado passa de 120 °C",
-  simular(NO_TALHAO, 200, "superaquecimento").sensores.temperaturaMotorC > 120,
+  (await simular(NO_TALHAO, 200, "superaquecimento")).sensores.temperaturaMotorC > 120,
 );
 
 secao("Campo 3D · pacote gerado");
@@ -324,7 +324,7 @@ ok(
   "sensor mudo não vai no pacote",
   comMpuMudo.imu === undefined && comMpuMudo.sensors?.mpu6050_ok === false,
 );
-const dentroDoLago = simular({ x: LAGO.x, z: LAGO.z, acelerando: false }, 6).veiculo;
+const dentroDoLago = (await simular({ x: LAGO.x, z: LAGO.z, acelerando: false }, 6)).veiculo;
 ok(
   "dentro da água o diagnóstico é crítico",
   diagnosticar(campo, dentroDoLago, "nenhuma").ocorrencias.some((o) => o.severidade === "critico"),

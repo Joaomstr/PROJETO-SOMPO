@@ -107,6 +107,13 @@ const NAV: ItemNav[] = [
     grupo: "Inteligência",
   },
   {
+    para: "/gemeo",
+    rotulo: "Gêmeo digital",
+    icone: Radar,
+    perfis: ["gestor", "analista", "admin", "tecnico"],
+    grupo: "Inteligência",
+  },
+  {
     para: "/portfolio",
     rotulo: "Portfólio Sompo",
     icone: Building2,

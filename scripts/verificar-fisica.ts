@@ -49,7 +49,7 @@ const secao = (t: string) => console.log(`\n=== ${t} ===`);
 
 secao("1. Assentamento da suspensão (10 s parado na sede)");
 {
-  const b = criarBancada();
+  const b = await criarBancada();
   b.rodar(10);
   const e = b.estado;
   const carga = e.rodas.reduce((a, r) => a + r.cargaN, 0);
@@ -78,7 +78,7 @@ secao("1. Assentamento da suspensão (10 s parado na sede)");
 
 secao("2. Arrasto de rolamento do solo");
 {
-  const b = criarBancada();
+  const b = await criarBancada();
   b.rodar(6);
   const infos = b.maquina.rayCastVehicle.wheelInfos;
   const e = b.estado;
@@ -101,7 +101,7 @@ secao("2. Arrasto de rolamento do solo");
 
 secao("3. Aceleração a fundo em piso firme (30 s)");
 {
-  const b = criarBancada();
+  const b = await criarBancada();
   let subidas = 0;
   let descidas = 0;
   let marchaAnterior = b.maquina.gear;
@@ -137,7 +137,7 @@ secao("3. Aceleração a fundo em piso firme (30 s)");
 
 secao("4. Frenagem");
 {
-  const b = criarBancada();
+  const b = await criarBancada();
   b.comandar("acelerar", true);
   b.rodar(20);
   const antes = Math.abs(velocidadeKmh(b.estado));
@@ -175,7 +175,7 @@ secao("6. Patinagem na lama (10 s a fundo na várzea)");
 {
   const bx = LAGO.x + LAGO.raio + 14;
   const bz = LAGO.z;
-  const b = criarBancada({ x: bx, z: bz });
+  const b = await criarBancada({ x: bx, z: bz });
   const partidaX = b.estado.x;
   const partidaZ = b.estado.z;
   b.comandar("acelerar", true);
@@ -195,7 +195,7 @@ secao("7. Encosta: inclinação real do chassi");
 {
   const ex = ENCOSTA.x - ENCOSTA.raio * 0.75;
   const ez = ENCOSTA.z;
-  const b = criarBancada({ x: ex, z: ez, assentarS: 6 });
+  const b = await criarBancada({ x: ex, z: ez, assentarS: 6 });
   const e = b.estado;
   const inc = inclinacaoGraus(e);
   const hAqui = alturaEm(ex, ez);
@@ -212,7 +212,7 @@ secao("7. Encosta: inclinação real do chassi");
 
 secao("8. Transferência de carga na curva");
 {
-  const b = criarBancada();
+  const b = await criarBancada();
   b.comandar("acelerar", true);
   b.rodar(15);
   b.comandar("direita", true);
@@ -235,16 +235,16 @@ secao("9. Determinismo");
   // que existe no cenário é só das gotas de chuva, que não tocam a máquina.
   // Então duas execuções têm que ser idênticas, não apenas parecidas — se
   // divergirem, alguma coisa entrou lendo relógio ou sorteio.
-  const rodada = () => {
-    const b = criarBancada();
+  const rodada = async () => {
+    const b = await criarBancada();
     b.comandar("acelerar", true);
     b.rodar(8);
     const { x, z } = b.estado;
     b.descartar();
     return { x, z };
   };
-  const a = rodada();
-  const c = rodada();
+  const a = await rodada();
+  const c = await rodada();
   checar(
     "duas execuções dão o mesmo resultado",
     a.x === c.x && a.z === c.z,

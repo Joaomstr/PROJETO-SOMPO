@@ -102,34 +102,61 @@ export function TelaSimulador({
       setProgresso(estado.progresso);
     });
 
-    // Um quadro de folga: o texto "montando a fazenda" precisa aparecer antes
-    // de a geração do terreno bloquear a linha principal por cerca de um
-    // segundo.
-    const id = requestAnimationFrame(() => {
-      if (!vivo) return;
-      try {
-        instancia = new Simulador({
-          container: alvo,
-          maquina,
-          aoAmostrar: (e) => amostrar.current(e),
-        });
-        simulador.current = instancia;
-        instancia.definirHora(hora);
-        instancia.definirChuva(chuva);
-        instancia.definirBrilho(brilho);
-        instancia.definirCamera(camera);
-        instancia.definirImplemento(implemento);
-        setPronto(true);
-      } catch (e) {
-        console.error(e);
-        setErro(e instanceof Error ? e.message : "Falha ao iniciar o simulador.");
-      }
-    });
+    /*
+     * Um quadro de folga antes de começar: o texto de carregamento precisa
+     * aparecer ANTES de o WebAssembly da física e a geração do terreno
+     * bloquearem a linha principal por cerca de um segundo.
+     *
+     * O quadro é pedido a `requestAnimationFrame`, que é quem garante a
+     * pintura — mas com um prazo. Navegador nenhum entrega quadros a uma aba
+     * que está em segundo plano, e sem o prazo abrir `/campo-3d` numa aba de
+     * fundo deixava a tela presa no "carregando" para sempre, esperando um
+     * quadro que só viria quando alguém olhasse. Vale o que chegar primeiro.
+     *
+     * A montagem virou ASSÍNCRONA quando o motor passou a ser o Rapier: o
+     * módulo WASM tem que estar instanciado antes do primeiro corpo rígido.
+     * Daí a fábrica `Simulador.criar`, e daí também a checagem de `vivo` DUAS
+     * vezes — o componente pode desmontar enquanto o `await` está pendente, e
+     * sem a segunda checagem o simulador nasceria órfão, com laço de quadro
+     * rodando e canvas apontando para uma `div` que já saiu da árvore.
+     */
+    let comecou = false;
+    const comecar = () => {
+      if (comecou || !vivo) return;
+      comecou = true;
+      void (async () => {
+        try {
+          const criado = await Simulador.criar({
+            container: alvo,
+            maquina,
+            aoAmostrar: (e) => amostrar.current(e),
+          });
+          if (!vivo) {
+            criado.destruir();
+            return;
+          }
+          instancia = criado;
+          simulador.current = criado;
+          criado.definirHora(hora);
+          criado.definirChuva(chuva);
+          criado.definirBrilho(brilho);
+          criado.definirCamera(camera);
+          criado.definirImplemento(implemento);
+          setPronto(true);
+        } catch (e) {
+          console.error(e);
+          if (vivo) setErro(e instanceof Error ? e.message : "Falha ao iniciar o simulador.");
+        }
+      })();
+    };
+    const quadro = requestAnimationFrame(comecar);
+    const prazo = setTimeout(comecar, 300);
 
     return () => {
       vivo = false;
       cancelarUI();
-      cancelAnimationFrame(id);
+      cancelAnimationFrame(quadro);
+      clearTimeout(prazo);
       instancia?.destruir();
       simulador.current = null;
       setPronto(false);
@@ -188,7 +215,7 @@ export function TelaSimulador({
       {!pronto && !erro && (
         <div className="absolute inset-0 flex flex-col items-center justify-center gap-2 text-sm text-muted-foreground">
           <Loader2 className="size-5 animate-spin" aria-hidden />
-          Gerando o campo de alturas e montando a fazenda…
+          Carregando o motor de física, gerando o campo de alturas e montando a fazenda…
         </div>
       )}
       {pronto && progresso < 1 && (

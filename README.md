@@ -11,7 +11,7 @@ trilha de auditoria completa.
 
 - **Frontend/SSR**: TanStack Start (React 19, Vite, Nitro) + Tailwind CSS 4
 - **Banco/Auth/Realtime**: Supabase (PostgreSQL + RLS)
-- **3D**: three.js + @react-three/fiber (simulador de campo dirigível)
+- **3D**: three.js + @react-three/fiber; física do simulador em Rapier (WASM)
 - **Hardware**: SAM-001 REV J (firmware em `firmware/sam-001-rev-j/`)
 - **Deploy**: Vercel (push na `main` publica em produção)
 

@@ -1,0 +1,265 @@
+import { createFileRoute, Link } from "@tanstack/react-router";
+import { lazy, Suspense, useEffect, useMemo, useState } from "react";
+import { Boxes, Crosshair, RefreshCw, Sun } from "lucide-react";
+import { useCatalogo, useEscopo, useEstado } from "@/app/estado";
+import { Shell, Cabecalho } from "@/componentes/layout";
+import { Painel, Vazio, Botao, ErroBloco } from "@/componentes/comuns";
+import { ListaFrota } from "@/componentes/simulador/gemeo/lista-frota";
+import { montarFrotaGemeo } from "@/simulador/gemeo/frota";
+import { LADO } from "@/dominio/campo3d/terreno";
+
+// O three.js não roda no SSR e é pesado: carrega só no cliente, sob demanda.
+const TelaGemeo = lazy(() =>
+  import("@/componentes/simulador/gemeo/tela-gemeo").then((m) => ({ default: m.TelaGemeo })),
+);
+
+export const Route = createFileRoute("/gemeo")({
+  head: () => ({
+    meta: [
+      { title: "Gêmeo digital · Frota em tempo real" },
+      {
+        name: "description",
+        content:
+          "Campo 3D com todos os equipamentos ativos da unidade posicionados pela telemetria mais recente recebida do rastreador — em tempo real, sem recarregar a página.",
+      },
+      { property: "og:title", content: "Gêmeo digital · Frota em tempo real" },
+      {
+        property: "og:description",
+        content: "A frota inteira no terreno da fazenda, movida pelos pacotes de telemetria reais.",
+      },
+    ],
+  }),
+  component: GemeoDigital,
+});
+
+function GemeoDigital() {
+  const estado = useEstado();
+  const catalogo = useCatalogo();
+  const escopo = useEscopo();
+
+  const [fazendaId, setFazendaId] = useState("");
+  const [seguindo, setSeguindo] = useState<string | null>(null);
+  const [hora, setHora] = useState(14);
+  const [enquadrarEm, setEnquadrarEm] = useState(0);
+
+  // A unidade da sessão é o padrão; a troca aqui é local, para comparar
+  // unidades sem mexer no escopo do resto do portal.
+  useEffect(() => {
+    if (!fazendaId && escopo.fazendaId) setFazendaId(escopo.fazendaId);
+  }, [escopo.fazendaId, fazendaId]);
+
+  const fazendasVisiveis = useMemo(
+    () => catalogo.FAZENDAS.filter((f) => escopo.permitidas.includes(f.id)),
+    [catalogo.FAZENDAS, escopo.permitidas],
+  );
+
+  /**
+   * A frota, recalculada a cada emissão do motor.
+   *
+   * É AQUI que o tempo real acontece, e ele não custa nada: `motor.ts` já assina
+   * `eventos_telemetria` (canal `motor-telemetria`), refaz `estados` quando um
+   * pacote entra e emite. Este `useMemo` depende de `estado.estados`, que muda
+   * de identidade a cada emissão — então cada pacote novo vira, sem polling e
+   * sem canal paralelo, uma frota nova e uma pose nova na cena.
+   */
+  const frota = useMemo(
+    () =>
+      montarFrotaGemeo({
+        fazendaId,
+        fazendas: catalogo.FAZENDAS,
+        equipamentos: catalogo.EQUIPAMENTOS,
+        estados: estado.estados,
+      }),
+    [fazendaId, catalogo.FAZENDAS, catalogo.EQUIPAMENTOS, estado.estados],
+  );
+
+  // Seguir uma máquina que saiu do campo (perdeu posição) não faz sentido.
+  useEffect(() => {
+    if (seguindo && !frota.comPosicao.some((m) => m.equipamentoId === seguindo)) setSeguindo(null);
+  }, [frota.comPosicao, seguindo]);
+
+  const simulados = frota.comPosicao.filter((m) => m.simulado).length;
+  const reais = frota.comPosicao.length - simulados;
+  const fazenda = fazendasVisiveis.find((f) => f.id === fazendaId);
+  const semFrotaCadastrada = frota.comPosicao.length === 0 && frota.semPosicao.length === 0;
+
+  return (
+    <Shell>
+      <Cabecalho
+        titulo="Gêmeo digital"
+        descricao={`Todos os equipamentos ativos da unidade sobre o terreno da fazenda, cada um no ponto que o último pacote de telemetria mediu. A posição chega por Realtime do Supabase — nada é recarregado à mão. O campo modelado tem ${LADO} m de lado, ancorado na sede cadastrada.`}
+        acoes={
+          <>
+            {reais > 0 && <span className="selo selo-baixo">{reais} com dado real</span>}
+            {simulados > 0 && <span className="selo selo-simulado">{simulados} simulado(s)</span>}
+            <Botao tamanho="sm" onClick={() => setEnquadrarEm(Date.now())}>
+              <Crosshair className="size-3.5" aria-hidden /> Enquadrar frota
+            </Botao>
+          </>
+        }
+      />
+
+      {estado.erroCarga && (
+        <div className="mb-4">
+          <ErroBloco
+            titulo="Falha ao carregar o catálogo e a telemetria"
+            descricao={estado.erroCarga}
+          />
+        </div>
+      )}
+
+      {!estado.sessao?.real && (
+        <div className="mb-4 rounded-lg border border-linha bg-superficie-alta px-4 py-3 text-xs text-muted-foreground">
+          Esta sessão não é autenticada no Supabase, então o portal não carrega catálogo nem
+          telemetria: o gêmeo vai aparecer vazio. Entre com a conta real para ver a frota.
+        </div>
+      )}
+
+      <div className="grid grid-cols-1 gap-4 xl:grid-cols-[minmax(0,1fr)_360px]">
+        {/* ---------------- cena ---------------- */}
+        <div className="space-y-3">
+          <div className="relative h-[70vh] min-h-[480px] overflow-hidden rounded-lg border border-linha">
+            <Suspense
+              fallback={
+                <div className="flex h-full items-center justify-center text-sm text-muted-foreground">
+                  Carregando o motor 3D…
+                </div>
+              }
+            >
+              <TelaGemeo
+                maquinas={frota.comPosicao}
+                seguindo={seguindo}
+                hora={hora}
+                enquadrarEm={enquadrarEm}
+              >
+                <div className="pointer-events-none absolute bottom-3 left-1/2 hidden -translate-x-1/2 rounded bg-painel/80 px-2 py-1 text-[10px] text-muted-foreground md:block">
+                  arrastar gira · roda aproxima · botão direito desloca · a baliza verde é
+                  telemetria de campo, a roxa é do simulador
+                </div>
+              </TelaGemeo>
+            </Suspense>
+          </div>
+
+          <Painel titulo="Ambiente da cena">
+            <div className="flex flex-wrap items-center gap-4">
+              <label className="flex min-w-[220px] flex-1 items-center gap-2 text-xs text-muted-foreground">
+                <Sun className="size-3.5 shrink-0" aria-hidden />
+                Hora do dia
+                <input
+                  type="range"
+                  min={5}
+                  max={20}
+                  step={0.5}
+                  value={hora}
+                  onChange={(e) => setHora(Number(e.target.value))}
+                  className="flex-1"
+                />
+                <span className="numero w-12 text-right text-foreground">{hora.toFixed(1)} h</span>
+              </label>
+              <p className="text-[11px] text-muted-foreground">
+                A iluminação é enfeite. O que é dado: posição, rumo e velocidade de cada pacote, e a
+                altura do terreno sob a máquina, lida do mesmo campo de alturas que a física do
+                simulador dirigível usa.
+              </p>
+            </div>
+          </Painel>
+        </div>
+
+        {/* ---------------- frota ---------------- */}
+        <div className="space-y-3">
+          <Painel
+            titulo="Unidade"
+            acoes={
+              <Link to="/campo-3d" className="text-[11px] text-primary hover:underline">
+                gerar telemetria
+              </Link>
+            }
+          >
+            {fazendasVisiveis.length === 0 ? (
+              <p className="text-xs text-muted-foreground">
+                Nenhuma unidade cadastrada nas suas permissões.
+              </p>
+            ) : (
+              <select
+                value={fazendaId}
+                onChange={(e) => {
+                  setFazendaId(e.target.value);
+                  setSeguindo(null);
+                  setEnquadrarEm(Date.now());
+                }}
+                className="h-9 w-full rounded-md border border-linha bg-superficie-alta px-2 text-sm text-foreground"
+              >
+                {fazendasVisiveis.map((f) => (
+                  <option key={f.id} value={f.id}>
+                    {f.nome} — {f.municipio}/{f.uf}
+                  </option>
+                ))}
+              </select>
+            )}
+            {fazenda && (
+              <p className="mt-2 text-[11px] text-muted-foreground">
+                Sede em{" "}
+                <span className="numero">
+                  {fazenda.lat.toFixed(5)}, {fazenda.lon.toFixed(5)}
+                </span>{" "}
+                — é a âncora que converte latitude/longitude em metros do campo.
+              </p>
+            )}
+            {frota.sede === null && fazenda && (
+              <p className="mt-2 text-[11px] text-risco-alto">
+                Esta unidade não tem coordenada de sede utilizável: sem âncora, nenhuma posição pode
+                ser convertida para o campo.
+              </p>
+            )}
+          </Painel>
+
+          <Painel titulo="Frota" semCorpo={semFrotaCadastrada}>
+            {semFrotaCadastrada ? (
+              <Vazio
+                titulo="Nenhum equipamento nesta unidade"
+                descricao={
+                  estado.carregando
+                    ? "Carregando o catálogo do banco…"
+                    : "Cadastre a frota em /fazendas. O gêmeo mostra a frota real — não há máquina de demonstração."
+                }
+                acao={
+                  <Botao tamanho="sm" onClick={() => setEnquadrarEm(Date.now())}>
+                    <RefreshCw className="size-3.5" aria-hidden /> Reenquadrar
+                  </Botao>
+                }
+              />
+            ) : (
+              <ListaFrota
+                comPosicao={frota.comPosicao}
+                semPosicao={frota.semPosicao}
+                seguindo={seguindo}
+                aoSeguir={setSeguindo}
+              />
+            )}
+          </Painel>
+
+          <Painel titulo="Como ler esta tela">
+            <ul className="space-y-1.5 text-[11px] text-muted-foreground">
+              <li className="flex gap-2">
+                <Boxes className="mt-px size-3.5 shrink-0" aria-hidden />
+                Cada máquina fica onde o último pacote disse. Entre um pacote e o seguinte o
+                movimento é suavizado só para a cena não piscar — o dado é o pacote, não o caminho
+                desenhado.
+              </li>
+              <li className="flex gap-2">
+                <Boxes className="mt-px size-3.5 shrink-0" aria-hidden />
+                Baliza verde: telemetria de campo. Baliza roxa: telemetria do simulador (/campo-3d),
+                marcada como simulada pelo servidor. Cinza: sem contato dentro da janela esperada —
+                a máquina segue no último ponto conhecido.
+              </li>
+              <li className="flex gap-2">
+                <Boxes className="mt-px size-3.5 shrink-0" aria-hidden />
+                Equipamento sem posição medida não é desenhado. Ele aparece na lista, com o motivo.
+              </li>
+            </ul>
+          </Painel>
+        </div>
+      </div>
+    </Shell>
+  );
+}

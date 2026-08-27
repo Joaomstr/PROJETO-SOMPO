@@ -19,6 +19,7 @@ import { Route as ConfiguracoesRouteImport } from './routes/configuracoes'
 import { Route as DispositivosRouteImport } from './routes/dispositivos'
 import { Route as DocumentacaoRouteImport } from './routes/documentacao'
 import { Route as FazendasRouteImport } from './routes/fazendas'
+import { Route as GemeoRouteImport } from './routes/gemeo'
 import { Route as MapaRouteImport } from './routes/mapa'
 import { Route as PainelRouteImport } from './routes/painel'
 import { Route as PortfolioRouteImport } from './routes/portfolio'
@@ -85,6 +86,11 @@ const DocumentacaoRoute = DocumentacaoRouteImport.update({
 const FazendasRoute = FazendasRouteImport.update({
   id: '/fazendas',
   path: '/fazendas',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const GemeoRoute = GemeoRouteImport.update({
+  id: '/gemeo',
+  path: '/gemeo',
   getParentRoute: () => rootRouteImport,
 } as any)
 const MapaRoute = MapaRouteImport.update({
@@ -184,6 +190,7 @@ export interface FileRoutesByFullPath {
   '/dispositivos': typeof DispositivosRoute
   '/documentacao': typeof DocumentacaoRoute
   '/fazendas': typeof FazendasRoute
+  '/gemeo': typeof GemeoRoute
   '/mapa': typeof MapaRoute
   '/painel': typeof PainelRoute
   '/portfolio': typeof PortfolioRoute
@@ -213,6 +220,7 @@ export interface FileRoutesByTo {
   '/dispositivos': typeof DispositivosRoute
   '/documentacao': typeof DocumentacaoRoute
   '/fazendas': typeof FazendasRoute
+  '/gemeo': typeof GemeoRoute
   '/mapa': typeof MapaRoute
   '/painel': typeof PainelRoute
   '/portfolio': typeof PortfolioRoute
@@ -243,6 +251,7 @@ export interface FileRoutesById {
   '/dispositivos': typeof DispositivosRoute
   '/documentacao': typeof DocumentacaoRoute
   '/fazendas': typeof FazendasRoute
+  '/gemeo': typeof GemeoRoute
   '/mapa': typeof MapaRoute
   '/painel': typeof PainelRoute
   '/portfolio': typeof PortfolioRoute
@@ -274,6 +283,7 @@ export interface FileRouteTypes {
     | '/dispositivos'
     | '/documentacao'
     | '/fazendas'
+    | '/gemeo'
     | '/mapa'
     | '/painel'
     | '/portfolio'
@@ -303,6 +313,7 @@ export interface FileRouteTypes {
     | '/dispositivos'
     | '/documentacao'
     | '/fazendas'
+    | '/gemeo'
     | '/mapa'
     | '/painel'
     | '/portfolio'
@@ -332,6 +343,7 @@ export interface FileRouteTypes {
     | '/dispositivos'
     | '/documentacao'
     | '/fazendas'
+    | '/gemeo'
     | '/mapa'
     | '/painel'
     | '/portfolio'
@@ -362,6 +374,7 @@ export interface RootRouteChildren {
   DispositivosRoute: typeof DispositivosRoute
   DocumentacaoRoute: typeof DocumentacaoRoute
   FazendasRoute: typeof FazendasRoute
+  GemeoRoute: typeof GemeoRoute
   MapaRoute: typeof MapaRoute
   PainelRoute: typeof PainelRoute
   PortfolioRoute: typeof PortfolioRoute
@@ -451,6 +464,13 @@ declare module '@tanstack/react-router' {
       path: '/fazendas'
       fullPath: '/fazendas'
       preLoaderRoute: typeof FazendasRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/gemeo': {
+      id: '/gemeo'
+      path: '/gemeo'
+      fullPath: '/gemeo'
+      preLoaderRoute: typeof GemeoRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/mapa': {
@@ -586,6 +606,7 @@ const rootRouteChildren: RootRouteChildren = {
   DispositivosRoute: DispositivosRoute,
   DocumentacaoRoute: DocumentacaoRoute,
   FazendasRoute: FazendasRoute,
+  GemeoRoute: GemeoRoute,
   MapaRoute: MapaRoute,
   PainelRoute: PainelRoute,
   PortfolioRoute: PortfolioRoute,
