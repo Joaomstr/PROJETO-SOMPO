@@ -459,6 +459,10 @@ function Campo3D() {
   useEffect(() => {
     if (!fazendaId) return;
     let vivo = true;
+    // Fazenda nova, mundo limpo: sem isto, a divisa/APP/cobertura da fazenda
+    // ANTERIOR ficava órfã sobre o mapa novo (o estado do terreno é global, e
+    // só era substituído se a fazenda nova tivesse os próprios dados).
+    voltarAoProcedural();
     ajustarCampoAArea(fazendaAreaHa);
     setMdeErro(null);
     void (async () => {

@@ -76,6 +76,13 @@ function GemeoDigital() {
     void (async () => {
       const terreno = await import("@/dominio/campo3d/terreno");
       if (!vivo) return;
+      // Fazenda nova, mundo limpo — a divisa/cobertura da anterior não pode
+      // sobrar em cima do mapa novo (estado do terreno é global).
+      terreno.voltarAoProcedural();
+      baseRelevo.current = null;
+      medicoesUsadas.current = 0;
+      setAjusteRelevo(null);
+      setRefinoIA(null);
       terreno.ajustarCampoAArea(areaHaTerreno);
       try {
         const { obterGradeTerreno } = await import("@/dominio/campo3d/terreno.functions");
