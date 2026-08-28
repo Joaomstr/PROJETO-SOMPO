@@ -3,7 +3,8 @@
  * Codigo do Sketchbook (swift502, licenca MIT) — https://github.com/swift502/Sketchbook
  *
  * Este arquivo e de terceiros e foi trazido praticamente como esta. As unicas
- * mudancas sao as que o three.js 0.185 e o cannon-es exigem para compilar e
+ * mudancas sao as que o three.js 0.185 e o motor de fisica atual (Rapier,
+ * pela ponte em `physics/motor.ts`) exigem para compilar e
  * rodar; a logica e a original.
  *
  * A verificacao estrita de tipos esta desligada AQUI de proposito: o projeto
@@ -16,7 +17,7 @@
  */
 import { Character } from '../characters/Character';
 import * as THREE from 'three';
-import * as CANNON from 'cannon-es';
+import { Body, Caixa, Esfera, Vec3, VeiculoRaycast } from '../physics/motor';
 import { World } from '../world/World';
 import { KeyBinding } from '../core/KeyBinding';
 import { VehicleSeat } from './VehicleSeat';
@@ -35,14 +36,14 @@ export abstract class Vehicle extends THREE.Object3D implements IWorldEntity
 	
 	public controllingCharacter: Character;
 	public actions: { [action: string]: KeyBinding; } = {};
-	public rayCastVehicle: CANNON.RaycastVehicle;
+	public rayCastVehicle: VeiculoRaycast;
 	public seats: VehicleSeat[] = [];
 	public wheels: Wheel[] = [];
 	public drive: string;
 	public camera: any;
 	public world: World;
 	public help: THREE.AxesHelper;
-	public collision: CANNON.Body;
+	public collision: Body;
 	public materials: THREE.Material[] = [];
 	public spawnPoint: THREE.Object3D;
 	private modelContainer: THREE.Group;
@@ -54,17 +55,14 @@ export abstract class Vehicle extends THREE.Object3D implements IWorldEntity
 		super();
 
 		if (handlingSetup === undefined) handlingSetup = {};
-		handlingSetup.chassisConnectionPointLocal = new CANNON.Vec3(),
-		handlingSetup.axleLocal = new CANNON.Vec3(-1, 0, 0);
-		handlingSetup.directionLocal = new CANNON.Vec3(0, -1, 0);
+		handlingSetup.chassisConnectionPointLocal = new Vec3(),
+		handlingSetup.axleLocal = new Vec3(-1, 0, 0);
+		handlingSetup.directionLocal = new Vec3(0, -1, 0);
 
-		// Physics mat
-		let mat = new CANNON.Material('Mat');
-		mat.friction = 0.01;
-
-		// Collision body
-		this.collision = new CANNON.Body({ mass: 50 });
-		this.collision.material = mat;
+		// Collision body. O atrito do casco e quase nulo de proposito: quem
+		// segura o veiculo sao as rodas de raycast, nao a caixa do chassi
+		// raspando no chao.
+		this.collision = new Body({ mass: 50, atrito: 0.01 });
 
 		// Read GLTF
 		this.readVehicleData(gltf);
@@ -75,7 +73,7 @@ export abstract class Vehicle extends THREE.Object3D implements IWorldEntity
 		// this.setModel(gltf.scene);
 
 		// Raycast vehicle component
-		this.rayCastVehicle = new CANNON.RaycastVehicle({
+		this.rayCastVehicle = new VeiculoRaycast({
 			chassisBody: this.collision,
 			indexUpAxis: 1,
 			indexRightAxis: 0,
@@ -415,17 +413,17 @@ export abstract class Vehicle extends THREE.Object3D implements IWorldEntity
 						{
 							child.visible = false;
 
-							let phys = new CANNON.Box(new CANNON.Vec3(child.scale.x, child.scale.y, child.scale.z));
-							phys.collisionFilterMask = ~CollisionGroups.TrimeshColliders;
-							this.collision.addShape(phys, new CANNON.Vec3(child.position.x, child.position.y, child.position.z));
+							let phys = new Caixa(new Vec3(child.scale.x, child.scale.y, child.scale.z));
+							phys.collisionFilterMask = ~CollisionGroups.TrimeshColliders & 0xffff;
+							this.collision.addShape(phys, new Vec3(child.position.x, child.position.y, child.position.z));
 						}
 						else if (child.userData.shape === 'sphere')
 						{
 							child.visible = false;
 
-							let phys = new CANNON.Sphere(child.scale.x);
+							let phys = new Esfera(child.scale.x);
 							phys.collisionFilterGroup = CollisionGroups.TrimeshColliders;
-							this.collision.addShape(phys, new CANNON.Vec3(child.position.x, child.position.y, child.position.z));
+							this.collision.addShape(phys, new Vec3(child.position.x, child.position.y, child.position.z));
 						}
 					}
 					if (child.userData.data === 'navmesh')

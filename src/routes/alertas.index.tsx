@@ -6,7 +6,6 @@ import { useCatalogo, useEscopo, useEstado, useMotor } from "@/app/estado";
 import { Shell, Cabecalho } from "@/componentes/layout";
 import { Painel, Vazio, Botao, baixarCSV, dataHora, tempoRelativo } from "@/componentes/comuns";
 import { SeloDegradado, SeloSeveridade, SeloOrigem } from "@/componentes/selos";
-import { RailIA } from "@/componentes/rail-ia";
 import type { Alerta } from "@/dominio/tipos";
 
 const busca = z.object({
@@ -79,7 +78,7 @@ function Alertas() {
   }
 
   return (
-    <Shell rail={<RailIA />}>
+    <Shell>
       <Cabecalho
         titulo="Centro de alertas"
         descricao="Alertas abertos pela ingestão de telemetria, em tempo real. Filtros são refletidos na URL e podem ser compartilhados com a equipe."

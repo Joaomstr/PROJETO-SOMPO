@@ -5,7 +5,6 @@ import { Shell, Cabecalho } from "@/componentes/layout";
 import { Painel, Botao, Vazio, dataHora, tempoRelativo } from "@/componentes/comuns";
 import { SeloDegradado, SeloRisco, SeloSeveridade } from "@/componentes/selos";
 import { GraficoDrivers } from "@/componentes/graficos";
-import { RailIA } from "@/componentes/rail-ia";
 
 export const Route = createFileRoute("/alertas/$id")({
   head: () => ({
@@ -58,7 +57,7 @@ function DetalheAlerta() {
   const trilha = estado.auditoria.filter((r) => r.entidadeId === alerta.id).slice(0, 20);
 
   return (
-    <Shell rail={<RailIA equipamentoId={alerta.equipamentoId} />}>
+    <Shell>
       <Cabecalho
         titulo={alerta.titulo}
         descricao={`Alerta gerado ${tempoRelativo(alerta.criadoEm)} a partir de ${alerta.origem}.`}

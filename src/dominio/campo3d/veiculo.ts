@@ -4,7 +4,7 @@
  * O QUE ESTE MÓDULO É — E O QUE DEIXOU DE SER
  * Até a versão anterior este arquivo continha também o integrador de física:
  * um modelo próprio de corpo rígido com quatro suspensões. A física agora é do
- * motor portado do Sketchbook (three.js + cannon-es, veja
+ * motor portado do Sketchbook (three.js + Rapier, veja
  * `src/simulador/`), que usa um veículo de raycast — a mesma arquitetura, mas
  * resolvida por um motor de física mantido e testado, com colisão de verdade
  * contra o cenário em vez de só contra o mapa de alturas.

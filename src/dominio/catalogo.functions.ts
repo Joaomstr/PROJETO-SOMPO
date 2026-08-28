@@ -31,9 +31,35 @@ async function auditar(
 /* Clientes                                                            */
 /* ------------------------------------------------------------------ */
 
+/** Senha legível de 12 caracteres — sem 0/O/1/l para não virar chamado de suporte. */
+function gerarSenha(): string {
+  const letras = "abcdefghjkmnpqrstuvwxyzABCDEFGHJKMNPQRSTUVWXYZ23456789";
+  let s = "";
+  const cripto = globalThis.crypto;
+  const bytes = new Uint8Array(12);
+  cripto.getRandomValues(bytes);
+  for (const b of bytes) s += letras[b % letras.length];
+  return s;
+}
+
 export const salvarCliente = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
-  .inputValidator((d: { id?: string; nome: string; apolice?: string; segmento?: string }) => d)
+  .inputValidator(
+    (d: {
+      id?: string;
+      nome: string;
+      apolice?: string;
+      segmento?: string;
+      tipo?: "pf" | "pj";
+      sobrenome?: string;
+      telefone?: string;
+      email?: string;
+      cpf?: string;
+      cnpj?: string;
+      /** Cria (ou recria) o usuário de acesso do cliente — exige e-mail. */
+      criarUsuario?: boolean;
+    }) => d,
+  )
   .handler(async ({ data, context }) => {
     await exigirAdmin(context);
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
@@ -41,21 +67,75 @@ export const salvarCliente = createServerFn({ method: "POST" })
       nome: data.nome.trim(),
       apolice: data.apolice?.trim() ?? "",
       segmento: data.segmento?.trim() ?? "",
+      tipo: data.tipo === "pf" ? "pf" : "pj",
+      sobrenome: data.sobrenome?.trim() ?? "",
+      telefone: data.telefone?.trim() ?? "",
+      email: data.email?.trim().toLowerCase() ?? "",
+      cpf: data.cpf?.trim() ?? "",
+      cnpj: data.cnpj?.trim() ?? "",
     };
-    if (!linha.nome) throw new Error("Nome do cliente é obrigatório.");
+    if (!linha.nome) throw new Error("Nome (ou razão social) é obrigatório.");
+    if (linha.tipo === "pf" && !linha.cpf) throw new Error("CPF é obrigatório para pessoa física.");
+    if (linha.tipo === "pj" && !linha.cnpj)
+      throw new Error("CNPJ é obrigatório para pessoa jurídica.");
     const consulta = data.id
-      ? supabaseAdmin.from("clientes").update(linha).eq("id", data.id).select("id").single()
-      : supabaseAdmin.from("clientes").insert(linha).select("id").single();
+      ? supabaseAdmin
+          .from("clientes")
+          .update(linha as never)
+          .eq("id", data.id)
+          .select("id")
+          .single()
+      : supabaseAdmin
+          .from("clientes")
+          .insert(linha as never)
+          .select("id")
+          .single();
     const { data: salvo, error } = await consulta;
     if (error) throw new Error(error.message);
+
+    /* ---- usuário de acesso do cliente: vê só as fazendas dele ---- */
+    // A senha é gerada aqui e mostrada UMA vez, como o token de dispositivo
+    // em /provisionamento — o servidor não a guarda em lugar nenhum.
+    let usuario: { email: string; senha: string } | null = null;
+    if (data.criarUsuario) {
+      if (!linha.email) throw new Error("Para criar o usuário de acesso, informe o e-mail.");
+      const senha = gerarSenha();
+      const { data: criado, error: erroAuth } = await supabaseAdmin.auth.admin.createUser({
+        email: linha.email,
+        password: senha,
+        email_confirm: true,
+        user_metadata: { nome: linha.nome },
+      });
+      if (erroAuth) throw new Error(`Não foi possível criar o usuário: ${erroAuth.message}`);
+      const userId = criado.user.id;
+      const { data: fazendasDoCliente } = await supabaseAdmin
+        .from("fazendas")
+        .select("id")
+        .eq("cliente_id", salvo.id);
+      await supabaseAdmin.from("perfis_usuario").insert({
+        user_id: userId,
+        nome: linha.tipo === "pf" ? `${linha.nome} ${linha.sobrenome}`.trim() : linha.nome,
+        email: linha.email,
+        perfil: "gestor",
+        fazendas_permitidas: (fazendasDoCliente ?? []).map((f) => f.id),
+        cliente_id: salvo.id,
+      } as never);
+      await supabaseAdmin.from("papeis_usuario").insert({ user_id: userId, role: "gestor" });
+      await supabaseAdmin
+        .from("clientes")
+        .update({ usuario_acesso: userId } as never)
+        .eq("id", salvo.id);
+      usuario = { email: linha.email, senha };
+    }
+
     await auditar(
       supabaseAdmin,
       context.userId,
       "clientes",
       salvo.id,
-      `Cliente "${linha.nome}" ${data.id ? "atualizado" : "criado"}`,
+      `Cliente "${linha.nome}" ${data.id ? "atualizado" : "criado"}${usuario ? " com usuário de acesso" : ""}`,
     );
-    return { id: salvo.id };
+    return { id: salvo.id, usuario };
   });
 
 export const excluirCliente = createServerFn({ method: "POST" })
@@ -86,6 +166,9 @@ export const salvarFazenda = createServerFn({ method: "POST" })
       lat: number;
       lon: number;
       areaHa?: number;
+      /** ZIP do CAR que originou a fazenda — arquivado para download. */
+      carZipB64?: string;
+      carArquivoNome?: string;
     }) => d,
   )
   .handler(async ({ data, context }) => {
@@ -95,6 +178,9 @@ export const salvarFazenda = createServerFn({ method: "POST" })
     if (!Number.isFinite(data.lat) || !Number.isFinite(data.lon)) {
       throw new Error("Coordenadas inválidas — informe lat/lon da sede.");
     }
+    if ((data.carZipB64?.length ?? 0) > 2_000_000) {
+      throw new Error("O ZIP do CAR passou de 1,5 MB — não parece um ZIP da consulta pública.");
+    }
     const linha = {
       cliente_id: data.clienteId,
       nome: data.nome.trim(),
@@ -103,10 +189,22 @@ export const salvarFazenda = createServerFn({ method: "POST" })
       lat: data.lat,
       lon: data.lon,
       area_ha: data.areaHa ?? 0,
+      ...(data.carZipB64 !== undefined
+        ? { car_zip_b64: data.carZipB64, car_arquivo_nome: data.carArquivoNome ?? "" }
+        : {}),
     };
     const consulta = data.id
-      ? supabaseAdmin.from("fazendas").update(linha).eq("id", data.id).select("id").single()
-      : supabaseAdmin.from("fazendas").insert(linha).select("id").single();
+      ? supabaseAdmin
+          .from("fazendas")
+          .update(linha as never)
+          .eq("id", data.id)
+          .select("id")
+          .single()
+      : supabaseAdmin
+          .from("fazendas")
+          .insert(linha as never)
+          .select("id")
+          .single();
     const { data: salvo, error } = await consulta;
     if (error) throw new Error(error.message);
     await auditar(
@@ -116,7 +214,128 @@ export const salvarFazenda = createServerFn({ method: "POST" })
       salvo.id,
       `Fazenda "${linha.nome}" ${data.id ? "atualizada" : "criada"}`,
     );
+
+    // Usuários do cliente (dono e técnicos vinculados a ele) passam a
+    // enxergar a fazenda nova sem ninguém editar permissão à mão.
+    const { data: doCliente } = await supabaseAdmin
+      .from("perfis_usuario")
+      .select("id, fazendas_permitidas, cliente_id")
+      .eq("cliente_id" as never, data.clienteId);
+    for (const perfil of (doCliente ?? []) as unknown as Array<{
+      id: string;
+      fazendas_permitidas: string[];
+    }>) {
+      if (!perfil.fazendas_permitidas.includes(salvo.id)) {
+        await supabaseAdmin
+          .from("perfis_usuario")
+          .update({ fazendas_permitidas: [...perfil.fazendas_permitidas, salvo.id] })
+          .eq("id", perfil.id);
+      }
+    }
     return { id: salvo.id };
+  });
+
+/** ZIP do CAR arquivado da fazenda — para download na tela de cadastro. */
+export const baixarCarZip = createServerFn({ method: "GET" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((d: { fazendaId: string }) => d)
+  .handler(async ({ data }) => {
+    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+    const { data: linha, error } = await supabaseAdmin
+      .from("fazendas")
+      .select("car_zip_b64, car_arquivo_nome" as never)
+      .eq("id", data.fazendaId)
+      .single();
+    if (error) throw new Error(error.message);
+    const l = linha as unknown as { car_zip_b64: string; car_arquivo_nome: string };
+    if (!l.car_zip_b64) return { nome: "", b64: "" };
+    return { nome: l.car_arquivo_nome || "car.zip", b64: l.car_zip_b64 };
+  });
+
+/** Técnicos de campo cadastrados — para atrelar às fazendas. */
+export const listarTecnicos = createServerFn({ method: "GET" })
+  .middleware([requireSupabaseAuth])
+  .handler(async () => {
+    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+    const { data: linhas, error } = await supabaseAdmin
+      .from("perfis_usuario")
+      .select("user_id, nome, email, fazendas_permitidas, perfil")
+      .eq("perfil", "tecnico")
+      .order("nome");
+    if (error) throw new Error(error.message);
+    return (linhas ?? []).map((t) => ({
+      userId: t.user_id,
+      nome: t.nome,
+      email: t.email,
+      fazendas: t.fazendas_permitidas,
+    }));
+  });
+
+/** Atrela (ou desatrela) um técnico de campo a uma fazenda. */
+export const definirTecnicoNaFazenda = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((d: { userId: string; fazendaId: string; atrelar: boolean }) => d)
+  .handler(async ({ data, context }) => {
+    await exigirAdmin(context);
+    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+    const { data: perfil, error } = await supabaseAdmin
+      .from("perfis_usuario")
+      .select("id, nome, fazendas_permitidas")
+      .eq("user_id", data.userId)
+      .single();
+    if (error) throw new Error(error.message);
+    const atuais = new Set(perfil.fazendas_permitidas);
+    if (data.atrelar) atuais.add(data.fazendaId);
+    else atuais.delete(data.fazendaId);
+    const { error: erroUpd } = await supabaseAdmin
+      .from("perfis_usuario")
+      .update({ fazendas_permitidas: [...atuais] })
+      .eq("id", perfil.id);
+    if (erroUpd) throw new Error(erroUpd.message);
+    await auditar(
+      supabaseAdmin,
+      context.userId,
+      "perfis_usuario",
+      perfil.id,
+      `Técnico "${perfil.nome}" ${data.atrelar ? "atrelado à" : "desatrelado da"} fazenda ${data.fazendaId}`,
+    );
+    return { ok: true as const };
+  });
+
+/** Cria um usuário técnico de campo com senha gerada (mostrada uma vez). */
+export const criarTecnico = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((d: { nome: string; email: string; clienteId?: string }) => d)
+  .handler(async ({ data, context }) => {
+    await exigirAdmin(context);
+    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+    const email = data.email.trim().toLowerCase();
+    if (!data.nome.trim() || !email) throw new Error("Nome e e-mail são obrigatórios.");
+    const senha = gerarSenha();
+    const { data: criado, error } = await supabaseAdmin.auth.admin.createUser({
+      email,
+      password: senha,
+      email_confirm: true,
+      user_metadata: { nome: data.nome.trim() },
+    });
+    if (error) throw new Error(error.message);
+    await supabaseAdmin.from("perfis_usuario").insert({
+      user_id: criado.user.id,
+      nome: data.nome.trim(),
+      email,
+      perfil: "tecnico",
+      fazendas_permitidas: [],
+      ...(data.clienteId ? { cliente_id: data.clienteId } : {}),
+    } as never);
+    await supabaseAdmin.from("papeis_usuario").insert({ user_id: criado.user.id, role: "tecnico" });
+    await auditar(
+      supabaseAdmin,
+      context.userId,
+      "perfis_usuario",
+      criado.user.id,
+      `Técnico de campo "${data.nome.trim()}" criado`,
+    );
+    return { userId: criado.user.id, email, senha };
   });
 
 export const excluirFazenda = createServerFn({ method: "POST" })
@@ -146,6 +365,7 @@ export const salvarEquipamento = createServerFn({ method: "POST" })
       modelo?: string;
       ano?: number | null;
       condutor?: string;
+      condutores?: Array<{ nome: string; telefone: string }>;
       valorSeguradoBRL?: number;
     }) => d,
   )
@@ -159,12 +379,23 @@ export const salvarEquipamento = createServerFn({ method: "POST" })
       tipo: data.tipo ?? "trator",
       modelo: data.modelo?.trim() ?? "",
       ano: data.ano ?? null,
-      condutor: data.condutor?.trim() ?? "",
+      // O texto legado recebe o primeiro condutor — telas antigas seguem lendo.
+      condutor: (data.condutores?.[0]?.nome ?? data.condutor ?? "").trim(),
+      condutores: (data.condutores ?? []).filter((c) => c.nome.trim()),
       valor_segurado_brl: data.valorSeguradoBRL ?? 0,
     };
     const consulta = data.id
-      ? supabaseAdmin.from("equipamentos").update(linha).eq("id", data.id).select("id").single()
-      : supabaseAdmin.from("equipamentos").insert(linha).select("id").single();
+      ? supabaseAdmin
+          .from("equipamentos")
+          .update(linha as never)
+          .eq("id", data.id)
+          .select("id")
+          .single()
+      : supabaseAdmin
+          .from("equipamentos")
+          .insert(linha as never)
+          .select("id")
+          .single();
     const { data: salvo, error } = await consulta;
     if (error) throw new Error(error.message);
     await auditar(

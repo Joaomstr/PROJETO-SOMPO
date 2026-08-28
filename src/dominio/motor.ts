@@ -350,12 +350,32 @@ export class Motor {
       if (primeiroErro) throw new Error(primeiroErro);
 
       this.estado.catalogo = {
-        clientes: (clientes.data ?? []).map((c) => ({
-          id: c.id,
-          nome: c.nome,
-          apolice: c.apolice,
-          segmento: c.segmento,
-        })),
+        clientes: (clientes.data ?? []).map((c) => {
+          // As colunas do cadastro ERP ainda não estão nos tipos gerados do
+          // Supabase (regenerados só pelo dono) — leitura defensiva até lá.
+          const ext = c as unknown as {
+            tipo?: string;
+            sobrenome?: string;
+            telefone?: string;
+            email?: string;
+            cpf?: string;
+            cnpj?: string;
+            usuario_acesso?: string | null;
+          };
+          return {
+            id: c.id,
+            nome: c.nome,
+            apolice: c.apolice,
+            segmento: c.segmento,
+            tipo: (ext.tipo === "pf" ? "pf" : "pj") as "pf" | "pj",
+            sobrenome: ext.sobrenome ?? "",
+            telefone: ext.telefone ?? "",
+            email: ext.email ?? "",
+            cpf: ext.cpf ?? "",
+            cnpj: ext.cnpj ?? "",
+            usuarioAcesso: ext.usuario_acesso ?? null,
+          };
+        }),
         fazendas: (fazendas.data ?? []).map((f) => ({
           id: f.id,
           clienteId: f.cliente_id,
@@ -365,6 +385,7 @@ export class Motor {
           lat: f.lat,
           lon: f.lon,
           areaHa: Number(f.area_ha),
+          carArquivoNome: (f as unknown as { car_arquivo_nome?: string }).car_arquivo_nome ?? "",
         })),
         equipamentos: (equipamentos.data ?? []).map((e) => ({
           id: e.id,
@@ -376,6 +397,13 @@ export class Motor {
           ano: e.ano ?? 0,
           fazendaId: e.fazenda_id,
           condutor: e.condutor,
+          condutores: Array.isArray((e as unknown as { condutores?: unknown }).condutores)
+            ? (
+                e as unknown as { condutores: Array<{ nome?: string; telefone?: string }> }
+              ).condutores
+                .filter((c) => c && typeof c.nome === "string")
+                .map((c) => ({ nome: c.nome ?? "", telefone: c.telefone ?? "" }))
+            : [],
           valorSeguradoBRL: Number(e.valor_segurado_brl),
         })),
         dispositivos: (dispositivos.data ?? []).map((d) => ({
@@ -569,6 +597,7 @@ export class Motor {
         ano: 0,
         fazendaId: disp?.fazendaId ?? catalogo.fazendas[0]?.id ?? "",
         condutor: "",
+        condutores: [],
         valorSeguradoBRL: 0,
       };
       equipamentos.push(sintetico);

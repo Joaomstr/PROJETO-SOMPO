@@ -1,60 +1,38 @@
-// @ts-nocheck
 /*
  * Codigo do Sketchbook (swift502, licenca MIT) — https://github.com/swift502/Sketchbook
  *
- * Este arquivo e de terceiros e foi trazido praticamente como esta. As unicas
- * mudancas sao as que o three.js 0.185 e o cannon-es exigem para compilar e
- * rodar; a logica e a original.
- *
- * A verificacao estrita de tipos esta desligada AQUI de proposito: o projeto
- * roda com `strict`, `noUncheckedIndexedAccess` e `exactOptionalPropertyTypes`,
- * regras que o Sketchbook (escrito em TypeScript 3.9, sem strict) nao segue.
- * Reescrever 10 mil linhas de biblioteca de terceiros para agradar o
- * compilador introduziria bugs sem corrigir nenhum. As incompatibilidades
- * REAIS de API foram corrigidas uma a uma, com o compilador ligado, antes
- * desta linha existir.
+ * Portado para a ponte do Rapier (`physics/motor.ts`): a forma
+ * agora e uma DESCRICAO, e o colisor de verdade so nasce quando o corpo entra
+ * no mundo. A logica de opcoes e a original.
  */
-import * as CANNON from 'cannon-es';
-import * as THREE from 'three';
-import * as Utils from '../../core/FunctionLibrary';
-import { ICollider } from '../../interfaces/ICollider';
+import * as THREE from "three";
+import * as Utils from "../../core/FunctionLibrary";
+import { ICollider } from "../../interfaces/ICollider";
+import { Body, Caixa, Vec3 } from "../motor";
 
-export class BoxCollider implements ICollider
-{
-	public options: any;
-	public body: CANNON.Body;
-	public debugModel: THREE.Mesh;
-	
-	constructor(options: any)
-	{
-		let defaults = {
-			mass: 0,
-			position: new THREE.Vector3(),
-			size: new THREE.Vector3(0.3, 0.3, 0.3),
-			friction: 0.3
-		};
-		options = Utils.setDefaults(options, defaults);
-		this.options = options;
+export class BoxCollider implements ICollider {
+  public options: {
+    mass: number;
+    position: THREE.Vector3;
+    size: THREE.Vector3;
+    friction: number;
+  };
+  public body: Body;
 
-		options.position = new CANNON.Vec3(options.position.x, options.position.y, options.position.z);
-		options.size = new CANNON.Vec3(options.size.x, options.size.y, options.size.z);
+  constructor(options: Partial<BoxCollider["options"]>) {
+    const defaults = {
+      mass: 0,
+      position: new THREE.Vector3(),
+      size: new THREE.Vector3(0.3, 0.3, 0.3),
+      friction: 0.3,
+    };
+    this.options = Utils.setDefaults(options, defaults) as BoxCollider["options"];
 
-		let mat = new CANNON.Material('boxMat');
-		mat.friction = options.friction;
-		// mat.restitution = 0.7;
-
-		let shape = new CANNON.Box(options.size);
-		// shape.material = mat;
-
-		// Add phys sphere
-		let physBox = new CANNON.Body({
-			mass: options.mass,
-			position: options.position,
-			shape
-		});
-		
-		physBox.material = mat;
-
-		this.body = physBox;
-	}
+    this.body = new Body({
+      mass: this.options.mass,
+      position: new Vec3(this.options.position.x, this.options.position.y, this.options.position.z),
+      shape: new Caixa(new Vec3(this.options.size.x, this.options.size.y, this.options.size.z)),
+      atrito: this.options.friction,
+    });
+  }
 }

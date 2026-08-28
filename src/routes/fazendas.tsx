@@ -1,6 +1,12 @@
-import { createFileRoute } from "@tanstack/react-router";
-import { useEffect, useState } from "react";
+import { createFileRoute, Link } from "@tanstack/react-router";
+import { useEffect, useRef, useState } from "react";
 import {
+  ChevronDown,
+  ChevronRight,
+  Download,
+  FileArchive,
+  UserPlus,
+  Wrench,
   Building2,
   Droplets,
   MapPin,
@@ -24,8 +30,13 @@ import {
   salvarCliente,
   salvarEquipamento,
   salvarFazenda,
+  baixarCarZip,
+  listarTecnicos,
+  definirTecnicoNaFazenda,
+  criarTecnico,
 } from "@/dominio/catalogo.functions";
-import type { Cliente, Equipamento, Fazenda } from "@/dominio/tipos";
+import type { Cliente, Condutor, Equipamento, Fazenda } from "@/dominio/tipos";
+import type { ImovelCar } from "@/dominio/campo3d/car";
 
 export const Route = createFileRoute("/fazendas")({
   head: () => ({
@@ -64,13 +75,28 @@ function pontoComoPoligono(lat: number, lon: number, meiosM = 70): Array<[number
 /* ------------------------------------------------------------------ */
 
 const campo = "h-8 w-full rounded-md border border-input bg-superficie px-2 text-xs";
+
+/** Valor segurado por extenso na lista da frota. */
+const REAIS_FROTA = new Intl.NumberFormat("pt-BR", {
+  style: "currency",
+  currency: "BRL",
+  maximumFractionDigits: 0,
+});
 const rotulo = "block text-[11px] text-muted-foreground";
 
 function FormCliente({ inicial, aoFechar }: { inicial?: Cliente; aoFechar: () => void }) {
   const motor = useMotor();
+  const [tipo, setTipo] = useState<"pf" | "pj">(inicial?.tipo ?? "pj");
   const [nome, setNome] = useState(inicial?.nome ?? "");
+  const [sobrenome, setSobrenome] = useState(inicial?.sobrenome ?? "");
+  const [telefone, setTelefone] = useState(inicial?.telefone ?? "");
+  const [email, setEmail] = useState(inicial?.email ?? "");
+  const [cpf, setCpf] = useState(inicial?.cpf ?? "");
+  const [cnpj, setCnpj] = useState(inicial?.cnpj ?? "");
   const [apolice, setApolice] = useState(inicial?.apolice ?? "");
   const [segmento, setSegmento] = useState(inicial?.segmento ?? "");
+  const [criarUsuario, setCriarUsuario] = useState(false);
+  const [credencial, setCredencial] = useState<{ email: string; senha: string } | null>(null);
   const [salvando, setSalvando] = useState(false);
   const [erro, setErro] = useState<string | null>(null);
 
@@ -78,10 +104,28 @@ function FormCliente({ inicial, aoFechar }: { inicial?: Cliente; aoFechar: () =>
     setSalvando(true);
     setErro(null);
     try {
-      await salvarCliente({
-        data: { ...(inicial ? { id: inicial.id } : {}), nome, apolice, segmento },
+      const r = await salvarCliente({
+        data: {
+          ...(inicial ? { id: inicial.id } : {}),
+          nome,
+          apolice,
+          segmento,
+          tipo,
+          sobrenome,
+          telefone,
+          email,
+          cpf,
+          cnpj,
+          criarUsuario: criarUsuario && !inicial?.usuarioAcesso,
+        },
       });
       await motor?.carregarTudo();
+      // A senha aparece UMA vez — igual ao token de dispositivo. Enquanto o
+      // operador não a copiar, o formulário fica aberto de propósito.
+      if (r.usuario) {
+        setCredencial(r.usuario);
+        return;
+      }
       aoFechar();
     } catch (e) {
       setErro(e instanceof Error ? e.message : "Falha ao salvar cliente.");
@@ -90,16 +134,105 @@ function FormCliente({ inicial, aoFechar }: { inicial?: Cliente; aoFechar: () =>
     }
   };
 
+  if (credencial) {
+    return (
+      <div className="space-y-2 rounded-md border border-linha bg-superficie p-3">
+        <p className="text-xs font-semibold">Usuário de acesso do cliente criado</p>
+        <p className="text-[11px] text-muted-foreground">
+          Anote agora — a senha não é guardada e não aparece de novo. O usuário enxerga somente as
+          fazendas deste cliente.
+        </p>
+        <p className="numero rounded-md border border-linha bg-painel px-2 py-1.5 text-xs">
+          {credencial.email} · senha: {credencial.senha}
+        </p>
+        <Botao tamanho="sm" variante="primario" onClick={aoFechar}>
+          Anotei, fechar
+        </Botao>
+      </div>
+    );
+  }
+
   return (
     <div className="space-y-2 rounded-md border border-linha bg-superficie p-3">
-      <div className="grid grid-cols-1 gap-2 md:grid-cols-3">
-        <label className={rotulo}>
-          Nome do cliente
+      <div
+        className="flex gap-1 rounded-md border border-linha bg-painel p-0.5 text-xs"
+        role="radiogroup"
+      >
+        {(
+          [
+            ["pj", "Pessoa jurídica"],
+            ["pf", "Pessoa física"],
+          ] as const
+        ).map(([id, rot]) => (
+          <button
+            key={id}
+            role="radio"
+            aria-checked={tipo === id}
+            onClick={() => setTipo(id)}
+            className={`flex-1 rounded px-2 py-1 ${tipo === id ? "bg-primary text-primary-foreground" : "text-muted-foreground hover:bg-superficie-alta"}`}
+          >
+            {rot}
+          </button>
+        ))}
+      </div>
+
+      <div className="grid grid-cols-2 gap-2 md:grid-cols-3">
+        <label className={`${rotulo} ${tipo === "pj" ? "col-span-2 md:col-span-1" : ""}`}>
+          {tipo === "pf" ? "Nome" : "Razão social"}
           <input
             value={nome}
             onChange={(e) => setNome(e.target.value)}
             className={campo}
             autoFocus
+          />
+        </label>
+        {tipo === "pf" && (
+          <label className={rotulo}>
+            Sobrenome
+            <input
+              value={sobrenome}
+              onChange={(e) => setSobrenome(e.target.value)}
+              className={campo}
+            />
+          </label>
+        )}
+        {tipo === "pf" ? (
+          <label className={rotulo}>
+            CPF
+            <input
+              value={cpf}
+              onChange={(e) => setCpf(e.target.value)}
+              className={`numero ${campo}`}
+              placeholder="000.000.000-00"
+            />
+          </label>
+        ) : (
+          <label className={rotulo}>
+            CNPJ
+            <input
+              value={cnpj}
+              onChange={(e) => setCnpj(e.target.value)}
+              className={`numero ${campo}`}
+              placeholder="00.000.000/0000-00"
+            />
+          </label>
+        )}
+        <label className={rotulo}>
+          Telefone
+          <input
+            value={telefone}
+            onChange={(e) => setTelefone(e.target.value)}
+            className={`numero ${campo}`}
+            placeholder="(11) 90000-0000"
+          />
+        </label>
+        <label className={rotulo}>
+          E-mail
+          <input
+            value={email}
+            onChange={(e) => setEmail(e.target.value)}
+            className={campo}
+            placeholder="contato@cliente.com.br"
           />
         </label>
         <label className={rotulo}>
@@ -121,13 +254,31 @@ function FormCliente({ inicial, aoFechar }: { inicial?: Cliente; aoFechar: () =>
           />
         </label>
       </div>
+
+      {!inicial?.usuarioAcesso && (
+        <label className="flex items-center gap-2 text-[11px] text-muted-foreground">
+          <input
+            type="checkbox"
+            checked={criarUsuario}
+            onChange={(e) => setCriarUsuario(e.target.checked)}
+          />
+          Criar usuário de acesso para o cliente (senha gerada, mostrada uma única vez; ele enxerga
+          só as fazendas dele)
+        </label>
+      )}
+      {inicial?.usuarioAcesso && (
+        <p className="text-[11px] text-muted-foreground">
+          Este cliente já tem usuário de acesso vinculado.
+        </p>
+      )}
+
       {erro && <p className="text-[11px] text-risco-critico">{erro}</p>}
       <div className="flex gap-2">
         <Botao
           tamanho="sm"
           variante="primario"
           onClick={() => void salvar()}
-          disabled={salvando || !nome.trim()}
+          disabled={salvando || !nome.trim() || (criarUsuario && !email.trim())}
         >
           {salvando ? "Salvando…" : "Salvar cliente"}
         </Botao>
@@ -158,11 +309,61 @@ function FormFazenda({
   const [salvando, setSalvando] = useState(false);
   const [erro, setErro] = useState<string | null>(null);
 
+  /**
+   * A fazenda pode NASCER do ZIP do CAR: o operador sobe o arquivo da
+   * consulta pública e o contorno preenche município, UF, sede e área — e,
+   * ao salvar, o terreno 3D real (relevo do recorte) já é gerado e gravado
+   * para a unidade. Nenhum campo fica na mão do operador além do nome.
+   */
+  const carRef = useRef<HTMLInputElement>(null);
+  const [imovelCar, setImovelCar] = useState<ImovelCar | null>(null);
+  const [carArquivo, setCarArquivo] = useState("");
+  const [carB64, setCarB64] = useState("");
+  const [carInfo, setCarInfo] = useState<string | null>(null);
+  const [etapa, setEtapa] = useState<string | null>(null);
+
+  const aoEscolherCar = async (evento: React.ChangeEvent<HTMLInputElement>) => {
+    const arquivo = evento.target.files?.[0];
+    evento.target.value = "";
+    if (!arquivo) return;
+    setErro(null);
+    setEtapa("Lendo o ZIP do CAR…");
+    try {
+      const { lerCar, siglaUf } = await import("@/dominio/campo3d/car");
+      const bytes = new Uint8Array(await arquivo.arrayBuffer());
+      const { imovel } = await lerCar(bytes);
+      setImovelCar(imovel);
+      setCarArquivo(arquivo.name);
+      // O ZIP fica arquivado com a fazenda — é o documento de origem do gêmeo.
+      let b64 = "";
+      for (let i = 0; i < bytes.length; i += 0x8000) {
+        b64 += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
+      }
+      setCarB64(btoa(b64));
+      if (imovel.municipio) setMunicipio(imovel.municipio);
+      const sigla = siglaUf(imovel.uf);
+      if (sigla) setUf(sigla);
+      setLat(imovel.centro.lat.toFixed(6));
+      setLon(imovel.centro.lon.toFixed(6));
+      setAreaHa(imovel.areaHa.toFixed(2));
+      if (!nome.trim() && imovel.municipio) setNome(`Fazenda ${imovel.municipio}`);
+      setCarInfo(
+        `Imóvel ${imovel.codigo ?? "(sem código)"} · ${imovel.areaHa.toFixed(2)} ha medidos · ` +
+          `campo de ${Math.round(imovel.ladoM)} m — o 3D será gerado ao salvar.`,
+      );
+    } catch (e) {
+      setImovelCar(null);
+      setErro(e instanceof Error ? e.message : "Não foi possível ler o ZIP do CAR.");
+    } finally {
+      setEtapa(null);
+    }
+  };
+
   const salvar = async () => {
     setSalvando(true);
     setErro(null);
     try {
-      await salvarFazenda({
+      const r = await salvarFazenda({
         data: {
           ...(inicial ? { id: inicial.id } : {}),
           clienteId,
@@ -172,19 +373,100 @@ function FormFazenda({
           lat: Number(lat),
           lon: Number(lon),
           areaHa: Number(areaHa) || 0,
+          ...(carB64 ? { carZipB64: carB64, carArquivoNome: carArquivo } : {}),
         },
       });
+
+      // Veio do CAR: o terreno 3D real da unidade nasce junto com ela.
+      // Falha aqui NÃO desfaz o cadastro — o relevo pode ser gerado depois
+      // pelo mesmo ZIP na tela do simulador.
+      if (imovelCar && r.id) {
+        try {
+          setEtapa("Gerando o terreno 3D real da unidade…");
+          const { buscarElevacaoReal } = await import("@/dominio/campo3d/elevacao.functions");
+          const elevacao = await buscarElevacaoReal({
+            data: {
+              lat: imovelCar.centro.lat,
+              lon: imovelCar.centro.lon,
+              ladoM: imovelCar.ladoM,
+              origem: imovelCar.codigo ? `CAR ${imovelCar.codigo.slice(0, 18)}…` : "CAR",
+              fazendaId: r.id,
+            },
+          });
+          if (elevacao.degradado) throw new Error(elevacao.detalhe ?? "fonte indisponível");
+          setEtapa("Gravando o terreno para a unidade…");
+          const { salvarGradeTerreno } = await import("@/dominio/campo3d/terreno.functions");
+          const { PASSO_QUANTIZACAO_M } = await import("@/dominio/campo3d/mde");
+          const grava = await salvarGradeTerreno({
+            data: {
+              fazendaId: r.id,
+              rotulo: elevacao.rotulo,
+              ladoM: elevacao.ladoM,
+              res: elevacao.res,
+              passoQuantizacaoM: PASSO_QUANTIZACAO_M,
+              cotaMediaM: elevacao.cotaMediaM,
+              amplitudeM: elevacao.desnivelM,
+              alturasB64: elevacao.alturasB64,
+              arquivoNome: carArquivo,
+              arquivoBytes: 0,
+              crs: "SIRGAS 2000 (EPSG:4674)",
+              ladoEstimado: false,
+            },
+          });
+          if (grava.degradado) throw new Error(grava.detalhe ?? "não gravou");
+        } catch (e) {
+          setErro(
+            "A unidade foi salva, mas o terreno 3D não: " +
+              (e instanceof Error ? e.message : "falha desconhecida") +
+              " — dá para gerar depois subindo o mesmo ZIP no Simulador 3D.",
+          );
+          setEtapa(null);
+          setSalvando(false);
+          await motor?.carregarTudo();
+          return;
+        }
+      }
+
       await motor?.carregarTudo();
       aoFechar();
     } catch (e) {
       setErro(e instanceof Error ? e.message : "Falha ao salvar fazenda.");
     } finally {
+      setEtapa(null);
       setSalvando(false);
     }
   };
 
   return (
     <div className="space-y-2 rounded-md border border-linha bg-superficie p-3">
+      <div className="flex flex-wrap items-center gap-2">
+        <input
+          ref={carRef}
+          type="file"
+          accept=".zip,application/zip"
+          onChange={(e) => void aoEscolherCar(e)}
+          className="hidden"
+          aria-label="ZIP do CAR da unidade"
+        />
+        <Botao
+          tamanho="sm"
+          variante="primario"
+          disabled={etapa != null || salvando}
+          onClick={() => carRef.current?.click()}
+          titulo="ZIP baixado de consultapublica.car.gov.br — preenche o cadastro e gera o 3D"
+        >
+          <FileArchive className="size-3.5" aria-hidden />
+          {imovelCar ? "Trocar o ZIP do CAR" : "Preencher pelo ZIP do CAR"}
+        </Botao>
+        <span className="text-[11px] text-muted-foreground">
+          {etapa ?? "O CAR preenche município, sede e área — só o nome fica com você."}
+        </span>
+      </div>
+      {carInfo && (
+        <p className="numero rounded-md border border-linha bg-painel px-2 py-1 text-[11px] text-muted-foreground">
+          {carInfo}
+        </p>
+      )}
       <div className="grid grid-cols-2 gap-2 md:grid-cols-3">
         <label className={`${rotulo} col-span-2 md:col-span-1`}>
           Nome da unidade
@@ -249,9 +531,9 @@ function FormFazenda({
           tamanho="sm"
           variante="primario"
           onClick={() => void salvar()}
-          disabled={salvando || !nome.trim() || !lat || !lon}
+          disabled={salvando || etapa != null || !nome.trim() || !lat || !lon}
         >
-          {salvando ? "Salvando…" : "Salvar unidade"}
+          {etapa ?? (salvando ? "Salvando…" : imovelCar ? "Salvar e gerar o 3D" : "Salvar unidade")}
         </Botao>
         <Botao tamanho="sm" variante="fantasma" onClick={aoFechar}>
           Cancelar
@@ -275,7 +557,13 @@ function FormEquipamento({
   const [tipo, setTipo] = useState<Equipamento["tipo"]>(inicial?.tipo ?? "trator");
   const [modelo, setModelo] = useState(inicial?.modelo ?? "");
   const [ano, setAno] = useState(String(inicial?.ano || ""));
-  const [condutor, setCondutor] = useState(inicial?.condutor ?? "");
+  const [condutores, setCondutores] = useState<Condutor[]>(
+    inicial?.condutores?.length
+      ? inicial.condutores
+      : inicial?.condutor
+        ? [{ nome: inicial.condutor, telefone: "" }]
+        : [{ nome: "", telefone: "" }],
+  );
   const [valor, setValor] = useState(String(inicial?.valorSeguradoBRL || ""));
   const [salvando, setSalvando] = useState(false);
   const [erro, setErro] = useState<string | null>(null);
@@ -292,7 +580,7 @@ function FormEquipamento({
           tipo,
           modelo,
           ano: Number(ano) || null,
-          condutor,
+          condutores: condutores.filter((c) => c.nome.trim()),
           valorSeguradoBRL: Number(valor) || 0,
         },
       });
@@ -349,10 +637,49 @@ function FormEquipamento({
             placeholder="2004"
           />
         </label>
-        <label className={rotulo}>
-          Condutor
-          <input value={condutor} onChange={(e) => setCondutor(e.target.value)} className={campo} />
-        </label>
+        <div className={`${rotulo} col-span-2 md:col-span-3`}>
+          Condutores (nome e telefone)
+          {condutores.map((c, i) => (
+            <div key={i} className="mt-1 flex gap-2">
+              <input
+                value={c.nome}
+                onChange={(e) =>
+                  setCondutores((l) =>
+                    l.map((x, j) => (j === i ? { ...x, nome: e.target.value } : x)),
+                  )
+                }
+                className={campo}
+                placeholder="Nome do condutor"
+              />
+              <input
+                value={c.telefone}
+                onChange={(e) =>
+                  setCondutores((l) =>
+                    l.map((x, j) => (j === i ? { ...x, telefone: e.target.value } : x)),
+                  )
+                }
+                className={`numero ${campo}`}
+                placeholder="(11) 90000-0000"
+              />
+              <button
+                type="button"
+                onClick={() => setCondutores((l) => l.filter((_, j) => j !== i))}
+                className="shrink-0 text-muted-foreground hover:text-risco-critico"
+                aria-label="Remover condutor"
+                title="Remover condutor"
+              >
+                <X className="size-4" aria-hidden />
+              </button>
+            </div>
+          ))}
+          <button
+            type="button"
+            onClick={() => setCondutores((l) => [...l, { nome: "", telefone: "" }])}
+            className="mt-1 text-[11px] text-primary underline underline-offset-2"
+          >
+            + adicionar condutor
+          </button>
+        </div>
         <label className={rotulo}>
           Valor segurado (R$)
           <input
@@ -397,6 +724,8 @@ function CartaoFazenda({ fazenda, podeEditar }: { fazenda: Fazenda; podeEditar: 
   const [editando, setEditando] = useState(false);
   const [novoEquip, setNovoEquip] = useState(false);
   const [editEquip, setEditEquip] = useState<Equipamento | null>(null);
+  /** Linha da frota expandida — uma por vez, para a lista não virar paredão. */
+  const [equipAberto, setEquipAberto] = useState<string | null>(null);
 
   const frota = catalogo.EQUIPAMENTOS.filter((e) => e.fazendaId === fazenda.id);
 
@@ -463,6 +792,18 @@ function CartaoFazenda({ fazenda, podeEditar }: { fazenda: Fazenda; podeEditar: 
     } catch (e) {
       setErro(e instanceof Error ? e.message : "Falha ao remover geofence.");
     }
+  };
+
+  const baixarZip = async () => {
+    const r = await baixarCarZip({ data: { fazendaId: fazenda.id } });
+    if (!r.b64) return;
+    const bytes = Uint8Array.from(atob(r.b64), (c) => c.charCodeAt(0));
+    const url = URL.createObjectURL(new Blob([bytes], { type: "application/zip" }));
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = r.nome;
+    a.click();
+    URL.revokeObjectURL(url);
   };
 
   const excluirUnidade = async () => {
@@ -532,7 +873,18 @@ function CartaoFazenda({ fazenda, podeEditar }: { fazenda: Fazenda; podeEditar: 
       <p className="flex items-start gap-1.5 text-xs text-muted-foreground">
         <MapPin className="mt-0.5 size-3 shrink-0" aria-hidden />
         {regiao ?? `${fazenda.lat.toFixed(4)}, ${fazenda.lon.toFixed(4)}`}
+        {fazenda.carArquivoNome && (
+          <button
+            onClick={() => void baixarZip()}
+            className="ml-2 inline-flex items-center gap-1 text-primary underline underline-offset-2"
+            title="Baixar o ZIP do CAR arquivado com esta unidade"
+          >
+            <Download className="size-3" aria-hidden /> ZIP do CAR
+          </button>
+        )}
       </p>
+
+      {podeEditar && <TecnicosDaFazenda fazendaId={fazenda.id} clienteId={fazenda.clienteId} />}
 
       {/* Frota da unidade */}
       <div className="mt-3 border-t border-linha pt-3">
@@ -568,41 +920,123 @@ function CartaoFazenda({ fazenda, podeEditar }: { fazenda: Fazenda; podeEditar: 
           <ul className="space-y-1">
             {frota.map((e) => {
               const disp = catalogo.DISPOSITIVOS.find((d) => d.equipamentoId === e.id);
+              const aberto = equipAberto === e.id;
               return (
-                <li
-                  key={e.id}
-                  className="flex items-center justify-between gap-2 rounded border border-linha bg-superficie px-2 py-1 text-xs"
-                >
-                  <span className="min-w-0 truncate">
-                    {e.nome}
-                    <span className="text-muted-foreground">
-                      {" "}
-                      · {e.modelo || e.tipo}
-                      {e.ano ? ` · ${e.ano}` : ""}
-                    </span>
-                    {disp ? (
-                      <span className="ml-1.5 selo selo-baixo numero">{disp.deviceId}</span>
-                    ) : (
-                      <span className="ml-1.5 selo selo-moderado">sem rastreador</span>
+                <li key={e.id} className="rounded border border-linha bg-superficie text-xs">
+                  <div className="flex items-center justify-between gap-2 px-2 py-1">
+                    <button
+                      onClick={() => setEquipAberto(aberto ? null : e.id)}
+                      className="flex min-w-0 flex-1 items-center gap-1.5 text-left"
+                      aria-expanded={aberto}
+                      title={aberto ? "Recolher" : "Abrir os detalhes"}
+                    >
+                      {aberto ? (
+                        <ChevronDown
+                          className="size-3 shrink-0 text-muted-foreground"
+                          aria-hidden
+                        />
+                      ) : (
+                        <ChevronRight
+                          className="size-3 shrink-0 text-muted-foreground"
+                          aria-hidden
+                        />
+                      )}
+                      <span className="min-w-0 truncate">
+                        {e.nome}
+                        <span className="text-muted-foreground">
+                          {" "}
+                          · {e.modelo || e.tipo}
+                          {e.ano ? ` · ${e.ano}` : ""}
+                        </span>
+                        {disp ? (
+                          <span className="ml-1.5 selo selo-baixo numero">{disp.deviceId}</span>
+                        ) : (
+                          <span className="ml-1.5 selo selo-moderado">sem rastreador</span>
+                        )}
+                      </span>
+                    </button>
+                    {podeEditar && (
+                      <span className="flex shrink-0 gap-1.5">
+                        <button
+                          onClick={() => setEditEquip(e)}
+                          className="text-muted-foreground hover:text-primary"
+                          title="Editar"
+                        >
+                          <Pencil className="size-3" aria-hidden />
+                        </button>
+                        <button
+                          onClick={() => void excluirMaquina(e.id, e.nome)}
+                          className="text-muted-foreground hover:text-risco-critico"
+                          title="Excluir"
+                        >
+                          <Trash2 className="size-3" aria-hidden />
+                        </button>
+                      </span>
                     )}
-                  </span>
-                  {podeEditar && (
-                    <span className="flex shrink-0 gap-1.5">
-                      <button
-                        onClick={() => setEditEquip(e)}
-                        className="text-muted-foreground hover:text-primary"
-                        title="Editar"
-                      >
-                        <Pencil className="size-3" aria-hidden />
-                      </button>
-                      <button
-                        onClick={() => void excluirMaquina(e.id, e.nome)}
-                        className="text-muted-foreground hover:text-risco-critico"
-                        title="Excluir"
-                      >
-                        <Trash2 className="size-3" aria-hidden />
-                      </button>
-                    </span>
+                  </div>
+
+                  {aberto && (
+                    <div className="space-y-1.5 border-t border-linha px-2 py-2">
+                      <div className="grid grid-cols-2 gap-2 md:grid-cols-4">
+                        <p>
+                          <span className="text-muted-foreground">Tipo</span>
+                          <br />
+                          {e.tipo}
+                        </p>
+                        <p>
+                          <span className="text-muted-foreground">Modelo</span>
+                          <br />
+                          {e.modelo || "—"}
+                        </p>
+                        <p>
+                          <span className="text-muted-foreground">Ano</span>
+                          <br />
+                          <span className="numero">{e.ano || "—"}</span>
+                        </p>
+                        <p>
+                          <span className="text-muted-foreground">Valor segurado</span>
+                          <br />
+                          <span className="numero">
+                            {e.valorSeguradoBRL ? REAIS_FROTA.format(e.valorSeguradoBRL) : "—"}
+                          </span>
+                        </p>
+                      </div>
+
+                      <p>
+                        <span className="text-muted-foreground">Condutores</span>
+                        <br />
+                        {e.condutores.length
+                          ? e.condutores
+                              .map((c) => c.nome + (c.telefone ? ` (${c.telefone})` : ""))
+                              .join(" · ")
+                          : e.condutor || "nenhum cadastrado"}
+                      </p>
+
+                      <div className="flex flex-wrap items-center gap-2 border-t border-linha pt-1.5">
+                        <span className="text-muted-foreground">Rastreador:</span>
+                        {disp ? (
+                          <>
+                            <span className="selo selo-baixo numero">{disp.deviceId}</span>
+                            <Link
+                              to="/dispositivos"
+                              className="text-primary underline underline-offset-2"
+                            >
+                              ver em Dispositivos
+                            </Link>
+                          </>
+                        ) : (
+                          <Link
+                            to="/provisionamento"
+                            search={{ equipamento: e.id }}
+                            className="inline-flex items-center gap-1 text-primary underline underline-offset-2"
+                            title="Abrir o provisionamento já com este equipamento selecionado"
+                          >
+                            <Wrench className="size-3" aria-hidden /> Cadastrar rastreador
+                            (provisionamento)
+                          </Link>
+                        )}
+                      </div>
+                    </div>
                   )}
                 </li>
               );
@@ -833,5 +1267,147 @@ function Fazendas() {
         })
       )}
     </Shell>
+  );
+}
+
+/* ------------------------------------------------------------------ */
+/* Técnicos de campo atrelados à unidade                               */
+/* ------------------------------------------------------------------ */
+
+/**
+ * O vínculo usa o mesmo mecanismo que já restringe visão no portal inteiro:
+ * `fazendas_permitidas` do perfil. Atrelar = acrescentar a fazenda à lista do
+ * técnico; nada novo para o resto do sistema aprender.
+ */
+function TecnicosDaFazenda({ fazendaId, clienteId }: { fazendaId: string; clienteId: string }) {
+  const [tecnicos, setTecnicos] = useState<
+    Array<{ userId: string; nome: string; email: string; fazendas: string[] }>
+  >([]);
+  const [aberto, setAberto] = useState(false);
+  const [novoNome, setNovoNome] = useState("");
+  const [novoEmail, setNovoEmail] = useState("");
+  const [credencial, setCredencial] = useState<{ email: string; senha: string } | null>(null);
+  const [ocupado, setOcupado] = useState(false);
+  const [erro, setErro] = useState<string | null>(null);
+
+  const recarregar = async () => {
+    try {
+      setTecnicos(await listarTecnicos());
+    } catch (e) {
+      setErro(e instanceof Error ? e.message : "Falha ao listar técnicos.");
+    }
+  };
+  useEffect(() => {
+    if (aberto) void recarregar();
+  }, [aberto]);
+
+  const atrelados = tecnicos.filter((t) => t.fazendas.includes(fazendaId));
+
+  const alternar = async (userId: string, atrelar: boolean) => {
+    setOcupado(true);
+    setErro(null);
+    try {
+      await definirTecnicoNaFazenda({ data: { userId, fazendaId, atrelar } });
+      await recarregar();
+    } catch (e) {
+      setErro(e instanceof Error ? e.message : "Falha ao vincular técnico.");
+    } finally {
+      setOcupado(false);
+    }
+  };
+
+  const criar = async () => {
+    setOcupado(true);
+    setErro(null);
+    try {
+      const r = await criarTecnico({ data: { nome: novoNome, email: novoEmail, clienteId } });
+      setCredencial({ email: r.email, senha: r.senha });
+      setNovoNome("");
+      setNovoEmail("");
+      await recarregar();
+      await definirTecnicoNaFazenda({ data: { userId: r.userId, fazendaId, atrelar: true } });
+      await recarregar();
+    } catch (e) {
+      setErro(e instanceof Error ? e.message : "Falha ao criar técnico.");
+    } finally {
+      setOcupado(false);
+    }
+  };
+
+  return (
+    <div className="mt-3 border-t border-linha pt-3">
+      <div className="flex items-center justify-between">
+        <p className="flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">
+          <UserPlus className="size-3" aria-hidden /> Técnicos de campo
+          {atrelados.length > 0 && <span className="selo selo-neutro">{atrelados.length}</span>}
+        </p>
+        <button
+          onClick={() => setAberto((v) => !v)}
+          className="text-[11px] text-primary underline underline-offset-2"
+        >
+          {aberto ? "fechar" : "gerenciar"}
+        </button>
+      </div>
+
+      {aberto && (
+        <div className="mt-2 space-y-2">
+          {tecnicos.length === 0 && (
+            <p className="text-[11px] text-muted-foreground">
+              Nenhum técnico de campo cadastrado ainda — crie o primeiro abaixo.
+            </p>
+          )}
+          {tecnicos.map((t) => {
+            const vinculado = t.fazendas.includes(fazendaId);
+            return (
+              <label key={t.userId} className="flex items-center gap-2 text-xs">
+                <input
+                  type="checkbox"
+                  checked={vinculado}
+                  disabled={ocupado}
+                  onChange={() => void alternar(t.userId, !vinculado)}
+                />
+                <span className="flex-1 truncate">
+                  {t.nome} <span className="text-muted-foreground">· {t.email}</span>
+                </span>
+              </label>
+            );
+          })}
+
+          <div className="flex flex-wrap items-end gap-2 border-t border-linha pt-2">
+            <label className={rotulo}>
+              Novo técnico — nome
+              <input
+                value={novoNome}
+                onChange={(e) => setNovoNome(e.target.value)}
+                className={campo}
+              />
+            </label>
+            <label className={rotulo}>
+              E-mail
+              <input
+                value={novoEmail}
+                onChange={(e) => setNovoEmail(e.target.value)}
+                className={campo}
+              />
+            </label>
+            <Botao
+              tamanho="sm"
+              onClick={() => void criar()}
+              disabled={ocupado || !novoNome.trim() || !novoEmail.trim()}
+            >
+              Criar e atrelar
+            </Botao>
+          </div>
+
+          {credencial && (
+            <p className="numero rounded-md border border-linha bg-painel px-2 py-1.5 text-[11px]">
+              Acesso do técnico — {credencial.email} · senha: {credencial.senha} (anote: não aparece
+              de novo)
+            </p>
+          )}
+          {erro && <p className="text-[11px] text-risco-critico">{erro}</p>}
+        </div>
+      )}
+    </div>
   );
 }

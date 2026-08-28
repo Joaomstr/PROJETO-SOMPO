@@ -19,7 +19,7 @@
  */
 
 import * as THREE from "three";
-import * as CANNON from "cannon-es";
+import { Body, CampoDeAlturas, Caixa, Vec3 } from "../sketchbook/physics/motor";
 import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 import {
   CORREGO,
@@ -36,8 +36,15 @@ import {
   alturaEm,
   distanciaAguaM,
   distanciaEstrada,
+  classeCoberturaEm,
   encharcamentoEm,
+  gradeAtual,
+  restricaoEm,
+  temContornoConhecido,
+  texturaSatelite,
 } from "@/dominio/campo3d/terreno";
+import { construirCoberturaVisual, type CoberturaVisual } from "../cobertura-visual";
+import { construirCamadasCar, type CamadasCar } from "../camadas-car";
 import { COR, blocoM, chapaM, cilindro, material, roda } from "./lego";
 import { Ocean } from "../sketchbook/world/Ocean";
 import type { World } from "../sketchbook/world/World";
@@ -53,7 +60,16 @@ function sorteio(semente: number) {
 
 export interface Fazenda {
   grupo: THREE.Group;
-  corpos: CANNON.Body[];
+  corpos: Body[];
+  /**
+   * Refaz o terreno — malha visual, colisor e lamina de agua — sem recriar o
+   * mundo. E o gancho que a integracao liga em `aoTrocarGrade`: quando uma
+   * grade de MDE real entra no lugar da procedural, `LADO`, `METADE`,
+   * `PASSO_M` e `NIVEL_AGUA` mudam de valor e tudo que foi gerado a partir
+   * deles precisa nascer de novo. O resto da fazenda (sede, mata, cercas)
+   * continua de pe: quem decide reconstruir o cenario inteiro e a integracao.
+   */
+  reconstruirTerreno(): void;
   descartar(): void;
 }
 
@@ -110,10 +126,39 @@ function malhaTerreno(): THREE.Mesh {
   g.setAttribute("color", new THREE.BufferAttribute(cores, 3));
   g.computeVertexNormals();
 
-  const malha = new THREE.Mesh(
-    g,
-    new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.95, metalness: 0 }),
-  );
+  // Com imagem de satélite, o chão é a fotografia real drapejada; sem ela,
+  // a pintura por zona de sempre. flipY=false porque a linha 0 do canvas é o
+  // NORTE do campo e o v=0 da malha também aponta para o norte.
+  const foto = texturaSatelite();
+  let material: THREE.MeshStandardMaterial;
+  if (foto) {
+    const tex = new THREE.TextureLoader().load(foto.dataUrl);
+    tex.flipY = false;
+    tex.colorSpace = THREE.SRGBColorSpace;
+    tex.anisotropy = 8;
+    material = new THREE.MeshStandardMaterial({ map: tex, roughness: 0.95, metalness: 0 });
+    // A fazenda "cortadinha": fora do contorno do CAR o chão escurece — o
+    // entorno vira contexto apagado e o imóvel salta. Cor por vértice
+    // MULTIPLICA o mapa no three, então dentro é branco (foto intacta).
+    if (temContornoConhecido()) {
+      const sombras = new Float32Array(pos.count * 3);
+      for (let i = 0; i < pos.count; i++) {
+        const fator = restricaoEm(pos.getX(i), pos.getZ(i)) === "fora_do_imovel" ? 0.34 : 1;
+        sombras[i * 3] = fator;
+        sombras[i * 3 + 1] = fator;
+        sombras[i * 3 + 2] = fator;
+      }
+      g.setAttribute("color", new THREE.BufferAttribute(sombras, 3));
+      material.vertexColors = true;
+    }
+  } else {
+    material = new THREE.MeshStandardMaterial({
+      vertexColors: true,
+      roughness: 0.95,
+      metalness: 0,
+    });
+  }
+  const malha = new THREE.Mesh(g, material);
   malha.receiveShadow = true;
   return malha;
 }
@@ -121,28 +166,34 @@ function malhaTerreno(): THREE.Mesh {
 /**
  * Campo de alturas da física.
  *
- * O cannon define o campo no plano XY com a altura em Z, então o corpo é
- * girado −90° em X: o eixo local X vira o X do mundo, o Y local vira −Z e a
- * altura vira Y. A origem do corpo é o CANTO da grade, não o centro.
+ * O motor de física anterior definia o campo no plano XY com a altura em Z, e
+ * a origem do corpo era o CANTO da grade — o corpo precisava nascer girado
+ * −90° em X e deslocado meia diagonal. No Rapier o campo já está no plano XZ
+ * com a altura em Y e é CENTRADO na origem do colisor, então o corpo fica em
+ * (0, 0, 0) sem rotação nenhuma.
+ *
+ * A indexação é a outra diferença, e ela foi MEDIDA (veja `CampoDeAlturas` em
+ * `physics/motor.ts`): coluna-maior, coluna crescendo com +x e linha com +z,
+ * ou seja `alturas[ix * RES + iz]`. A grade de `terreno.ts` é linha-maior por
+ * z (`iz * RES + ix`); as duas percorrem o MESMO campo, só que transposto.
+ *
+ * `METADE`, `PASSO_M` e `LADO` são lidos aqui dentro, no momento de usar, e
+ * nunca copiados para constante de módulo: eles mudam quando uma grade de MDE
+ * real entra no lugar da procedural.
  */
-function corpoTerreno(): CANNON.Body {
-  const dados: number[][] = [];
-  for (let i = 0; i < RES; i++) {
-    const coluna: number[] = [];
-    const x = -METADE + i * PASSO_M;
-    for (let j = 0; j < RES; j++) {
-      coluna.push(alturaEm(x, METADE - j * PASSO_M));
+function corpoTerreno(): Body {
+  const metade = METADE;
+  const passo = PASSO_M;
+  const alturas = new Float32Array(RES * RES);
+  for (let ix = 0; ix < RES; ix++) {
+    const x = -metade + ix * passo;
+    for (let iz = 0; iz < RES; iz++) {
+      alturas[ix * RES + iz] = alturaEm(x, -metade + iz * passo);
     }
-    dados.push(coluna);
   }
 
-  const forma = new CANNON.Heightfield(dados, { elementSize: PASSO_M });
-  const mat = new CANNON.Material("solo");
-  mat.friction = 0.4;
-  const corpo = new CANNON.Body({ mass: 0, material: mat });
-  corpo.addShape(forma);
-  corpo.position.set(-METADE, 0, METADE);
-  corpo.quaternion.setFromEuler(-Math.PI / 2, 0, 0);
+  const corpo = new Body({ mass: 0, atrito: 0.4 });
+  corpo.addShape(new CampoDeAlturas(RES, alturas, LADO));
   return corpo;
 }
 
@@ -423,6 +474,10 @@ function vegetacao(): THREE.Group {
     if (distanciaEstrada(x, z) < ESTRADA.largura) continue;
     if (Math.hypot(x - SEDE.x, z - SEDE.z) < SEDE.raio + 6) continue;
 
+    // Onde a cobertura REAL diz mata, telhado ou água, quem planta é ela —
+    // lavoura procedural dentro de floresta de verdade seria mentira dupla.
+    if (classeCoberturaEm(x, z)) continue;
+
     const molhado = encharcamentoEm(x, z);
     const dAgua = distanciaAguaM(x, z);
 
@@ -581,10 +636,13 @@ function cercas(): THREE.Group {
 
 export function construirFazenda(world: World): Fazenda {
   const grupo = new THREE.Group();
-  const corpos: CANNON.Body[] = [];
+  const corpos: Body[] = [];
 
-  grupo.add(malhaTerreno());
-  const chao = corpoTerreno();
+  // O terreno fica em variaveis proprias porque e a unica parte da fazenda que
+  // sabe se reconstruir sozinha quando a grade de alturas troca.
+  let malhaDoTerreno = malhaTerreno();
+  let chao = corpoTerreno();
+  grupo.add(malhaDoTerreno);
   world.physicsWorld.addBody(chao);
   corpos.push(chao);
 
@@ -681,16 +739,23 @@ export function construirFazenda(world: World): Fazenda {
     [SEDE.x - 24, ySede + 9.2, SEDE.z + 14, 4, 3, 4],
   ];
   for (const [x, y, z, l, a, p] of solidos) {
-    const corpo = new CANNON.Body({ mass: 0 });
-    corpo.addShape(new CANNON.Box(new CANNON.Vec3(l / 2, a / 2, p / 2)));
+    const corpo = new Body({ mass: 0 });
+    corpo.addShape(new Caixa(new Vec3(l / 2, a / 2, p / 2)));
     corpo.position.set(x, y, z);
     world.physicsWorld.addBody(corpo);
     corpos.push(corpo);
   }
 
-  grupo.add(vegetacao());
-  grupo.add(fardos());
-  grupo.add(cercas());
+  let vegetal = vegetacao();
+  grupo.add(vegetal);
+  const fardosSint = fardos();
+  grupo.add(fardosSint);
+  const cercasSint = cercas();
+  grupo.add(cercasSint);
+  let coberturaViva: CoberturaVisual | null = construirCoberturaVisual();
+  if (coberturaViva) grupo.add(coberturaViva.grupo);
+  let camadasCar: CamadasCar | null = construirCamadasCar();
+  if (camadasCar) grupo.add(camadasCar.grupo);
 
   // Placa de entrada: a primeira coisa que se vê ao sair do galpão.
   const placa = new THREE.Group();
@@ -704,9 +769,10 @@ export function construirFazenda(world: World): Fazenda {
   grupo.add(placa);
 
   /* ---- água: shader de oceano do próprio Sketchbook ---- */
-  const agua = malhaAgua();
+  let agua = malhaAgua();
+  let oceano = new Ocean(agua, world);
   grupo.add(agua);
-  world.registerUpdatable(new Ocean(agua, world));
+  world.registerUpdatable(oceano);
 
   /* ---- sombras ---- */
   const registrados = new Set<THREE.Material>();
@@ -729,13 +795,113 @@ export function construirFazenda(world: World): Fazenda {
     o.receiveShadow = true;
   });
 
+  /**
+   * O que é INVENTADO (sede cinematográfica, fardos, cercas, placa) só existe
+   * no campo procedural. Sobre relevo e imagem REAIS, manter um galpão
+   * fictício no centro da fazenda seria exatamente o lago sintético que este
+   * projeto se recusa a desenhar.
+   */
+  function aplicarModo(): void {
+    const procedural = gradeAtual().fonte === "procedural";
+    sede.visible = procedural;
+    fardosSint.visible = procedural;
+    cercasSint.visible = procedural;
+    placa.visible = procedural;
+  }
+  aplicarModo();
+
+  function registrarCsm(raiz: THREE.Object3D): void {
+    raiz.traverse((filho) => {
+      const malha = filho as THREE.Mesh;
+      if (!malha.isMesh) return;
+      const mats = Array.isArray(malha.material) ? malha.material : [malha.material];
+      for (const mat of mats) {
+        if (!mat || registrados.has(mat)) continue;
+        registrados.add(mat);
+        world.sky.csm.setupMaterial(mat);
+      }
+    });
+  }
+  if (coberturaViva) registrarCsm(coberturaViva.grupo);
+
   world.graphicsWorld.add(grupo);
 
   return {
     grupo,
     corpos,
+
+    /**
+     * Terreno novo, mundo velho.
+     *
+     * Troca a malha visual, o colisor de campo de alturas e a lâmina d'água
+     * pelos que a grade atual pede. Não toca em nada mais: a sede, a mata e as
+     * cercas continuam onde estavam, porque quem decide se elas ainda fazem
+     * sentido no campo novo é a integração, não o cenário.
+     *
+     * A ordem importa. O corpo velho sai do mundo ANTES de o novo entrar —
+     * dois campos de alturas sobrepostos deixariam a máquina flutuando no mais
+     * alto dos dois. E a malha antiga é descartada de verdade (`dispose`), ou
+     * cada troca de grade deixaria 256×256 vértices na memória da placa.
+     */
+    reconstruirTerreno() {
+      world.physicsWorld.removeBody(chao);
+      const i = corpos.indexOf(chao);
+      if (i >= 0) corpos.splice(i, 1);
+
+      grupo.remove(malhaDoTerreno);
+      malhaDoTerreno.geometry.dispose();
+
+      malhaDoTerreno = malhaTerreno();
+      grupo.add(malhaDoTerreno);
+      world.sky.csm.setupMaterial(malhaDoTerreno.material as THREE.Material);
+
+      chao = corpoTerreno();
+      world.physicsWorld.addBody(chao);
+      corpos.push(chao);
+
+      // Vegetação e cobertura são filhas da grade tanto quanto a malha: sem
+      // refazê-las, cada árvore ficaria flutuando na altura do relevo antigo.
+      grupo.remove(vegetal);
+      vegetal.traverse((o) => {
+        const m = o as THREE.Mesh;
+        if (m.isMesh) m.geometry?.dispose();
+      });
+      vegetal = vegetacao();
+      grupo.add(vegetal);
+      registrarCsm(vegetal);
+
+      if (coberturaViva) {
+        grupo.remove(coberturaViva.grupo);
+        coberturaViva.descartar();
+      }
+      coberturaViva = construirCoberturaVisual();
+      if (coberturaViva) {
+        grupo.add(coberturaViva.grupo);
+        registrarCsm(coberturaViva.grupo);
+      }
+
+      if (camadasCar) {
+        grupo.remove(camadasCar.grupo);
+        camadasCar.descartar();
+      }
+      camadasCar = construirCamadasCar();
+      if (camadasCar) grupo.add(camadasCar.grupo);
+      aplicarModo();
+
+      // A água também é filha da grade: o nível e o contorno saem de
+      // `terreno.ts` e mudam junto com ela.
+      world.unregisterUpdatable(oceano);
+      grupo.remove(agua);
+      agua.geometry.dispose();
+      agua = malhaAgua();
+      oceano = new Ocean(agua, world);
+      grupo.add(agua);
+      world.registerUpdatable(oceano);
+    },
+
     descartar() {
       for (const corpo of corpos) world.physicsWorld.removeBody(corpo);
+      world.unregisterUpdatable(oceano);
       world.graphicsWorld.remove(grupo);
       grupo.traverse((o) => {
         const malha = o as THREE.Mesh;

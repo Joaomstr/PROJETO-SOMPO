@@ -13,28 +13,23 @@ import { Route as IndexRouteImport } from './routes/index'
 import { Route as AcessoLocalRouteImport } from './routes/acesso-local'
 import { Route as AuditoriaRouteImport } from './routes/auditoria'
 import { Route as Campo3dRouteImport } from './routes/campo-3d'
-import { Route as CompararRouteImport } from './routes/comparar'
-import { Route as CondutorRouteImport } from './routes/condutor'
 import { Route as ConfiguracoesRouteImport } from './routes/configuracoes'
 import { Route as DispositivosRouteImport } from './routes/dispositivos'
 import { Route as DocumentacaoRouteImport } from './routes/documentacao'
 import { Route as FazendasRouteImport } from './routes/fazendas'
+import { Route as GemeoRouteImport } from './routes/gemeo'
 import { Route as MapaRouteImport } from './routes/mapa'
 import { Route as PainelRouteImport } from './routes/painel'
-import { Route as PortfolioRouteImport } from './routes/portfolio'
 import { Route as ProvisionamentoRouteImport } from './routes/provisionamento'
 import { Route as RecuperarAcessoRouteImport } from './routes/recuperar-acesso'
 import { Route as RelatoriosRouteImport } from './routes/relatorios'
-import { Route as SaudeRouteImport } from './routes/saude'
 import { Route as SelecionarUnidadeRouteImport } from './routes/selecionar-unidade'
-import { Route as SimulacaoRouteImport } from './routes/simulacao'
 import { Route as UsuariosRouteImport } from './routes/usuarios'
 import { Route as AlertasIndexRouteImport } from './routes/alertas.index'
 import { Route as AlertasIdRouteImport } from './routes/alertas.$id'
 import { Route as EquipamentosIndexRouteImport } from './routes/equipamentos.index'
 import { Route as EquipamentosIdRouteImport } from './routes/equipamentos.$id'
-import { Route as IaIndexRouteImport } from './routes/ia.index'
-import { Route as IaInboxRouteImport } from './routes/ia.inbox'
+import { Route as ApiDevSondaElevacaoRouteImport } from './routes/api/dev/sonda-elevacao'
 import { Route as ApiPublicTelemetriaRouteImport } from './routes/api/public/telemetria'
 
 const IndexRoute = IndexRouteImport.update({
@@ -57,16 +52,6 @@ const Campo3dRoute = Campo3dRouteImport.update({
   path: '/campo-3d',
   getParentRoute: () => rootRouteImport,
 } as any)
-const CompararRoute = CompararRouteImport.update({
-  id: '/comparar',
-  path: '/comparar',
-  getParentRoute: () => rootRouteImport,
-} as any)
-const CondutorRoute = CondutorRouteImport.update({
-  id: '/condutor',
-  path: '/condutor',
-  getParentRoute: () => rootRouteImport,
-} as any)
 const ConfiguracoesRoute = ConfiguracoesRouteImport.update({
   id: '/configuracoes',
   path: '/configuracoes',
@@ -87,6 +72,11 @@ const FazendasRoute = FazendasRouteImport.update({
   path: '/fazendas',
   getParentRoute: () => rootRouteImport,
 } as any)
+const GemeoRoute = GemeoRouteImport.update({
+  id: '/gemeo',
+  path: '/gemeo',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const MapaRoute = MapaRouteImport.update({
   id: '/mapa',
   path: '/mapa',
@@ -95,11 +85,6 @@ const MapaRoute = MapaRouteImport.update({
 const PainelRoute = PainelRouteImport.update({
   id: '/painel',
   path: '/painel',
-  getParentRoute: () => rootRouteImport,
-} as any)
-const PortfolioRoute = PortfolioRouteImport.update({
-  id: '/portfolio',
-  path: '/portfolio',
   getParentRoute: () => rootRouteImport,
 } as any)
 const ProvisionamentoRoute = ProvisionamentoRouteImport.update({
@@ -117,19 +102,9 @@ const RelatoriosRoute = RelatoriosRouteImport.update({
   path: '/relatorios',
   getParentRoute: () => rootRouteImport,
 } as any)
-const SaudeRoute = SaudeRouteImport.update({
-  id: '/saude',
-  path: '/saude',
-  getParentRoute: () => rootRouteImport,
-} as any)
 const SelecionarUnidadeRoute = SelecionarUnidadeRouteImport.update({
   id: '/selecionar-unidade',
   path: '/selecionar-unidade',
-  getParentRoute: () => rootRouteImport,
-} as any)
-const SimulacaoRoute = SimulacaoRouteImport.update({
-  id: '/simulacao',
-  path: '/simulacao',
   getParentRoute: () => rootRouteImport,
 } as any)
 const UsuariosRoute = UsuariosRouteImport.update({
@@ -157,14 +132,9 @@ const EquipamentosIdRoute = EquipamentosIdRouteImport.update({
   path: '/equipamentos/$id',
   getParentRoute: () => rootRouteImport,
 } as any)
-const IaIndexRoute = IaIndexRouteImport.update({
-  id: '/ia/',
-  path: '/ia/',
-  getParentRoute: () => rootRouteImport,
-} as any)
-const IaInboxRoute = IaInboxRouteImport.update({
-  id: '/ia/inbox',
-  path: '/ia/inbox',
+const ApiDevSondaElevacaoRoute = ApiDevSondaElevacaoRouteImport.update({
+  id: '/api/dev/sonda-elevacao',
+  path: '/api/dev/sonda-elevacao',
   getParentRoute: () => rootRouteImport,
 } as any)
 const ApiPublicTelemetriaRoute = ApiPublicTelemetriaRouteImport.update({
@@ -178,28 +148,23 @@ export interface FileRoutesByFullPath {
   '/acesso-local': typeof AcessoLocalRoute
   '/auditoria': typeof AuditoriaRoute
   '/campo-3d': typeof Campo3dRoute
-  '/comparar': typeof CompararRoute
-  '/condutor': typeof CondutorRoute
   '/configuracoes': typeof ConfiguracoesRoute
   '/dispositivos': typeof DispositivosRoute
   '/documentacao': typeof DocumentacaoRoute
   '/fazendas': typeof FazendasRoute
+  '/gemeo': typeof GemeoRoute
   '/mapa': typeof MapaRoute
   '/painel': typeof PainelRoute
-  '/portfolio': typeof PortfolioRoute
   '/provisionamento': typeof ProvisionamentoRoute
   '/recuperar-acesso': typeof RecuperarAcessoRoute
   '/relatorios': typeof RelatoriosRoute
-  '/saude': typeof SaudeRoute
   '/selecionar-unidade': typeof SelecionarUnidadeRoute
-  '/simulacao': typeof SimulacaoRoute
   '/usuarios': typeof UsuariosRoute
   '/alertas/$id': typeof AlertasIdRoute
   '/equipamentos/$id': typeof EquipamentosIdRoute
-  '/ia/inbox': typeof IaInboxRoute
   '/alertas/': typeof AlertasIndexRoute
   '/equipamentos/': typeof EquipamentosIndexRoute
-  '/ia/': typeof IaIndexRoute
+  '/api/dev/sonda-elevacao': typeof ApiDevSondaElevacaoRoute
   '/api/public/telemetria': typeof ApiPublicTelemetriaRoute
 }
 export interface FileRoutesByTo {
@@ -207,28 +172,23 @@ export interface FileRoutesByTo {
   '/acesso-local': typeof AcessoLocalRoute
   '/auditoria': typeof AuditoriaRoute
   '/campo-3d': typeof Campo3dRoute
-  '/comparar': typeof CompararRoute
-  '/condutor': typeof CondutorRoute
   '/configuracoes': typeof ConfiguracoesRoute
   '/dispositivos': typeof DispositivosRoute
   '/documentacao': typeof DocumentacaoRoute
   '/fazendas': typeof FazendasRoute
+  '/gemeo': typeof GemeoRoute
   '/mapa': typeof MapaRoute
   '/painel': typeof PainelRoute
-  '/portfolio': typeof PortfolioRoute
   '/provisionamento': typeof ProvisionamentoRoute
   '/recuperar-acesso': typeof RecuperarAcessoRoute
   '/relatorios': typeof RelatoriosRoute
-  '/saude': typeof SaudeRoute
   '/selecionar-unidade': typeof SelecionarUnidadeRoute
-  '/simulacao': typeof SimulacaoRoute
   '/usuarios': typeof UsuariosRoute
   '/alertas/$id': typeof AlertasIdRoute
   '/equipamentos/$id': typeof EquipamentosIdRoute
-  '/ia/inbox': typeof IaInboxRoute
   '/alertas': typeof AlertasIndexRoute
   '/equipamentos': typeof EquipamentosIndexRoute
-  '/ia': typeof IaIndexRoute
+  '/api/dev/sonda-elevacao': typeof ApiDevSondaElevacaoRoute
   '/api/public/telemetria': typeof ApiPublicTelemetriaRoute
 }
 export interface FileRoutesById {
@@ -237,28 +197,23 @@ export interface FileRoutesById {
   '/acesso-local': typeof AcessoLocalRoute
   '/auditoria': typeof AuditoriaRoute
   '/campo-3d': typeof Campo3dRoute
-  '/comparar': typeof CompararRoute
-  '/condutor': typeof CondutorRoute
   '/configuracoes': typeof ConfiguracoesRoute
   '/dispositivos': typeof DispositivosRoute
   '/documentacao': typeof DocumentacaoRoute
   '/fazendas': typeof FazendasRoute
+  '/gemeo': typeof GemeoRoute
   '/mapa': typeof MapaRoute
   '/painel': typeof PainelRoute
-  '/portfolio': typeof PortfolioRoute
   '/provisionamento': typeof ProvisionamentoRoute
   '/recuperar-acesso': typeof RecuperarAcessoRoute
   '/relatorios': typeof RelatoriosRoute
-  '/saude': typeof SaudeRoute
   '/selecionar-unidade': typeof SelecionarUnidadeRoute
-  '/simulacao': typeof SimulacaoRoute
   '/usuarios': typeof UsuariosRoute
   '/alertas/$id': typeof AlertasIdRoute
   '/equipamentos/$id': typeof EquipamentosIdRoute
-  '/ia/inbox': typeof IaInboxRoute
   '/alertas/': typeof AlertasIndexRoute
   '/equipamentos/': typeof EquipamentosIndexRoute
-  '/ia/': typeof IaIndexRoute
+  '/api/dev/sonda-elevacao': typeof ApiDevSondaElevacaoRoute
   '/api/public/telemetria': typeof ApiPublicTelemetriaRoute
 }
 export interface FileRouteTypes {
@@ -268,28 +223,23 @@ export interface FileRouteTypes {
     | '/acesso-local'
     | '/auditoria'
     | '/campo-3d'
-    | '/comparar'
-    | '/condutor'
     | '/configuracoes'
     | '/dispositivos'
     | '/documentacao'
     | '/fazendas'
+    | '/gemeo'
     | '/mapa'
     | '/painel'
-    | '/portfolio'
     | '/provisionamento'
     | '/recuperar-acesso'
     | '/relatorios'
-    | '/saude'
     | '/selecionar-unidade'
-    | '/simulacao'
     | '/usuarios'
     | '/alertas/$id'
     | '/equipamentos/$id'
-    | '/ia/inbox'
     | '/alertas/'
     | '/equipamentos/'
-    | '/ia/'
+    | '/api/dev/sonda-elevacao'
     | '/api/public/telemetria'
   fileRoutesByTo: FileRoutesByTo
   to:
@@ -297,28 +247,23 @@ export interface FileRouteTypes {
     | '/acesso-local'
     | '/auditoria'
     | '/campo-3d'
-    | '/comparar'
-    | '/condutor'
     | '/configuracoes'
     | '/dispositivos'
     | '/documentacao'
     | '/fazendas'
+    | '/gemeo'
     | '/mapa'
     | '/painel'
-    | '/portfolio'
     | '/provisionamento'
     | '/recuperar-acesso'
     | '/relatorios'
-    | '/saude'
     | '/selecionar-unidade'
-    | '/simulacao'
     | '/usuarios'
     | '/alertas/$id'
     | '/equipamentos/$id'
-    | '/ia/inbox'
     | '/alertas'
     | '/equipamentos'
-    | '/ia'
+    | '/api/dev/sonda-elevacao'
     | '/api/public/telemetria'
   id:
     | '__root__'
@@ -326,28 +271,23 @@ export interface FileRouteTypes {
     | '/acesso-local'
     | '/auditoria'
     | '/campo-3d'
-    | '/comparar'
-    | '/condutor'
     | '/configuracoes'
     | '/dispositivos'
     | '/documentacao'
     | '/fazendas'
+    | '/gemeo'
     | '/mapa'
     | '/painel'
-    | '/portfolio'
     | '/provisionamento'
     | '/recuperar-acesso'
     | '/relatorios'
-    | '/saude'
     | '/selecionar-unidade'
-    | '/simulacao'
     | '/usuarios'
     | '/alertas/$id'
     | '/equipamentos/$id'
-    | '/ia/inbox'
     | '/alertas/'
     | '/equipamentos/'
-    | '/ia/'
+    | '/api/dev/sonda-elevacao'
     | '/api/public/telemetria'
   fileRoutesById: FileRoutesById
 }
@@ -356,28 +296,23 @@ export interface RootRouteChildren {
   AcessoLocalRoute: typeof AcessoLocalRoute
   AuditoriaRoute: typeof AuditoriaRoute
   Campo3dRoute: typeof Campo3dRoute
-  CompararRoute: typeof CompararRoute
-  CondutorRoute: typeof CondutorRoute
   ConfiguracoesRoute: typeof ConfiguracoesRoute
   DispositivosRoute: typeof DispositivosRoute
   DocumentacaoRoute: typeof DocumentacaoRoute
   FazendasRoute: typeof FazendasRoute
+  GemeoRoute: typeof GemeoRoute
   MapaRoute: typeof MapaRoute
   PainelRoute: typeof PainelRoute
-  PortfolioRoute: typeof PortfolioRoute
   ProvisionamentoRoute: typeof ProvisionamentoRoute
   RecuperarAcessoRoute: typeof RecuperarAcessoRoute
   RelatoriosRoute: typeof RelatoriosRoute
-  SaudeRoute: typeof SaudeRoute
   SelecionarUnidadeRoute: typeof SelecionarUnidadeRoute
-  SimulacaoRoute: typeof SimulacaoRoute
   UsuariosRoute: typeof UsuariosRoute
   AlertasIdRoute: typeof AlertasIdRoute
   EquipamentosIdRoute: typeof EquipamentosIdRoute
-  IaInboxRoute: typeof IaInboxRoute
   AlertasIndexRoute: typeof AlertasIndexRoute
   EquipamentosIndexRoute: typeof EquipamentosIndexRoute
-  IaIndexRoute: typeof IaIndexRoute
+  ApiDevSondaElevacaoRoute: typeof ApiDevSondaElevacaoRoute
   ApiPublicTelemetriaRoute: typeof ApiPublicTelemetriaRoute
 }
 
@@ -411,20 +346,6 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof Campo3dRouteImport
       parentRoute: typeof rootRouteImport
     }
-    '/comparar': {
-      id: '/comparar'
-      path: '/comparar'
-      fullPath: '/comparar'
-      preLoaderRoute: typeof CompararRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/condutor': {
-      id: '/condutor'
-      path: '/condutor'
-      fullPath: '/condutor'
-      preLoaderRoute: typeof CondutorRouteImport
-      parentRoute: typeof rootRouteImport
-    }
     '/configuracoes': {
       id: '/configuracoes'
       path: '/configuracoes'
@@ -453,6 +374,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof FazendasRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/gemeo': {
+      id: '/gemeo'
+      path: '/gemeo'
+      fullPath: '/gemeo'
+      preLoaderRoute: typeof GemeoRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/mapa': {
       id: '/mapa'
       path: '/mapa'
@@ -465,13 +393,6 @@ declare module '@tanstack/react-router' {
       path: '/painel'
       fullPath: '/painel'
       preLoaderRoute: typeof PainelRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/portfolio': {
-      id: '/portfolio'
-      path: '/portfolio'
-      fullPath: '/portfolio'
-      preLoaderRoute: typeof PortfolioRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/provisionamento': {
@@ -495,25 +416,11 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof RelatoriosRouteImport
       parentRoute: typeof rootRouteImport
     }
-    '/saude': {
-      id: '/saude'
-      path: '/saude'
-      fullPath: '/saude'
-      preLoaderRoute: typeof SaudeRouteImport
-      parentRoute: typeof rootRouteImport
-    }
     '/selecionar-unidade': {
       id: '/selecionar-unidade'
       path: '/selecionar-unidade'
       fullPath: '/selecionar-unidade'
       preLoaderRoute: typeof SelecionarUnidadeRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/simulacao': {
-      id: '/simulacao'
-      path: '/simulacao'
-      fullPath: '/simulacao'
-      preLoaderRoute: typeof SimulacaoRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/usuarios': {
@@ -551,18 +458,11 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof EquipamentosIdRouteImport
       parentRoute: typeof rootRouteImport
     }
-    '/ia/': {
-      id: '/ia/'
-      path: '/ia'
-      fullPath: '/ia/'
-      preLoaderRoute: typeof IaIndexRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/ia/inbox': {
-      id: '/ia/inbox'
-      path: '/ia/inbox'
-      fullPath: '/ia/inbox'
-      preLoaderRoute: typeof IaInboxRouteImport
+    '/api/dev/sonda-elevacao': {
+      id: '/api/dev/sonda-elevacao'
+      path: '/api/dev/sonda-elevacao'
+      fullPath: '/api/dev/sonda-elevacao'
+      preLoaderRoute: typeof ApiDevSondaElevacaoRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/api/public/telemetria': {
@@ -580,28 +480,23 @@ const rootRouteChildren: RootRouteChildren = {
   AcessoLocalRoute: AcessoLocalRoute,
   AuditoriaRoute: AuditoriaRoute,
   Campo3dRoute: Campo3dRoute,
-  CompararRoute: CompararRoute,
-  CondutorRoute: CondutorRoute,
   ConfiguracoesRoute: ConfiguracoesRoute,
   DispositivosRoute: DispositivosRoute,
   DocumentacaoRoute: DocumentacaoRoute,
   FazendasRoute: FazendasRoute,
+  GemeoRoute: GemeoRoute,
   MapaRoute: MapaRoute,
   PainelRoute: PainelRoute,
-  PortfolioRoute: PortfolioRoute,
   ProvisionamentoRoute: ProvisionamentoRoute,
   RecuperarAcessoRoute: RecuperarAcessoRoute,
   RelatoriosRoute: RelatoriosRoute,
-  SaudeRoute: SaudeRoute,
   SelecionarUnidadeRoute: SelecionarUnidadeRoute,
-  SimulacaoRoute: SimulacaoRoute,
   UsuariosRoute: UsuariosRoute,
   AlertasIdRoute: AlertasIdRoute,
   EquipamentosIdRoute: EquipamentosIdRoute,
-  IaInboxRoute: IaInboxRoute,
   AlertasIndexRoute: AlertasIndexRoute,
   EquipamentosIndexRoute: EquipamentosIndexRoute,
-  IaIndexRoute: IaIndexRoute,
+  ApiDevSondaElevacaoRoute: ApiDevSondaElevacaoRoute,
   ApiPublicTelemetriaRoute: ApiPublicTelemetriaRoute,
 }
 export const routeTree = rootRouteImport

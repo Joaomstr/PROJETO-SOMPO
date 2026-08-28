@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import * as CANNON from 'cannon-es';
+import { Body, MundoFisico, Vec3 } from '../physics/motor';
 
 import { CameraOperator } from '../core/CameraOperator';
 import { EffectComposer } from 'three/examples/jsm/postprocessing/EffectComposer.js';
@@ -23,6 +23,7 @@ import { Vehicle } from '../vehicles/Vehicle';
 import { Scenario } from './Scenario';
 import { Sky } from './Sky';
 import { Ocean } from './Ocean';
+import { METADE } from '@/dominio/campo3d/terreno';
 
 /**
  * O mundo do Sketchbook, adaptado ao portal.
@@ -43,9 +44,11 @@ import { Ocean } from './Ocean';
  *    um elemento e so desenha dentro dele. Nada de DOM fora do canvas.
  *  - `Stats` e `Detector` sairam: sao ferramentas de demonstracao, e o Detector
  *    checa WebGL de um jeito que nao vale mais.
- *  - O `cannon.js` virou `cannon-es`, que nao chama mais `body.preStep` /
- *    `body.postStep` sozinho. O laco de fisica passou a chamar, porque o
- *    personagem e os veiculos do Sketchbook dependem desses ganchos.
+ *  - O motor de fisica e o Rapier, por tras da ponte em `physics/motor.ts`.
+ *    Como ele exige inicializacao assincrona do WASM, ninguem constroi um
+ *    `World` sem antes `await garantirFisica()`.
+ *  - Os ganchos por corpo do motor antigo (`preStep`/`postStep`) viraram um
+ *    registro explicito na ponte: `antesDoPasso` e `depoisDoPasso`.
  *  - Existe `dispose()`: a tela do React monta e desmonta, e sem descarte
  *    cada visita vazaria um contexto WebGL.
  */
@@ -56,7 +59,7 @@ export class World
 	public composer: EffectComposer;
 	public graphicsWorld: THREE.Scene;
 	public sky: Sky;
-	public physicsWorld: CANNON.World;
+	public physicsWorld: MundoFisico;
 	public parallelPairs: any[];
 	public physicsFrameRate: number;
 	public physicsFrameTime: number;
@@ -80,8 +83,6 @@ export class World
 
 	/** Elemento que hospeda o canvas — normalmente uma `div` do React. */
 	public readonly container: HTMLElement;
-	/** Materiais de contato usados pelo cenario da fazenda. */
-	public readonly groundMaterial = new CANNON.Material('ground');
 
 	private lastScenarioID: string | undefined;
 	private running = false;
@@ -118,11 +119,8 @@ export class World
 		this.composer.addPass(renderPass);
 		this.composer.addPass(this.fxaaPass);
 
-		// Physics
-		this.physicsWorld = new CANNON.World({ gravity: new CANNON.Vec3(0, -9.81, 0) });
-		this.physicsWorld.broadphase = new CANNON.SAPBroadphase(this.physicsWorld);
-		(this.physicsWorld.solver as CANNON.GSSolver).iterations = 10;
-		this.physicsWorld.allowSleep = true;
+		// Physics — o Rapier ja tem que estar inicializado (veja src/simulador/fisica.ts).
+		this.physicsWorld = new MundoFisico({ gravity: new Vec3(0, -9.81, 0) });
 
 		this.parallelPairs = [];
 		this.physicsFrameRate = 60;
@@ -217,6 +215,9 @@ export class World
 		this.composer.dispose();
 		this.renderer.dispose();
 		this.renderer.domElement.remove();
+		// O mundo do Rapier vive no WASM: sem liberar, cada visita a tela deixa
+		// um mundo inteiro para tras na memoria linear.
+		this.physicsWorld.descartar();
 	}
 
 	// Update
@@ -234,23 +235,25 @@ export class World
 		this.params.Time_Scale = THREE.MathUtils.lerp(this.params.Time_Scale, this.timeScaleTarget, 0.2);
 	}
 
+	/**
+	 * Avanca a fisica.
+	 *
+	 * O QUE MUDOU COM O RAPIER
+	 * O motor de fisica original chamava `body.preStep()` e `body.postStep()`
+	 * por corpo, dentro do proprio passo; a versao seguinte removeu os ganchos e este
+	 * laco passou a percorrer `physicsWorld.bodies` chamando-os a mao. Com o
+	 * Rapier isso deixa de ser possivel — os corpos vivem dentro do WASM — e
+	 * tambem deixa de ser necessario: a ponte (`physics/motor.ts`) tem um
+	 * registro EXPLICITO por corpo (`antesDoPasso` / `depoisDoPasso`) e chama
+	 * os dois em volta do passo, com o `updateVehicle` de cada veiculo no meio,
+	 * que e onde o Rapier exige que ele esteja.
+	 *
+	 * Resultado: este metodo voltou a ser o que sempre deveria ter sido — um
+	 * passo de fisica e a checagem de quem saiu do campo.
+	 */
 	public updatePhysics(timeStep: number): void
 	{
-		// O cannon.js chamava estes ganchos por corpo; o cannon-es nao. O
-		// personagem e os veiculos do Sketchbook dependem deles para aplicar
-		// forcas no instante certo, entao o laco chama aqui.
-		for (const body of this.physicsWorld.bodies)
-		{
-			body.preStep?.(body);
-		}
-
-		// Step the physics world
 		this.physicsWorld.step(this.physicsFrameTime, timeStep, this.physicsMaxPrediction);
-
-		for (const body of this.physicsWorld.bodies)
-		{
-			body.postStep?.(body);
-		}
 
 		this.characters.forEach((char) => {
 			if (this.isOutOfBounds(char.characterCapsule.body.position))
@@ -265,7 +268,7 @@ export class World
 				let worldPos = new THREE.Vector3();
 				vehicle.spawnPoint.getWorldPosition(worldPos);
 				worldPos.y += 1;
-				this.outOfBoundsRespawn(vehicle.rayCastVehicle.chassisBody, Utils.cannonVector(worldPos));
+				this.outOfBoundsRespawn(vehicle.rayCastVehicle.chassisBody, Utils.vetorFisico(worldPos));
 			}
 		});
 	}
@@ -273,27 +276,31 @@ export class World
 	/**
 	 * Limites do campo.
 	 *
-	 * No original os numeros eram os do `world.glb`. Aqui sao os da fazenda:
-	 * 800 m de lado, e qualquer coisa que desca abaixo do leito do lago sumiu.
+	 * No original os numeros eram os do `world.glb`. Aqui sao os da fazenda, e
+	 * saem de `terreno.ts` em vez de constante: o campo pode trocar de tamanho
+	 * em tempo de execucao quando uma grade de MDE real e carregada, e um
+	 * limite congelado deixaria a maquina cair fora do mapa de alturas novo.
 	 */
-	public isOutOfBounds(position: CANNON.Vec3): boolean
+	public isOutOfBounds(position: Vec3): boolean
 	{
-		const dentro = position.x > -420 && position.x < 420 &&
-					position.z > -420 && position.z < 420 &&
+		const borda = METADE + 20;
+		const dentro = position.x > -borda && position.x < borda &&
+					position.z > -borda && position.z < borda &&
 					position.y > -40;
 
 		return !dentro;
 	}
 
-	public outOfBoundsRespawn(body: CANNON.Body, position?: CANNON.Vec3): void
+	public outOfBoundsRespawn(body: Body, position?: Vec3): void
 	{
-		let newPos = position || new CANNON.Vec3(0, 16, 0);
-		let newQuat = new CANNON.Quaternion(0, 0, 0, 1);
+		let newPos = position || new Vec3(0, 16, 0);
 
 		body.position.copy(newPos);
+		body.previousPosition.copy(newPos);
 		body.interpolatedPosition.copy(newPos);
-		body.quaternion.copy(newQuat);
-		body.interpolatedQuaternion.copy(newQuat);
+		body.quaternion.set(0, 0, 0, 1);
+		body.previousQuaternion.set(0, 0, 0, 1);
+		body.interpolatedQuaternion.set(0, 0, 0, 1);
 		body.velocity.setZero();
 		body.angularVelocity.setZero();
 	}
@@ -392,8 +399,8 @@ export class World
 							if (child.userData.type === 'box')
 							{
 								let phys = new BoxCollider({size: new THREE.Vector3(child.scale.x, child.scale.y, child.scale.z)});
-								phys.body.position.copy(Utils.cannonVector(child.position));
-								phys.body.quaternion.copy(Utils.cannonQuat(child.quaternion));
+								phys.body.position.copy(Utils.vetorFisico(child.position));
+								phys.body.quaternion.copy(Utils.quaternioFisico(child.quaternion));
 								phys.body.updateAABB();
 
 								phys.body.shapes.forEach((shape) => {

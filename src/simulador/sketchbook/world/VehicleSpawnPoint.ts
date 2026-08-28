@@ -3,7 +3,8 @@
  * Codigo do Sketchbook (swift502, licenca MIT) — https://github.com/swift502/Sketchbook
  *
  * Este arquivo e de terceiros e foi trazido praticamente como esta. As unicas
- * mudancas sao as que o three.js 0.185 e o cannon-es exigem para compilar e
+ * mudancas sao as que o three.js 0.185 e o motor de fisica atual (Rapier,
+ * pela ponte em `physics/motor.ts`) exigem para compilar e
  * rodar; a logica e a original.
  *
  * A verificacao estrita de tipos esta desligada AQUI de proposito: o projeto
@@ -17,8 +18,6 @@
 import * as THREE from 'three';
 import { ISpawnPoint } from '../interfaces/ISpawnPoint';
 import { World } from '../world/World';
-import { Helicopter } from '../vehicles/Helicopter';
-import { Airplane } from '../vehicles/Airplane';
 import { Car } from '../vehicles/Car';
 import * as Utils from '../core/FunctionLibrary';
 import { Vehicle } from '../vehicles/Vehicle';
@@ -53,7 +52,7 @@ export class VehicleSpawnPoint implements ISpawnPoint
 			this.object.getWorldQuaternion(worldQuat);
 
 			vehicle.setPosition(worldPos.x, worldPos.y + 1, worldPos.z);
-			vehicle.collision.quaternion.copy(Utils.cannonQuat(worldQuat));
+			vehicle.collision.quaternion.copy(Utils.quaternioFisico(worldQuat));
 			world.add(vehicle);
 
 			if (this.driver !== undefined)
@@ -102,14 +101,14 @@ export class VehicleSpawnPoint implements ISpawnPoint
 		});
 	}
 
-	private getNewVehicleByType(model: any, type: string): Vehicle
+	/*
+	 * ADAPTACAO: o aviao e o helicoptero do Sketchbook foram REMOVIDOS deste
+	 * porte. O catalogo do produto so monta maquina agricola, ninguem os
+	 * instanciava, e mante-los custaria migrar dois veiculos de voo inteiros
+	 * para o motor de fisica novo — codigo que nunca roda.
+	 */
+	private getNewVehicleByType(model: any, _type: string): Vehicle
 	{
-		switch (type)
-		{
-			case 'car': return new Car(model);
-			case 'heli': return new Helicopter(model);
-			case 'airplane': return new Airplane(model);
-			default: return new Car(model);
-		}
+		return new Car(model);
 	}
 }

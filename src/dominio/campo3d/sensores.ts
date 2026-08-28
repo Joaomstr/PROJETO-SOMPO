@@ -440,6 +440,26 @@ export function extrasContratoPlano(
   };
 }
 
+/* ------------------------------------------------------------------ */
+/* Conversão de coordenada: campo local (m) ⇄ latitude/longitude        */
+/* ------------------------------------------------------------------ */
+
+/**
+ * Projeção plana ancorada na sede. Não é geodésia: é a aproximação que vale
+ * para um campo de centenas de metros em volta de um ponto conhecido, que é
+ * exatamente o alcance do campo 3D.
+ *
+ * Convenção do par de funções, herdada do simulador e obrigatória para quem
+ * consumir qualquer uma das duas: **+z = norte (latitude), +x = leste
+ * (longitude)**.
+ */
+const METROS_POR_GRAU_LAT = 111320;
+
+/** Metros por grau de longitude na latitude da sede (encolhe com o cosseno). */
+function metrosPorGrauLon(latSede: number): number {
+  return METROS_POR_GRAU_LAT * Math.cos((latSede * Math.PI) / 180);
+}
+
 /**
  * Converte a posição local (metros no campo) para latitude/longitude reais,
  * ancoradas na sede da fazenda cadastrada. Sem isso a telemetria do simulador
@@ -451,10 +471,28 @@ export function localParaLatLon(
   latSede: number,
   lonSede: number,
 ): { lat: number; lon: number } {
-  const METROS_POR_GRAU_LAT = 111320;
-  const metrosPorGrauLon = 111320 * Math.cos((latSede * Math.PI) / 180);
   return {
     lat: latSede + z / METROS_POR_GRAU_LAT,
-    lon: lonSede + x / (metrosPorGrauLon || 1),
+    lon: lonSede + x / (metrosPorGrauLon(latSede) || 1),
+  };
+}
+
+/**
+ * Inverso exato de `localParaLatLon`: latitude/longitude → metros no campo.
+ *
+ * É o que o gêmeo digital (/gemeo) usa para pôr no heightfield uma máquina cuja
+ * posição chegou por telemetria. As constantes são as MESMAS da ida — não há
+ * uma segunda projeção no projeto, e não pode haver: ida e volta divergirem
+ * significaria a máquina aparecer num lugar e o mapa noutro.
+ */
+export function latLonParaLocal(
+  lat: number,
+  lon: number,
+  latSede: number,
+  lonSede: number,
+): { x: number; z: number } {
+  return {
+    x: (lon - lonSede) * (metrosPorGrauLon(latSede) || 1),
+    z: (lat - latSede) * METROS_POR_GRAU_LAT,
   };
 }

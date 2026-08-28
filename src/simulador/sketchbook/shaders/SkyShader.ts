@@ -3,7 +3,8 @@
  * Codigo do Sketchbook (swift502, licenca MIT) — https://github.com/swift502/Sketchbook
  *
  * Este arquivo e de terceiros e foi trazido praticamente como esta. As unicas
- * mudancas sao as que o three.js 0.185 e o cannon-es exigem para compilar e
+ * mudancas sao as que o three.js 0.185 e o motor de fisica atual (Rapier,
+ * pela ponte em `physics/motor.ts`) exigem para compilar e
  * rodar; a logica e a original.
  *
  * A verificacao estrita de tipos esta desligada AQUI de proposito: o projeto
@@ -34,7 +35,6 @@ import * as THREE from 'three';
 export const SkyShader: any = {
 
     uniforms: {
-      luminance: {value: 1},
       turbidity: {value: 2},
       rayleigh: {value: 1},
       mieCoefficient: {value: 0.005},
@@ -125,7 +125,8 @@ export const SkyShader: any = {
       varying vec3 vBetaM;
       varying float vSunE;
   
-      uniform float luminance;
+      // (o uniform luminance saiu: o three 0.185 passou a declarar um helper
+      //  com esse nome no chunk de cor, e a redefinicao derrubava o shader.)
       uniform float mieDirectionalG;
       uniform vec3 cameraPos;
   
