@@ -245,7 +245,9 @@ function Campo3D() {
     setIaInfo(null);
     try {
       const { refinarCoberturaAutomatica } = await import("@/dominio/campo3d/refino-auto");
-      const r = await refinarCoberturaAutomatica();
+      // Botão manual = re-análise deliberada (a fazenda pode ter mudado):
+      // ignora o salvo, chama a API e regrava o resultado novo.
+      const r = await refinarCoberturaAutomatica({ ...(fazendaId ? { fazendaId } : {}) });
       if (!r.ok) {
         setIaErro(r.motivo);
         return;

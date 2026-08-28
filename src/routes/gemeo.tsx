@@ -137,7 +137,12 @@ function GemeoDigital() {
           // em forma — só pinta onde a foto concorda.
           void (async () => {
             const { refinarCoberturaAutomatica } = await import("@/dominio/campo3d/refino-auto");
-            const r = await refinarCoberturaAutomatica();
+            const r = await refinarCoberturaAutomatica({
+              fazendaId,
+              salvas: grade.deteccoesIA.length
+                ? { deteccoes: grade.deteccoesIA, modelo: grade.modeloIA }
+                : null,
+            });
             if (!vivo || !r.ok) return;
             setRefinoIA(
               `IA: ${r.resumo.construcoes} construção(ões), ${r.resumo.agua} água(s), ${r.resumo.mata} mata(s)`,

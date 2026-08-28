@@ -17,6 +17,16 @@
  */
 import { createServerFn } from "@tanstack/react-start";
 
+/** Detecção de visão como ela é persistida — o mesmo JSON da análise. */
+export interface DeteccaoSalva {
+  classe: string;
+  cx: number;
+  cy: number;
+  larguraFrac: number;
+  alturaFrac: number;
+  rotulo: string;
+}
+
 /** Uma linha de `grades_terreno`, nos nomes de domínio do projeto. */
 export interface GradeSalva {
   id: string;
@@ -33,6 +43,9 @@ export interface GradeSalva {
   crs: string;
   ladoEstimado: boolean;
   criadaEm: string;
+  /** Detecções da análise de visão, salvas para a IA não rodar de novo. */
+  deteccoesIA: DeteccaoSalva[];
+  modeloIA: string;
 }
 
 export interface RespostaGrade {
@@ -82,6 +95,8 @@ interface LinhaCrua {
   crs: string;
   lado_estimado: boolean;
   created_at: string;
+  deteccoes_ia?: unknown[];
+  modelo_ia?: string;
 }
 
 interface FiltroLeitura {
@@ -145,6 +160,8 @@ function paraDominio(l: LinhaCrua): GradeSalva {
     crs: l.crs,
     ladoEstimado: Boolean(l.lado_estimado),
     criadaEm: l.created_at,
+    deteccoesIA: Array.isArray(l.deteccoes_ia) ? (l.deteccoes_ia as DeteccaoSalva[]) : [],
+    modeloIA: l.modelo_ia ?? "",
   };
 }
 
@@ -368,3 +385,52 @@ export const removerGradeTerreno = createServerFn({ method: "POST" })
  * três casos a resolução de 30 m é grosseira para micro-relevo — ela dá o
  * declive e a forma do vale, que é exatamente o que o modelo de risco usa.
  */
+
+/** Grava as detecções da IA na grade ativa da fazenda — a análise vira dado. */
+export const salvarDeteccoesIA = createServerFn({ method: "POST" })
+  .inputValidator((d: { fazendaId: string; deteccoes: DeteccaoSalva[]; modelo: string }) => d)
+  .handler(async ({ data }): Promise<RespostaGravacao> => {
+    if (!data.fazendaId) {
+      return { ok: false, degradado: true, detalhe: "Nenhuma fazenda selecionada." };
+    }
+    if (JSON.stringify(data.deteccoes).length > 300_000) {
+      return { ok: false, degradado: true, detalhe: "Detecções grandes demais." };
+    }
+    try {
+      const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+      const db = supabaseAdmin as unknown as ClienteComGrades;
+      const { data: linhas, error } = await db
+        .from(TABELA)
+        .select("id")
+        .eq("fazenda_id", data.fazendaId)
+        .eq("ativo", true)
+        .order("created_at", { ascending: false })
+        .limit(1);
+      if (error) {
+        return {
+          ok: false,
+          degradado: true,
+          detalhe: tabelaAusente(error) ? AVISO_MIGRACAO : error.message,
+        };
+      }
+      const linha = linhas?.[0];
+      if (!linha) {
+        return { ok: false, degradado: true, detalhe: "A fazenda ainda não tem grade salva." };
+      }
+      const respostaUpd = await db
+        .from(TABELA)
+        .update({ deteccoes_ia: data.deteccoes, modelo_ia: data.modelo } as never)
+        .eq("id", linha.id)
+        // A visão tipada local exige dois filtros na escrita; a linha já é ativa.
+        .eq("ativo", true);
+      const erroUpd = respostaUpd.error;
+      if (erroUpd) return { ok: false, degradado: true, detalhe: erroUpd.message };
+      return { ok: true, id: linha.id, degradado: false };
+    } catch (e) {
+      return {
+        ok: false,
+        degradado: true,
+        detalhe: e instanceof Error ? e.message : "Falha ao gravar as detecções.",
+      };
+    }
+  });

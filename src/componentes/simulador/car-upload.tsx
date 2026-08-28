@@ -194,7 +194,7 @@ export function CarUpload({ fazendaId, aoAplicar }: PropsCarUpload) {
       // pinta onde a foto concorda (portão de cor) — retângulo vira forma.
       void (async () => {
         const { refinarCoberturaAutomatica } = await import("@/dominio/campo3d/refino-auto");
-        const r = await refinarCoberturaAutomatica();
+        const r = await refinarCoberturaAutomatica({ ...(fazendaId ? { fazendaId } : {}) });
         setResumo((atual) =>
           atual
             ? {
