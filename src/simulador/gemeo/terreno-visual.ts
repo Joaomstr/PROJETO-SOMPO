@@ -23,6 +23,7 @@ import {
   encharcamentoEm,
   LADO,
   LAGO,
+  METADE,
   NIVEL_AGUA,
   RES,
   restricaoEm,
@@ -85,7 +86,14 @@ function malhaTerreno(): THREE.Mesh {
     tex.flipY = false;
     tex.colorSpace = THREE.SRGBColorSpace;
     tex.anisotropy = 8;
-    material = new THREE.MeshStandardMaterial({ map: tex, roughness: 0.96, metalness: 0 });
+    material = new THREE.MeshStandardMaterial({
+      map: tex,
+      roughness: 0.96,
+      metalness: 0,
+      // Ver a nota sobre `DoubleSide` no ramo sem foto: o chão precisa existir
+      // pelos dois lados, senão some quando a câmera raspa o relevo.
+      side: THREE.DoubleSide,
+    });
     // Fora do contorno do imóvel o chão escurece — a fazenda "cortadinha".
     if (temContornoConhecido()) {
       const sombras = new Float32Array(pos.count * 3);
@@ -103,6 +111,12 @@ function malhaTerreno(): THREE.Mesh {
       vertexColors: true,
       roughness: 0.96,
       metalness: 0,
+      // O chão é renderizado dos DOIS lados. O padrão do three é desenhar só a
+      // face de cima; bastava a câmera raspar o relevo para o terreno sumir e
+      // a tela mostrar o que estava do outro lado — árvores "enterradas" e céu
+      // atravessando o campo. Uma malha de espessura zero não pode depender de
+      // ser vista sempre pelo lado certo.
+      side: THREE.DoubleSide,
     });
   }
   const malha = new THREE.Mesh(g, material);
@@ -133,6 +147,9 @@ function malhaAgua(): THREE.Mesh {
       metalness: 0.2,
       transparent: true,
       opacity: 0.86,
+      // Mesma razão do terreno: vista de baixo, a lâmina de água não pode
+      // desaparecer e deixar o lago virar um buraco.
+      side: THREE.DoubleSide,
     }),
   );
   malha.rotation.x = -Math.PI / 2;
@@ -141,9 +158,64 @@ function malhaAgua(): THREE.Mesh {
   return malha;
 }
 
+/**
+ * Saia da borda: a parede de terra que desce do contorno do campo até abaixo
+ * do ponto mais fundo do relevo.
+ *
+ * Sem ela a malha do terreno é uma folha de espessura zero. Vista de raspão, a
+ * borda vira um corte de papel — foi o que a tela mostrava: o campo terminando
+ * numa aresta fina, com o céu do outro lado. A saia fecha o volume, e de
+ * qualquer ângulo o campo passa a ser um bloco de terra.
+ *
+ * As alturas do topo saem de `alturaEm` nos MESMOS pontos em que a malha do
+ * terreno amostra sua borda (mesmo `PASSO_M`, mesmo `RES`), então não há
+ * fresta entre as duas — e, como tudo aqui, nenhuma altura é guardada: se a
+ * grade trocar, a saia é reconstruída junto com o resto do campo.
+ */
+function malhaSaia(): THREE.Mesh {
+  const passo = LADO / (RES - 1);
+  const contorno: Array<[number, number]> = [];
+  for (let i = 0; i < RES - 1; i++) contorno.push([-METADE + i * passo, -METADE]);
+  for (let i = 0; i < RES - 1; i++) contorno.push([METADE, -METADE + i * passo]);
+  for (let i = RES - 1; i > 0; i--) contorno.push([-METADE + i * passo, METADE]);
+  for (let i = RES - 1; i > 0; i--) contorno.push([-METADE, -METADE + i * passo]);
+  contorno.push(contorno[0]!);
+
+  const alturas = contorno.map(([x, z]) => alturaEm(x, z));
+  // A base desce abaixo do ponto mais fundo do contorno E do nível da água,
+  // para a saia nunca aparecer "flutuando" acima do lago.
+  const base = Math.min(Math.min(...alturas), NIVEL_AGUA) - 40;
+
+  const posicoes: number[] = [];
+  for (let i = 0; i < contorno.length - 1; i++) {
+    const [x0, z0] = contorno[i]!;
+    const [x1, z1] = contorno[i + 1]!;
+    const h0 = alturas[i]!;
+    const h1 = alturas[i + 1]!;
+    // Dois triângulos por segmento: topo acompanha o relevo, base é plana.
+    posicoes.push(x0, h0, z0, x1, h1, z1, x1, base, z1);
+    posicoes.push(x0, h0, z0, x1, base, z1, x0, base, z0);
+  }
+
+  const g = new THREE.BufferGeometry();
+  g.setAttribute("position", new THREE.Float32BufferAttribute(posicoes, 3));
+  g.computeVertexNormals();
+
+  return new THREE.Mesh(
+    g,
+    new THREE.MeshStandardMaterial({
+      color: "#5c4b38",
+      roughness: 1,
+      metalness: 0,
+      side: THREE.DoubleSide,
+    }),
+  );
+}
+
 export function construirCampoVisual(): CampoVisual {
   const grupo = new THREE.Group();
   grupo.add(malhaTerreno());
+  grupo.add(malhaSaia());
   grupo.add(malhaAgua());
   // Árvores, construções e água detectadas na imagem de satélite — o mesmo
   // construtor da cena dirigível, para os dois chãos serem o mesmo chão.

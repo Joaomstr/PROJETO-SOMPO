@@ -25,6 +25,9 @@ import { construirCampoVisual, type CampoVisual } from "./terreno-visual";
 import { MaquinaVisual } from "./maquina-visual";
 import type { MaquinaRemota } from "./frota";
 
+/** Folga mínima, em metros, entre a câmera e o relevo abaixo dela. */
+const FOLGA_CHAO_M = 2.5;
+
 export interface OpcoesGemeo {
   container: HTMLElement;
   /** Hora do dia (0..24) — posiciona o sol. */
@@ -264,6 +267,16 @@ export async function montarGemeo(opcoes: OpcoesGemeo): Promise<CenaGemeo> {
       }
     }
     controles.update();
+
+    // A câmera não passa por baixo do chão.
+    //
+    // `maxPolarAngle` não resolve isto: ele mede o ângulo em relação ao ALVO,
+    // e o alvo fica na altura de UM ponto do campo. Num terreno inclinado a
+    // câmera desce abaixo da malha muito antes de encostar naquele limite —
+    // era exatamente assim que a tela acabava mostrando o campo por baixo.
+    // O piso de verdade é o relevo lido na coluna onde a câmera está.
+    const piso = alturaEm(camera.position.x, camera.position.z) + FOLGA_CHAO_M;
+    if (camera.position.y < piso) camera.position.y = piso;
 
     // O sol acompanha o alvo para a caixa de sombra ficar sempre onde se olha.
     sol.target.position.copy(controles.target);
