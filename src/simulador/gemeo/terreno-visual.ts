@@ -17,6 +17,7 @@ import * as THREE from "three";
 import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 import { construirCoberturaVisual } from "../cobertura-visual";
 import { construirCamadasCar } from "../camadas-car";
+import { construirCurvasNivel } from "./curvas-nivel";
 import {
   alturaEm,
   CORREGO,
@@ -46,6 +47,8 @@ const COR_ZONA: Record<Zona, string> = {
 
 export interface CampoVisual {
   grupo: THREE.Group;
+  /** Carta topográfica traçada sobre o relevo — `null` em campo plano. */
+  curvas: { intervaloM: number; quantidade: number } | null;
   descartar(): void;
 }
 
@@ -224,15 +227,22 @@ export function construirCampoVisual(): CampoVisual {
   // Divisa, APP e Reserva Legal — o dado jurídico do CAR sobre o relevo.
   const camadas = construirCamadasCar();
   if (camadas) grupo.add(camadas.grupo);
+  // Carta topográfica do próprio relevo, por último: ela desenha por cima.
+  const curvas = construirCurvasNivel();
+  if (curvas) grupo.add(curvas.grupo);
 
   return {
     grupo,
+    curvas: curvas ? { intervaloM: curvas.intervaloM, quantidade: curvas.quantidade } : null,
     descartar() {
       grupo.traverse((o) => {
-        const malha = o as THREE.Mesh;
-        if (!malha.isMesh) return;
-        malha.geometry?.dispose();
-        const mats = Array.isArray(malha.material) ? malha.material : [malha.material];
+        // Malha, linha ou ponto: tudo que carrega geometria e material precisa
+        // devolver a memória da GPU. Testar `isMesh` deixava as curvas de nível
+        // (LineSegments) vazando a cada troca de fazenda.
+        const desenho = o as Partial<THREE.Mesh>;
+        if (!desenho.geometry && !desenho.material) return;
+        desenho.geometry?.dispose();
+        const mats = Array.isArray(desenho.material) ? desenho.material : [desenho.material];
         for (const m of mats) m?.dispose();
       });
       grupo.clear();
