@@ -31,3 +31,7 @@ dist-ssr
 *.sln
 *.sw?
 .vercel
+
+# Segredos locais (NUNCA commitar)
+.env.local
+.env.*.local
