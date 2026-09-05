@@ -642,6 +642,9 @@ CREATE TABLE IF NOT EXISTS public.grades_terreno (
   amplitude_m double precision NOT NULL DEFAULT 0,
   -- int16 little-endian, linha-maior (índice = iz*res + ix), em base64.
   alturas_b64 text NOT NULL,
+  -- Deteccoes da analise de visao (migracao 20260828090000) — a IA roda uma vez.
+  deteccoes_ia jsonb NOT NULL DEFAULT '[]'::jsonb,
+  modelo_ia text NOT NULL DEFAULT '',
   -- Procedência, para a tela poder dizer de onde veio o relevo.
   arquivo_nome text NOT NULL DEFAULT '',
   arquivo_bytes bigint NOT NULL DEFAULT 0,

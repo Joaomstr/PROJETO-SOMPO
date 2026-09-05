@@ -1,6 +1,6 @@
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { Building2, MapPin } from "lucide-react";
-import { useCatalogo, useEstado, useMotor } from "@/app/estado";
+import { useCatalogo, useEscopo, useEstado, useMotor } from "@/app/estado";
 
 export const Route = createFileRoute("/selecionar-unidade")({
   head: () => ({
@@ -26,8 +26,9 @@ function Selecionar() {
   const catalogo = useCatalogo();
   const motor = useMotor();
   const navigate = useNavigate();
-  const permitidas =
-    estado.sessao?.usuario.fazendasPermitidas ?? catalogo.FAZENDAS.map((f) => f.id);
+  // `?? todas` não cobria o caso real: o superadmin chega com lista VAZIA, não
+  // indefinida, e toda unidade aparecia travada com "sem permissão".
+  const { permitidas } = useEscopo();
 
   return (
     <div className="mx-auto max-w-5xl p-6" id="conteudo">

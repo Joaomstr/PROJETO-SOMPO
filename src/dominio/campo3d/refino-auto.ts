@@ -26,9 +26,16 @@ export interface ResumoRefinoAuto {
 
 let emAndamento = false;
 
-export async function refinarCoberturaAutomatica(): Promise<
-  { ok: true; resumo: ResumoRefinoAuto } | { ok: false; motivo: string }
-> {
+export interface OpcoesRefinoAuto {
+  /** Grava/reusa as detecções desta fazenda no banco — a IA roda UMA vez. */
+  fazendaId?: string;
+  /** Detecções já salvas (de `obterGradeTerreno`): aplica sem chamar a API. */
+  salvas?: { deteccoes: unknown[]; modelo: string } | null;
+}
+
+export async function refinarCoberturaAutomatica(
+  opcoes: OpcoesRefinoAuto = {},
+): Promise<{ ok: true; resumo: ResumoRefinoAuto } | { ok: false; motivo: string }> {
   if (emAndamento) return { ok: false, motivo: "análise anterior ainda em andamento" };
   const foto = texturaSateliteMesmoOculta();
   const recorte = recorteCarAtual();
@@ -54,25 +61,38 @@ export async function refinarCoberturaAutomatica(): Promise<
       );
     }
 
-    const r = await refinarCoberturaIA({ data: { imagemDataUrl, ladoM: ladoAnalisadoM } });
-    if (r.degradado) return { ok: false, motivo: r.detalhe ?? "refino indisponível" };
+    let deteccoes: import("./cobertura-ia.functions").DeteccaoIA[];
+    let modelo: string;
+    if (opcoes.salvas && opcoes.salvas.deteccoes.length) {
+      // A fazenda já foi analisada: aplica o salvo — grátis e instantâneo.
+      deteccoes = opcoes.salvas.deteccoes as import("./cobertura-ia.functions").DeteccaoIA[];
+      modelo = opcoes.salvas.modelo || "análise salva";
+    } else {
+      const r = await refinarCoberturaIA({ data: { imagemDataUrl, ladoM: ladoAnalisadoM } });
+      if (r.degradado) return { ok: false, motivo: r.detalhe ?? "refino indisponível" };
+      deteccoes = r.deteccoes;
+      modelo = r.modelo;
+      // Persiste para as próximas aberturas não pagarem de novo — melhor
+      // esforço: falhar aqui não desfaz a análise desta sessão.
+      if (opcoes.fazendaId) {
+        void import("./terreno.functions").then(({ salvarDeteccoesIA }) =>
+          salvarDeteccoesIA({
+            data: { fazendaId: opcoes.fazendaId!, deteccoes, modelo },
+          }).catch(() => {}),
+        );
+      }
+    }
 
-    const nova = aplicarDeteccoesIA(
-      base,
-      r.deteccoes,
-      `satélite + ${r.modelo}`,
-      janela,
-      foto.celulas,
-    );
+    const nova = aplicarDeteccoesIA(base, deteccoes, `satélite + ${modelo}`, janela, foto.celulas);
     definirCobertura(nova);
     return {
       ok: true,
       resumo: {
-        construcoes: r.deteccoes.filter((d) => d.classe === "construcao").length,
-        mata: r.deteccoes.filter((d) => d.classe === "arvores").length,
-        agua: r.deteccoes.filter((d) => d.classe === "agua").length,
+        construcoes: deteccoes.filter((d) => d.classe === "construcao").length,
+        mata: deteccoes.filter((d) => d.classe === "arvores").length,
+        agua: deteccoes.filter((d) => d.classe === "agua").length,
         totalNaCena: { construcoes: nova.construcoes.length, arvores: nova.arvores.length },
-        modelo: r.modelo,
+        modelo,
       },
     };
   } catch (e) {

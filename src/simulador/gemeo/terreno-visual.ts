@@ -17,6 +17,7 @@ import * as THREE from "three";
 import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 import { construirCoberturaVisual } from "../cobertura-visual";
 import { construirCamadasCar } from "../camadas-car";
+import { criarMaterialSolo, type MaterialSolo } from "../material-solo";
 import {
   alturaEm,
   CORREGO,
@@ -45,9 +46,29 @@ const COR_ZONA: Record<Zona, string> = {
 
 export interface CampoVisual {
   grupo: THREE.Group;
+  /** Chuva mudou: só um uniforme do shader — nada é reconstruído. */
+  atualizarClima(): void;
+  /** Camada de navegabilidade ligada/desligada: idem. */
+  atualizarCamadas(): void;
   descartar(): void;
 }
 
+/**
+ * O chão com micro-textura por classe de solo (`material-solo.ts`). Só a cor
+ * muda: a altura de cada vértice continua vindo de `alturaEm`, como sempre.
+ */
+function malhaTerrenoSolo(solo: MaterialSolo): THREE.Mesh {
+  const g = new THREE.PlaneGeometry(LADO, LADO, RES - 1, RES - 1);
+  g.rotateX(-Math.PI / 2);
+  const pos = g.attributes["position"] as THREE.BufferAttribute;
+  for (let i = 0; i < pos.count; i++) pos.setY(i, alturaEm(pos.getX(i), pos.getZ(i)));
+  g.computeVertexNormals();
+  const malha = new THREE.Mesh(g, solo.material);
+  malha.receiveShadow = true;
+  return malha;
+}
+
+/** O chão de antes — pintura por zona ou foto lisa. Reserva para quando o material do solo não monta. */
 function malhaTerreno(): THREE.Mesh {
   const g = new THREE.PlaneGeometry(LADO, LADO, RES - 1, RES - 1);
   g.rotateX(-Math.PI / 2);
@@ -143,7 +164,10 @@ function malhaAgua(): THREE.Mesh {
 
 export function construirCampoVisual(): CampoVisual {
   const grupo = new THREE.Group();
-  grupo.add(malhaTerreno());
+  // Micro-textura por classe de solo, tingida pela foto. Se o material não
+  // montar (sem `document`, como na bancada), o chão de sempre.
+  const solo = criarMaterialSolo({ foto: texturaSatelite() });
+  grupo.add(solo ? malhaTerrenoSolo(solo) : malhaTerreno());
   grupo.add(malhaAgua());
   // Árvores, construções e água detectadas na imagem de satélite — o mesmo
   // construtor da cena dirigível, para os dois chãos serem o mesmo chão.
@@ -155,14 +179,23 @@ export function construirCampoVisual(): CampoVisual {
 
   return {
     grupo,
+    atualizarClima() {
+      solo?.atualizarClima();
+    },
+    atualizarCamadas() {
+      solo?.atualizarCamadas();
+    },
     descartar() {
       grupo.traverse((o) => {
         const malha = o as THREE.Mesh;
         if (!malha.isMesh) return;
         malha.geometry?.dispose();
         const mats = Array.isArray(malha.material) ? malha.material : [malha.material];
-        for (const m of mats) m?.dispose();
+        for (const m of mats) if (m !== solo?.material) m?.dispose();
       });
+      // As texturas de detalhe são compartilhadas entre reconstruções; o
+      // material e os mapas de dados deste campo, não.
+      solo?.descartar();
       grupo.clear();
     },
   };

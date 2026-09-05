@@ -1278,6 +1278,8 @@ export interface VisibilidadeCamadas {
   arvores: boolean;
   construcoes: boolean;
   agua: boolean;
+  /** Onde a máquina pode ir (verde), vai com atenção (âmbar) ou não vai (vermelho). Ver `solo.ts`. */
+  navegabilidade: boolean;
 }
 
 const visibilidade: VisibilidadeCamadas = {
@@ -1287,6 +1289,9 @@ const visibilidade: VisibilidadeCamadas = {
   arvores: true,
   construcoes: true,
   agua: true,
+  // Desligada por padrão: é uma leitura analítica por cima do chão real, e o
+  // primeiro olhar deve ser para a fazenda como ela é.
+  navegabilidade: false,
 };
 
 /** SILENCIOSO de propósito: quem alterna decide quando notificar (a pintura

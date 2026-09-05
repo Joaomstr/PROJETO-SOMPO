@@ -21,6 +21,7 @@
 import * as THREE from "three";
 import { OrbitControls } from "three/examples/jsm/controls/OrbitControls.js";
 import { alturaEm, LADO, SEDE } from "@/dominio/campo3d/terreno";
+import { aoMudarClima, rotaSegura, type RotaSegura } from "@/dominio/campo3d/solo";
 import { construirCampoVisual, type CampoVisual } from "./terreno-visual";
 import { MaquinaVisual } from "./maquina-visual";
 import type { MaquinaRemota } from "./frota";
@@ -29,6 +30,12 @@ export interface OpcoesGemeo {
   container: HTMLElement;
   /** Hora do dia (0..24) — posiciona o sol. */
   hora?: number;
+  /**
+   * Rota segura da máquina seguida até a sede, recalculada quando ela anda.
+   * `null` quando nenhuma máquina está sendo seguida ou o mapa de solo não
+   * existe ainda.
+   */
+  aoRota?: (rota: RotaSegura | null) => void;
 }
 
 export interface CenaGemeo {
@@ -143,6 +150,63 @@ export async function montarGemeo(opcoes: OpcoesGemeo): Promise<CenaGemeo> {
   /* ---------------- campo ---------------- */
   let campo: CampoVisual | null = construirCampoVisual();
   scene.add(campo.grupo);
+  // Chuva medida (ou simulada) muda um uniforme do chão — nada é reconstruído.
+  const cancelarClima = aoMudarClima(() => campo?.atualizarClima());
+
+  /* ---------------- rota segura ---------------- */
+  // A linha âmbar do ponto onde a máquina seguida está até a sede, sem cruzar
+  // zona não-vai (`solo.ts`). Só existe para a máquina seguida: 300 rotas ao
+  // mesmo tempo seriam um novelo, não informação.
+  let rotaMalha: THREE.Mesh | null = null;
+  let rotaOrigem: { x: number; z: number } | null = null;
+
+  function limparRota(avisar: boolean): void {
+    if (rotaMalha) {
+      scene.remove(rotaMalha);
+      rotaMalha.geometry.dispose();
+      (rotaMalha.material as THREE.Material).dispose();
+      rotaMalha = null;
+    }
+    rotaOrigem = null;
+    if (avisar) opcoes.aoRota?.(null);
+  }
+
+  function tracarRota(m: MaquinaVisual | undefined): void {
+    if (!m) {
+      limparRota(true);
+      return;
+    }
+    const origem = { x: m.posicao.x, z: m.posicao.z };
+    // Recalcula só quando a máquina realmente saiu do lugar.
+    if (rotaOrigem && Math.hypot(origem.x - rotaOrigem.x, origem.z - rotaOrigem.z) < 3) return;
+    const r = rotaSegura(origem);
+    limparRota(false);
+    rotaOrigem = origem;
+    if (r && !r.bloqueada && r.pontos.length >= 2) {
+      // Os pontos vêm simplificados (retas longas); densificar e reassentar
+      // cada amostra em `alturaEm` faz a linha acompanhar o relevo em vez de
+      // atravessar um morro por dentro.
+      const vertices = r.pontos.map((p) => new THREE.Vector3(p.x, 0, p.z));
+      const segmentos = Math.max(8, Math.min(400, Math.round(r.comprimentoM / 3)));
+      const amostras = new THREE.CatmullRomCurve3(vertices, false, "centripetal")
+        .getPoints(segmentos)
+        .map((p) => new THREE.Vector3(p.x, alturaEm(p.x, p.z) + 0.6, p.z));
+      const geometria = new THREE.TubeGeometry(
+        new THREE.CatmullRomCurve3(amostras, false, "centripetal"),
+        amostras.length,
+        0.55,
+        6,
+        false,
+      );
+      rotaMalha = new THREE.Mesh(
+        geometria,
+        new THREE.MeshStandardMaterial({ color: "#f2b632", emissive: "#6e4a00", roughness: 0.6 }),
+      );
+      rotaMalha.renderOrder = 2;
+      scene.add(rotaMalha);
+    }
+    opcoes.aoRota?.(r);
+  }
 
   /* ---------------- máquinas ---------------- */
   const maquinas = new Map<string, MaquinaVisual>();
@@ -204,10 +268,12 @@ export async function montarGemeo(opcoes: OpcoesGemeo): Promise<CenaGemeo> {
       rotulos.get(id)?.remove();
       rotulos.delete(id);
     }
+    if (seguindo) tracarRota(maquinas.get(seguindo));
   }
 
   function seguir(id: string | null): void {
     seguindo = id;
+    tracarRota(id ? maquinas.get(id) : undefined);
   }
 
   function enquadrar(): void {
@@ -308,6 +374,9 @@ export async function montarGemeo(opcoes: OpcoesGemeo): Promise<CenaGemeo> {
       scene.add(campo.grupo);
       // As máquinas encostam no terreno novo já no próximo quadro, porque a
       // altura é lida de `alturaEm` a cada pose — nenhuma delas guarda altura.
+      // A rota, não: ela foi calculada sobre o mapa de solo antigo.
+      limparRota(false);
+      if (seguindo) tracarRota(maquinas.get(seguindo));
     },
     definirHora(h: number) {
       hora = Math.max(0, Math.min(24, h));
@@ -317,6 +386,8 @@ export async function montarGemeo(opcoes: OpcoesGemeo): Promise<CenaGemeo> {
       renderer.setAnimationLoop(null);
       observador.disconnect();
       controles.dispose();
+      cancelarClima();
+      limparRota(false);
       for (const m of maquinas.values()) m.descartar();
       maquinas.clear();
       for (const r of rotulos.values()) r.remove();

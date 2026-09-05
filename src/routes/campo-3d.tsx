@@ -245,7 +245,9 @@ function Campo3D() {
     setIaInfo(null);
     try {
       const { refinarCoberturaAutomatica } = await import("@/dominio/campo3d/refino-auto");
-      const r = await refinarCoberturaAutomatica();
+      // Botão manual = re-análise deliberada (a fazenda pode ter mudado):
+      // ignora o salvo, chama a API e regrava o resultado novo.
+      const r = await refinarCoberturaAutomatica({ ...(fazendaId ? { fazendaId } : {}) });
       if (!r.ok) {
         setIaErro(r.motivo);
         return;
@@ -457,6 +459,10 @@ function Campo3D() {
   useEffect(() => {
     if (!fazendaId) return;
     let vivo = true;
+    // Fazenda nova, mundo limpo: sem isto, a divisa/APP/cobertura da fazenda
+    // ANTERIOR ficava órfã sobre o mapa novo (o estado do terreno é global, e
+    // só era substituído se a fazenda nova tivesse os próprios dados).
+    voltarAoProcedural();
     ajustarCampoAArea(fazendaAreaHa);
     setMdeErro(null);
     void (async () => {
