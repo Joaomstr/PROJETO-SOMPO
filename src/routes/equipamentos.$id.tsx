@@ -52,11 +52,15 @@ function Detalhe() {
   const estado = useEstado();
   const catalogo = useCatalogo();
   const eq = catalogo.EQUIPAMENTOS.find((e) => e.id === id);
-  if (!eq) throw notFound();
+  // Mesma guarda de `alertas.$id`: o catálogo chega do banco depois do primeiro
+  // render, então "não achei" só significa 404 depois que a carga terminou.
+  // Sem isso, abrir a ficha por link direto ou recarregar a página caía sempre
+  // em "Equipamento não encontrado".
+  if (!eq && estado.pronto) throw notFound();
   const est = estado.estados.find((e) => e.equipamentoId === id);
   const alertas = estado.alertas.filter((a) => a.equipamentoId === id).slice(0, 10);
-  const disp = catalogo.DISPOSITIVOS.find((d) => d.equipamentoId === eq.id);
-  const fazenda = catalogo.FAZENDAS.find((f) => f.id === eq.fazendaId);
+  const disp = catalogo.DISPOSITIVOS.find((d) => d.equipamentoId === eq?.id);
+  const fazenda = catalogo.FAZENDAS.find((f) => f.id === eq?.fazendaId);
 
   const [regiao, setRegiao] = useState<string | null>(null);
   const [rota, setRota] = useState<{ distanciaM: number; duracaoS: number } | null>(null);
@@ -96,6 +100,15 @@ function Detalhe() {
       setCalculandoRota(false);
     }
   };
+
+  // Depois de todos os hooks, nunca antes: o catálogo ainda pode estar a
+  // caminho do banco, e a ficha só pode desistir quando a carga terminar.
+  if (!eq)
+    return (
+      <Shell>
+        <Cabecalho titulo="Carregando equipamento…" />
+      </Shell>
+    );
 
   if (!est)
     return (

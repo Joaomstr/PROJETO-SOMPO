@@ -1,7 +1,7 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { useEffect, useMemo, useState } from "react";
 import { Route as RotaIcone } from "lucide-react";
-import { useCatalogo, useEstado } from "@/app/estado";
+import { useCatalogo, useEscopo, useEstado } from "@/app/estado";
 import { Shell, Cabecalho } from "@/componentes/layout";
 import { Painel, Campo, Vazio, Botao } from "@/componentes/comuns";
 import { SeloRisco, SeloOnline, SeloSimulado } from "@/componentes/selos";
@@ -39,7 +39,9 @@ function Mapa() {
     duracaoS: number;
   } | null>(null);
   const [calculandoRota, setCalculandoRota] = useState(false);
-  const permitidas = estado.sessao?.usuario.fazendasPermitidas ?? [];
+  // Mesma regra do restante do portal: lista vazia não é "nenhuma fazenda", é
+  // "sem restrição declarada". `useEscopo` é a única fonte dessa decisão.
+  const { permitidas } = useEscopo();
   const equipamentos = useMemo(
     () => catalogo.EQUIPAMENTOS.filter((e) => permitidas.includes(e.fazendaId)),
     [permitidas],

@@ -2,7 +2,7 @@ import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { useMemo } from "react";
 import { Download } from "lucide-react";
 import { z } from "zod";
-import { useCatalogo, useEstado } from "@/app/estado";
+import { useCatalogo, useEscopo, useEstado } from "@/app/estado";
 import { Shell, Cabecalho } from "@/componentes/layout";
 import { Painel, Vazio, Botao, baixarCSV, tempoRelativo } from "@/componentes/comuns";
 import { SeloRisco, SeloOnline, SeloSimulado } from "@/componentes/selos";
@@ -39,7 +39,10 @@ function Equipamentos() {
   const catalogo = useCatalogo();
   const navigate = useNavigate({ from: "/equipamentos/" });
   const f = Route.useSearch();
-  const permitidas = estado.sessao?.usuario.fazendasPermitidas ?? [];
+  // Lista vazia = acesso a todas (admin/analista). Quem resolve isso é
+  // `useEscopo`, e só ele — ler `fazendasPermitidas` cru aqui deixava a tela
+  // vazia para o superadmin, que é justamente quem enxerga a carteira inteira.
+  const { permitidas } = useEscopo();
 
   const linhas = useMemo(() => {
     return catalogo.EQUIPAMENTOS.filter((e) => permitidas.includes(e.fazendaId))
