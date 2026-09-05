@@ -3,6 +3,7 @@ import { Loader2 } from "lucide-react";
 import { montarGemeo, type CenaGemeo } from "@/simulador/gemeo/cena";
 import type { MaquinaRemota } from "@/simulador/gemeo/frota";
 import { aoTrocarGrade } from "@/dominio/campo3d/terreno";
+import type { RotaSegura } from "@/dominio/campo3d/solo";
 
 /**
  * A ponte entre o React e a cena do gêmeo digital.
@@ -26,11 +27,20 @@ export interface PropsTelaGemeo {
   hora: number;
   /** Marca de tempo: mudar este valor reenquadra a frota. */
   enquadrarEm: number;
+  /** Rota segura até a sede da máquina seguida — `null` quando não há máquina seguida. */
+  aoRota?: (rota: RotaSegura | null) => void;
   /** Sobreposições desenhadas por cima do canvas. */
   children?: ReactNode;
 }
 
-export function TelaGemeo({ maquinas, seguindo, hora, enquadrarEm, children }: PropsTelaGemeo) {
+export function TelaGemeo({
+  maquinas,
+  seguindo,
+  hora,
+  enquadrarEm,
+  aoRota,
+  children,
+}: PropsTelaGemeo) {
   const hospedeiro = useRef<HTMLDivElement>(null);
   const cena = useRef<CenaGemeo | null>(null);
   const [pronto, setPronto] = useState(false);
@@ -40,6 +50,10 @@ export function TelaGemeo({ maquinas, seguindo, hora, enquadrarEm, children }: P
   // pacote, e nesse caso ela precisa nascer já com a frota certa.
   const frota = useRef(maquinas);
   frota.current = maquinas;
+  // Idem para o callback da rota: a cena é montada uma vez e não pode prender
+  // a primeira versão da função.
+  const rotaCb = useRef(aoRota);
+  rotaCb.current = aoRota;
 
   useEffect(() => {
     const alvo = hospedeiro.current;
@@ -47,7 +61,7 @@ export function TelaGemeo({ maquinas, seguindo, hora, enquadrarEm, children }: P
     let vivo = true;
     let instancia: CenaGemeo | null = null;
 
-    void montarGemeo({ container: alvo, hora })
+    void montarGemeo({ container: alvo, hora, aoRota: (r) => rotaCb.current?.(r) })
       .then((c) => {
         if (!vivo) {
           c.destruir();

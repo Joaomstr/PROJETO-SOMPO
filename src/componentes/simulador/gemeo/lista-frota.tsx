@@ -1,6 +1,35 @@
+import { useEffect, useState } from "react";
 import { Crosshair, EyeOff, MapPin, TriangleAlert } from "lucide-react";
 import { tempoRelativo } from "@/componentes/comuns";
+import { aoTrocarGrade } from "@/dominio/campo3d/terreno";
+import { distanciaAteNaoVaiM, ROTULO_MOTIVO } from "@/dominio/campo3d/solo";
 import type { EquipamentoSemPosicao, MaquinaRemota } from "@/simulador/gemeo/frota";
+
+/** A partir de quantos metros de uma zona não-vai a lista avisa. */
+const ALCANCE_AVISO_M = 60;
+
+/**
+ * "A 38 m de uma APP" — o aviso que a navegabilidade (`solo.ts`) produz para
+ * cada máquina posicionada. Sem mapa de solo (a cena ainda não montou o campo)
+ * não há aviso: a lista não inventa distância.
+ */
+function AvisoNavegabilidade({ maquina }: { maquina: MaquinaRemota }) {
+  const d = distanciaAteNaoVaiM(maquina.x, maquina.z);
+  if (!d || d.motivo === "nenhum" || d.distanciaM > ALCANCE_AVISO_M) return null;
+  const dentro = d.distanciaM < 1;
+  return (
+    <p
+      className={`mt-1 flex items-start gap-1 text-[10px] ${
+        dentro ? "text-risco-critico" : "text-risco-alto"
+      }`}
+    >
+      <TriangleAlert className="mt-px size-3 shrink-0" aria-hidden />
+      {dentro
+        ? `Dentro de zona não-vai: ${ROTULO_MOTIVO[d.motivo]}.`
+        : `A ${d.distanciaM.toFixed(0)} m de zona não-vai (${ROTULO_MOTIVO[d.motivo]}).`}
+    </p>
+  );
+}
 
 /**
  * A frota em texto, ao lado da cena.
@@ -34,6 +63,12 @@ export function ListaFrota({
   seguindo: string | null;
   aoSeguir: (equipamentoId: string | null) => void;
 }) {
+  // O mapa de solo nasce junto com o campo 3D, depois desta lista. Quando a
+  // grade troca (e o campo é reconstruído), a lista redesenha para os avisos
+  // de navegabilidade aparecerem sem esperar o próximo pacote.
+  const [, setVersaoSolo] = useState(0);
+  useEffect(() => aoTrocarGrade(() => setVersaoSolo((v) => v + 1)), []);
+
   return (
     <div className="space-y-3">
       <section className="space-y-1.5">
@@ -110,6 +145,7 @@ export function ListaFrota({
                     real.
                   </p>
                 )}
+                {!m.foraDoCampo && <AvisoNavegabilidade maquina={m} />}
               </li>
             ))}
           </ul>

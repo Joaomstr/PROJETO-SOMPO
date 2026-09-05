@@ -45,6 +45,7 @@ import {
 } from "@/dominio/campo3d/terreno";
 import { construirCoberturaVisual, type CoberturaVisual } from "../cobertura-visual";
 import { construirCamadasCar, type CamadasCar } from "../camadas-car";
+import { criarMaterialSolo, reaplicarSolo } from "../material-solo";
 import { COR, blocoM, chapaM, cilindro, material, roda } from "./lego";
 import { Ocean } from "../sketchbook/world/Ocean";
 import type { World } from "../sketchbook/world/World";
@@ -130,8 +131,14 @@ function malhaTerreno(): THREE.Mesh {
   // a pintura por zona de sempre. flipY=false porque a linha 0 do canvas é o
   // NORTE do campo e o v=0 da malha também aponta para o norte.
   const foto = texturaSatelite();
+  // O mesmo chão do gêmeo digital: micro-textura por classe de solo tingida
+  // pela foto (`material-solo.ts`). Na bancada não há `document` e a fábrica
+  // devolve `null` — aí vale o material liso de sempre, bit a bit.
+  const solo = criarMaterialSolo({ foto });
   let material: THREE.MeshStandardMaterial;
-  if (foto) {
+  if (solo) {
+    material = solo.material;
+  } else if (foto) {
     const tex = new THREE.TextureLoader().load(foto.dataUrl);
     tex.flipY = false;
     tex.colorSpace = THREE.SRGBColorSpace;
@@ -819,6 +826,8 @@ export function construirFazenda(world: World): Fazenda {
         if (!mat || registrados.has(mat)) continue;
         registrados.add(mat);
         world.sky.csm.setupMaterial(mat);
+        // O CSM troca o onBeforeCompile; o chão precisa reencadear o seu.
+        reaplicarSolo(mat);
       }
     });
   }
@@ -854,6 +863,7 @@ export function construirFazenda(world: World): Fazenda {
       malhaDoTerreno = malhaTerreno();
       grupo.add(malhaDoTerreno);
       world.sky.csm.setupMaterial(malhaDoTerreno.material as THREE.Material);
+      reaplicarSolo(malhaDoTerreno.material as THREE.Material);
 
       chao = corpoTerreno();
       world.physicsWorld.addBody(chao);

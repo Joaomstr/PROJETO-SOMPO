@@ -1,12 +1,21 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { lazy, Suspense, useEffect, useMemo, useRef, useState } from "react";
-import { Boxes, Crosshair, RefreshCw, Sun } from "lucide-react";
+import { Boxes, CloudRain, Crosshair, RefreshCw, Route as RotaIcone, Sun } from "lucide-react";
 import { useCatalogo, useEscopo, useEstado } from "@/app/estado";
 import { Shell, Cabecalho } from "@/componentes/layout";
 import { Painel, Vazio, Botao, ErroBloco } from "@/componentes/comuns";
 import { ListaFrota } from "@/componentes/simulador/gemeo/lista-frota";
 import { montarFrotaGemeo } from "@/simulador/gemeo/frota";
 import { LADO } from "@/dominio/campo3d/terreno";
+import {
+  CHUVA_SATURACAO_MM,
+  aoMudarClima,
+  climaCena,
+  definirClimaCena,
+  type ClimaCena,
+  type RotaSegura,
+} from "@/dominio/campo3d/solo";
+import { obterClima } from "@/dominio/ambiente.functions";
 
 // O three.js não roda no SSR e é pesado: carrega só no cliente, sob demanda.
 const TelaGemeo = lazy(() =>
@@ -45,6 +54,16 @@ function GemeoDigital() {
   const [ajusteRelevo, setAjusteRelevo] = useState<string | null>(null);
   const [refinoIA, setRefinoIA] = useState<string | null>(null);
   const [versaoCamadas, setVersaoCamadas] = useState(0);
+  /** Clima na sede (Open-Meteo) — é o que molha o chão da cena. */
+  const [clima, setClima] = useState<ClimaCena>(() => climaCena());
+  /** Chuva forçada pelo operador para ver o efeito. Sempre rotulada como simulação. */
+  const [chuvaSimulada, setChuvaSimulada] = useState<number | null>(null);
+  const chuvaSimuladaRef = useRef<number | null>(null);
+  chuvaSimuladaRef.current = chuvaSimulada;
+  /** O último clima REAL recebido, para voltar a ele depois de simular. */
+  const climaReal = useRef<ClimaCena | null>(null);
+  /** Rota segura da máquina seguida até a sede, vinda da cena. */
+  const [rota, setRota] = useState<RotaSegura | null>(null);
   /** A grade CRUA do banco: o refino parte sempre dela, nunca de si mesmo. */
   const baseRelevo = useRef<{
     alturas: Float32Array;
@@ -70,6 +89,58 @@ function GemeoDigital() {
    */
   const fazendaTerreno = catalogo.FAZENDAS.find((f) => f.id === fazendaId);
   const areaHaTerreno = fazendaTerreno?.areaHa ?? 0;
+
+  useEffect(() => aoMudarClima(() => setClima(climaCena())), []);
+
+  /**
+   * Chuva real na sede da unidade. A mesma fonte (Open-Meteo) e a mesma
+   * variável (acumulado de 24 h) que entram no score — aqui elas viram lama e
+   * poça na cena. Se o operador estiver simulando, o dado real fica guardado
+   * para o botão "voltar ao dado real".
+   */
+  useEffect(() => {
+    if (!fazendaTerreno) return;
+    let vivo = true;
+    void obterClima({ data: { lat: fazendaTerreno.lat, lon: fazendaTerreno.lon } })
+      .then((c) => {
+        if (!vivo) return;
+        const real: ClimaCena = {
+          chuva24hMm: c.precipitacao24hMm,
+          chuva1hMm: c.precipitacao1hMm,
+          umidadeSoloPct: c.umidadeSoloPct,
+          fonte: "open-meteo",
+          coletadoEm: new Date().toISOString(),
+        };
+        climaReal.current = real;
+        if (chuvaSimuladaRef.current === null) definirClimaCena(real);
+      })
+      .catch(() => {
+        if (!vivo) return;
+        climaReal.current = null;
+        if (chuvaSimuladaRef.current === null) definirClimaCena({ fonte: "indisponivel" });
+      });
+    return () => {
+      vivo = false;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [fazendaTerreno?.lat, fazendaTerreno?.lon]);
+
+  const simularChuva = (mm: number | null) => {
+    setChuvaSimulada(mm);
+    if (mm === null) {
+      definirClimaCena(
+        climaReal.current ?? {
+          chuva24hMm: 0,
+          chuva1hMm: 0,
+          umidadeSoloPct: 0,
+          fonte: "indisponivel",
+          coletadoEm: null,
+        },
+      );
+    } else {
+      definirClimaCena({ chuva24hMm: mm, fonte: "simulado" });
+    }
+  };
   useEffect(() => {
     if (!fazendaId || !fazendaTerreno) return;
     let vivo = true;
@@ -341,11 +412,32 @@ function GemeoDigital() {
                 seguindo={seguindo}
                 hora={hora}
                 enquadrarEm={enquadrarEm}
+                aoRota={setRota}
               >
                 <div className="pointer-events-none absolute bottom-3 left-1/2 hidden -translate-x-1/2 rounded bg-painel/80 px-2 py-1 text-[10px] text-muted-foreground md:block">
                   arrastar gira · roda aproxima · botão direito desloca · a baliza verde é
                   telemetria de campo, a roxa é do simulador
                 </div>
+                {seguindo && rota && (
+                  <div className="pointer-events-none absolute left-3 top-3 rounded bg-painel/85 px-2.5 py-1.5 text-[11px] text-foreground">
+                    <span className="flex items-center gap-1.5 font-medium">
+                      <RotaIcone className="size-3.5 text-[#d9a010]" aria-hidden />
+                      Rota segura até a sede
+                    </span>
+                    {rota.bloqueada ? (
+                      <span className="text-risco-critico">
+                        sem caminho que não cruze zona não-vai
+                      </span>
+                    ) : (
+                      <span className="numero text-muted-foreground">
+                        {rota.comprimentoM.toFixed(0)} m
+                        {rota.emAtencaoM > 0
+                          ? ` · ${rota.emAtencaoM.toFixed(0)} m em zona de atenção`
+                          : " · só por área livre"}
+                      </span>
+                    )}
+                  </div>
+                )}
               </TelaGemeo>
             </Suspense>
           </div>
@@ -371,6 +463,65 @@ function GemeoDigital() {
                 altura do terreno sob a máquina, lida do mesmo campo de alturas que a física do
                 simulador dirigível usa.
               </p>
+            </div>
+
+            <div className="mt-3 border-t border-linha pt-3">
+              <div className="flex flex-wrap items-center gap-4">
+                <label className="flex min-w-[220px] flex-1 items-center gap-2 text-xs text-muted-foreground">
+                  <CloudRain className="size-3.5 shrink-0" aria-hidden />
+                  Chuva 24 h
+                  <input
+                    type="range"
+                    min={0}
+                    max={Math.round(CHUVA_SATURACAO_MM * 1.5)}
+                    step={1}
+                    value={Math.min(
+                      Math.round(CHUVA_SATURACAO_MM * 1.5),
+                      Math.round(chuvaSimulada ?? clima.chuva24hMm),
+                    )}
+                    onChange={(e) => simularChuva(Number(e.target.value))}
+                    className="flex-1"
+                  />
+                  <span className="numero w-16 text-right text-foreground">
+                    {(chuvaSimulada ?? clima.chuva24hMm).toFixed(0)} mm
+                  </span>
+                </label>
+                <p className="text-[11px] text-muted-foreground">
+                  {chuvaSimulada !== null ? (
+                    <>
+                      <span className="selo selo-simulado mr-1">simulação</span>
+                      Chuva forçada para ver o efeito no chão — não é dado.{" "}
+                      {climaReal.current && (
+                        <button
+                          type="button"
+                          className="text-primary hover:underline"
+                          onClick={() => simularChuva(null)}
+                        >
+                          voltar ao dado real ({climaReal.current.chuva24hMm.toFixed(1)} mm)
+                        </button>
+                      )}
+                    </>
+                  ) : clima.fonte === "open-meteo" ? (
+                    <>
+                      Open-Meteo na sede:{" "}
+                      <span className="numero text-foreground">
+                        {clima.chuva24hMm.toFixed(1)} mm
+                      </span>{" "}
+                      nas últimas 24 h · umidade do solo{" "}
+                      <span className="numero text-foreground">
+                        {clima.umidadeSoloPct.toFixed(0)}%
+                      </span>
+                      . Onde o solo é plano e baixo, a chuva vira lama e poça na cena — é a mesma
+                      variável que entra no score de risco.
+                    </>
+                  ) : (
+                    <>
+                      Clima indisponível para esta sede: o chão aparece seco. Arraste para simular
+                      chuva.
+                    </>
+                  )}
+                </p>
+              </div>
             </div>
           </Painel>
 
@@ -470,6 +621,13 @@ function GemeoDigital() {
                 <Boxes className="mt-px size-3.5 shrink-0" aria-hidden />
                 Equipamento sem posição medida não é desenhado. Ele aparece na lista, com o motivo.
               </li>
+              <li className="flex gap-2">
+                <RotaIcone className="mt-px size-3.5 shrink-0" aria-hidden />O chão é a foto de
+                satélite por cima de textura real de solo — terra, capim, brita e chão de mata,
+                conforme o CAR e a imagem dizem. A camada Navegabilidade e a rota âmbar (ao seguir
+                uma máquina) nascem de dado: declive do relevo, APP e Reserva Legal, água, mata e
+                construções. Nenhuma altura é inventada.
+              </li>
             </ul>
           </Painel>
         </div>
@@ -523,6 +681,15 @@ const CAMADAS_LEGENDA: Array<{
     rotulo: "Água detectada",
     cor: "#2f6f86",
     dica: "Açudes, rios e tanques detectados na imagem.",
+  },
+  {
+    chave: "navegabilidade",
+    rotulo: "Navegabilidade",
+    cor: "#d9a010",
+    dica:
+      "Onde a máquina pode ir. Verde: livre · âmbar: atenção (declive 8–15°, solo encharcado) · " +
+      "vermelho hachurado: não-vai (APP, Reserva Legal, água, mata, construção, declive acima de 15°, fora do imóvel). " +
+      "Nasce de dado — relevo, CAR e detecções — nunca de cor de pixel.",
   },
 ];
 
