@@ -126,7 +126,8 @@ de integridade de sinal.
 ## 4. O que o firmware REV J realmente envia
 
 Payload **JSON**, via `POST` com `Content-Type: application/json`, a cada 10 s
-(`HTTP_MS`). O destino é `BACKEND_URL` em `config.h`, hoje **vazio**.
+(`HTTP_MS`). O destino é `SAM_BACKEND_URL`, definido em `config.local.h` — fora do
+git. Sem esse arquivo o destino fica vazio e a placa mede sem transmitir.
 
 ```json
 {
@@ -173,7 +174,7 @@ formato do corpo, sem flag nem cabeçalho extra.
 | #   | Assunto      | Como ficou                                                                                                                                                             |
 | --- | ------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | 1   | Formato      | O endpoint detecta o JSON aninhado e o traduz para o contrato interno. Zero mudança no firmware.                                                                       |
-| 2   | Autenticação | O token vai na **querystring do `BACKEND_URL`** gravado no `config.h`. O firmware faz `http.begin(BACKEND_URL)` e a query é preservada — autentica sem alterar código. |
+| 2   | Autenticação | O firmware manda o token em `Authorization: Bearer`, fora da URL, para não deixá-lo no log de acesso. O endpoint também aceita `token=` na querystring, então a URL pronta da tela de provisionamento continua válida. |
 | 3   | GPS          | Sem `lat`/`lon`, a posição usa a sede da fazenda do dispositivo, com `posicao_fallback` e avaliação degradada, com motivo explícito.                                   |
 | 4   | Pressão      | Gravada como veio (ADC, tensão no GPIO, tensão estimada no sensor). Vira bar **só** com a calibração cadastrada no dispositivo; sem ela, fica fora do score.           |
 | 5   | CAN          | Sem RPM/carga/DTC: essas features usam o neutro documentado. Provisionar com `tem_can = false` deixa isso explícito na tela.                                           |
@@ -215,34 +216,87 @@ formato do corpo, sem flag nem cabeçalho extra.
 
 1. Provisione em `/provisionamento` — deixe **GPS e CAN desmarcados** (a REV J não
    tem nenhum dos dois) e marque a calibração de pressão só quando o sensor for
-   escolhido.
-2. Copie a `BACKEND_URL` pronta que a tela gera e cole no `config.h`:
-   `https://<host>/api/public/telemetria?id=<deviceId>&token=<token>`
-3. Preencha `WIFI_SSID` e `WIFI_PASSWORD`.
+   escolhido. A tela mostra o token **uma única vez**.
+2. Crie a configuração local, que o git ignora:
+
+   ```bash
+   cd firmware/sam-001-rev-j
+   cp config.local.h.exemplo config.local.h
+   ```
+
+3. Preencha `SAM_WIFI_SSID`, `SAM_WIFI_PASSWORD`, `SAM_DEVICE_ID` (o mesmo
+   deviceId do provisionamento) e `SAM_DEVICE_TOKEN`. O `SAM_BACKEND_URL` já vem
+   apontado para produção.
 4. Grave e ligue. O primeiro pacote aparece em `/dispositivos`, com a saúde dos três
    sensores e o selo `campo` ou `bancada`.
 
-### Ponto aberto: TLS
+**Por que a senha e o token não ficam em `config.h`.** Aquele arquivo é versionado.
+O token é a credencial que deixa escrever telemetria no lugar do dispositivo, e
+publicá-lo num push é um acidente de um comando só. `config.h` agora só define
+padrões; `config.local.h` sobrepõe o que interessa e está no `.gitignore`.
 
-`postTelemetry()` chama `http.begin(BACKEND_URL)` sem `WiFiClientSecure`. Em HTTPS
-isso pode falhar dependendo da versão do core ESP32 — e o endpoint é HTTPS, com HSTS.
-Se o Serial mostrar `HTTP status: -1`, é isto. A correção é local, três linhas:
+Sem `config.local.h` a placa **compila e liga** — apenas não transmite, e diz isso
+no Serial ao subir. É o comportamento certo para um clone recém-baixado.
 
-```cpp
-#include <WiFiClientSecure.h>
-// ...
-static void postTelemetry(const String &payload) {
-  if (BACKEND_URL[0] == '\0' || WiFi.status() != WL_CONNECTED) return;
-  WiFiClientSecure cliente;
-  cliente.setInsecure();          // o token autentica o dispositivo; o ESP32 não tem
-  HTTPClient http;                // relógio confiável para validar cadeia de certificado
-  if (!http.begin(cliente, BACKEND_URL)) return;
-  // ... resto igual
-}
-```
+### Leitura do LED de comunicação
 
-Deixei como patch documentado em vez de aplicar: mexer no `sketch.ino` invalidaria a
-assinatura SHA-256 da entrega validada, e essa decisão é de quem assina o pacote.
+Ele deixou de significar "Wi-Fi conectado", que era a pergunta errada: rede de pé
+com ingestão recusando parecia sucesso.
+
+| LED COMMS  | Significado                                                    |
+| ---------- | -------------------------------------------------------------- |
+| Apagado    | Sem Wi-Fi.                                                      |
+| Piscando   | O servidor aceitou o último pacote.                             |
+| Aceso fixo | Rede de pé e ingestão recusando. Abra o Serial: o corpo da recusa está lá. |
+
+### TLS: resolvido no firmware
+
+Era ponto aberto e virou código. `postTelemetry()` chamava `http.begin(BACKEND_URL)`
+sem `WiFiClientSecure`, e o endpoint é HTTPS: o `begin()` recusava a URL, o retorno
+era descartado sem log e a placa ficava **muda** — sem pacote e sem erro para olhar.
+
+O que passou a existir:
+
+- `WiFiClientSecure` quando a URL é `https://`, com timeout de 8 s, porque o aperto
+  de mão TLS não cabe nos 3 s que bastavam para HTTP puro;
+- cada desfecho do POST é impresso: aceito, recusado **com o corpo da resposta**
+  (é onde o endpoint explica token inválido ou dispositivo não provisionado), ou
+  falha de rede com o erro traduzido;
+- o token vai em `Authorization: Bearer` em vez da querystring, porque a URL
+  inteira entra no log de acesso do servidor e o cabeçalho não. O endpoint já
+  aceitava as duas formas, então quem colou a URL completa da tela não perde nada.
+
+**`SAM_TLS_INSECURE` vem `1`, e isso é uma escolha, não um descuido.** A conexão é
+cifrada mas não confere a identidade do servidor: protege o token de quem escuta a
+rede, não de quem consegue se passar pelo host. Serve à subida de bancada, e o
+firmware anuncia no Serial no primeiro envio — furo declarado é diferente de furo
+silencioso.
+
+Para campo, ponha `SAM_TLS_INSECURE 0` e cole o certificado raiz da CA em
+`SAM_TLS_ROOT_CA` (o `.exemplo` traz o comando `openssl` que o extrai). Aí o relógio
+passa a importar, porque validar certificado é comparar datas e o ESP32 acorda em
+1970: o firmware sincroniza por NTP e **se recusa a transmitir** enquanto a hora não
+fechar, em vez de deixar o erro parecer defeito do servidor.
+
+### Divergência declarada com o manifesto SHA-256
+
+`validacao/MANIFEST_SHA256.txt` foi assinado sobre a REV J validada, e `sketch.ino`
+e `config.h` não batem mais com ele. É deliberado: a assinatura atesta o que foi
+validado em agosto, não o que está gravado na placa hoje.
+
+| Arquivo      | SHA-256 no manifesto | SHA-256 atual |
+| ------------ | -------------------- | ------------- |
+| `sketch.ino` | `7712a0b9…43a2244`   | `439111e9…3eb9033b` |
+| `config.h`   | `e7328370…5fee8d90af` | `f2ab45a4…2db9ebb` |
+
+`telemetry_core.hpp` **não foi tocado** e segue idêntico ao manifesto
+(`7e87102e…cd88fe11`) — as contas de tensão, inclinação e vibração são exatamente as
+que passaram nos 7/7 testes de núcleo. A mudança ficou toda na camada de rede.
+
+Nada disto foi compilado com o toolchain do ESP32 aqui: `config.h` e a função de
+envio foram compilados isolados, com stubs da API do Arduino, nos três caminhos
+(sem verificação, com verificação e relógio certo, com verificação e relógio em
+1970). Compilar o sketch inteiro exige a placa e o core instalados.
 
 ---
 
@@ -368,6 +422,8 @@ estiver nessa faixa.
 Versionado neste repositório, em `firmware/sam-001-rev-j/`:
 
 - `sketch.ino`, `config.h`, `telemetry_core.hpp`, `libraries.txt` — firmware físico;
+- `config.local.h.exemplo` — modelo da configuração local; o `config.local.h` de
+  verdade guarda senha e token e **não é versionado**;
 - `wokwi/` — `diagram.json` (15 componentes, 29 conexões), `config.h` e README;
 - `validacao/` — relatório de validação, alterações da REV J, README da entrega,
   manifesto SHA-256, BOM e posições.

@@ -7,7 +7,9 @@
 #include <Adafruit_MPU6050.h>
 #include <Adafruit_Sensor.h>
 #include <WiFi.h>
+#include <WiFiClientSecure.h>
 #include <HTTPClient.h>
+#include <time.h>
 #include <driver/twai.h>
 
 #include "config.h"
@@ -189,15 +191,91 @@ static void serviceWiFi() {
   WiFi.begin(WIFI_SSID, WIFI_PASSWORD);
 }
 
+// Verdadeiro so depois que o servidor respondeu 2xx. E o que o LED de
+// comunicacao passa a mostrar: Wi-Fi conectado e telemetria aceita sao coisas
+// diferentes, e para quem esta com a placa na mao a segunda e a que importa.
+static bool lastPostOk = false;
+
+#if !SAM_TLS_INSECURE
+// Validar certificado e comparar datas, e o ESP32 acorda em 1970. Sem hora certa
+// toda conexao falharia por "certificado expirado" - erro que manda quem depura
+// procurar defeito no servidor, onde nao ha nenhum. Entao: sem relogio, sem envio.
+static bool clockReady() {
+  static bool synced = false;
+  if (synced) return true;
+  // 2020-01-01. Qualquer coisa antes disso e o relogio de fabrica, nao uma data.
+  synced = time(nullptr) > 1577836800;
+  return synced;
+}
+#endif
+
 static void postTelemetry(const String &payload) {
-  if (BACKEND_URL[0] == '\0' || WiFi.status() != WL_CONNECTED) return;
+  if (BACKEND_URL[0] == '\0' || WiFi.status() != WL_CONNECTED) {
+    lastPostOk = false;
+    return;
+  }
+
+  const bool https = strncmp(BACKEND_URL, "https://", 8) == 0;
+
+#if !SAM_TLS_INSECURE
+  if (https && !clockReady()) {
+    Serial.println("TLS: aguardando NTP. Relogio ainda em 1970, certificado nao pode ser validado.");
+    lastPostOk = false;
+    return;
+  }
+#endif
+
+  WiFiClientSecure secure;
+  WiFiClient plain;
   HTTPClient http;
-  http.setConnectTimeout(3000);
-  http.setTimeout(4000);
-  if (!http.begin(BACKEND_URL)) return;
+
+  if (https) {
+#if SAM_TLS_INSECURE
+    // Cifra, mas nao confere quem esta do outro lado. Ver a nota em config.h.
+    secure.setInsecure();
+    static bool avisado = false;
+    if (!avisado) {
+      avisado = true;
+      Serial.println("TLS: conexao cifrada SEM verificar o certificado (SAM_TLS_INSECURE=1).");
+    }
+#else
+    secure.setCACert(TLS_ROOT_CA);
+#endif
+    http.setConnectTimeout(SAM_HTTPS_TIMEOUT_MS);
+    http.setTimeout(SAM_HTTPS_TIMEOUT_MS);
+  } else {
+    http.setConnectTimeout(3000);
+    http.setTimeout(4000);
+  }
+
+  // O begin() antigo recebia so a URL: em HTTPS ele recusa, e a placa ficava muda
+  // porque o retorno era descartado sem uma linha de log.
+  if (!(https ? http.begin(secure, BACKEND_URL) : http.begin(plain, BACKEND_URL))) {
+    Serial.println("HTTP: begin() recusou a URL. Confira SAM_BACKEND_URL em config.local.h.");
+    lastPostOk = false;
+    return;
+  }
+
   http.addHeader("Content-Type", "application/json");
+  // Token no cabecalho em vez da querystring: a URL inteira entra no log de
+  // acesso do servidor, o cabecalho nao. O endpoint aceita as duas formas, entao
+  // quem colou a URL completa de /provisionamento segue funcionando.
+  if (DEVICE_TOKEN[0] != '\0') {
+    http.addHeader("Authorization", String("Bearer ") + DEVICE_TOKEN);
+  }
+
   const int status = http.POST(payload);
-  Serial.printf("HTTP status: %d\n", status);
+  lastPostOk = status >= 200 && status < 300;
+  if (lastPostOk) {
+    Serial.printf("HTTP %d - pacote aceito.\n", status);
+  } else if (status > 0) {
+    // O corpo da recusa e a explicacao do endpoint (token errado, dispositivo nao
+    // provisionado). Sem imprimi-lo, depurar em campo vira adivinhacao.
+    Serial.printf("HTTP %d - recusado: %s\n", status, http.getString().c_str());
+  } else {
+    Serial.printf("HTTP falhou antes da resposta (%d): %s\n", status,
+                  HTTPClient::errorToString(status).c_str());
+  }
   http.end();
 }
 
@@ -289,9 +367,16 @@ void setup() {
   WiFi.mode(WIFI_STA);
   WiFi.begin(WIFI_SSID, WIFI_PASSWORD);
   lastWifiTry = millis();
+#if !SAM_TLS_INSECURE
+  // Pedido ja aqui para o relogio ter tempo de fechar antes do primeiro envio.
+  configTime(0, 0, NTP_SERVER);
+#endif
   twaiReady = startTwai();
   startDsConversion();
   Serial.println("SAM-001 REV J iniciada. Digite 'help'.");
+  if (BACKEND_URL[0] == '\0') {
+    Serial.println("Sem BACKEND_URL: a placa mede e imprime, mas nao transmite. Ver config.local.h.exemplo.");
+  }
 }
 
 void loop() {
@@ -329,7 +414,12 @@ void loop() {
   if (now - lastHeartbeat >= 500) {
     lastHeartbeat = now;
     digitalWrite(PIN_LED_ESP32, !digitalRead(PIN_LED_ESP32));
-    digitalWrite(PIN_LED_COMMS, WiFi.status() == WL_CONNECTED ? !digitalRead(PIN_LED_COMMS) : LOW);
+    // Apagado: sem Wi-Fi. Piscando: o servidor aceitou o ultimo pacote. Aceso
+    // fixo: rede de pe e ingestao recusando - e a hora de abrir o Serial.
+    const bool transmitindo = BACKEND_URL[0] != '\0';
+    if (WiFi.status() != WL_CONNECTED) digitalWrite(PIN_LED_COMMS, LOW);
+    else if (!transmitindo || lastPostOk) digitalWrite(PIN_LED_COMMS, !digitalRead(PIN_LED_COMMS));
+    else digitalWrite(PIN_LED_COMMS, HIGH);
   }
   delay(2);
 }

@@ -31,3 +31,9 @@ dist-ssr
 *.sln
 *.sw?
 .vercel
+
+# Configuração local da placa: senha de Wi-Fi e token do dispositivo.
+# Sem diretório no padrão: pega o arquivo em qualquer nível, inclusive uma cópia
+# esquecida na raiz. É um arquivo que não pode vazar por descuido de caminho.
+# O modelo versionado é firmware/sam-001-rev-j/config.local.h.exemplo.
+config.local.h

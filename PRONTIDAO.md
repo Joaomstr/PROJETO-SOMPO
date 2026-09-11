@@ -73,9 +73,9 @@ Nesta ordem, porque cada um depende do anterior:
 
 ## 4. Provisionar o rastreador — `/provisionamento`
 
-Gera o `deviceId` e o **token, exibido uma única vez**. A URL pronta para o
-`BACKEND_URL` do `config.h` aparece na tela, com o token já na querystring —
-o firmware REV J não precisa de alteração de código para autenticar.
+Gera o `deviceId` e o **token, exibido uma única vez**. A tela entrega o bloco
+pronto para colar em `firmware/sam-001-rev-j/config.local.h` — arquivo fora do
+git, porque token e senha de Wi-Fi não podem morar num arquivo versionado.
 
 ## 5. Primeiro pacote
 
