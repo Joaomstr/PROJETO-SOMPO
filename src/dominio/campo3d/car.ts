@@ -620,11 +620,19 @@ function crsDoPrj(prj: string | null): string {
 
 /**
  * Limites de sanidade do lado do campo, os MESMOS de `ladoDaArea` em
- * `terreno.ts`: abaixo de 200 m o campo não comporta a máquina com folga;
- * acima de 4 km a grade de 256 amostras vira degraus de 16 m.
+ * `terreno.ts`: abaixo de 200 m o campo não comporta a máquina com folga.
+ *
+ * O teto era 4 km, herdado da grade de 256 amostras ("degraus de 16 m"). Com a
+ * grade em 512 amostras, 12 km dão células de 23 m — ainda mais finas que o
+ * MDE público de ~30 m que as alimenta, então nada se perde. O que o teto
+ * antigo perdia era o imóvel: uma fazenda de 1.200 ha alongada passa de 4 km
+ * na maior direção, e o campo cortava as pontas — a máquina que trabalhava lá
+ * aparecia "fora do campo", em terreno que existe. Acima de 12 km a imagem de
+ * satélite cai para ~5 m/pixel e a elevação para tiles de 40 m: aí o gêmeo
+ * deixa de ser útil como gêmeo, e o aviso abaixo diz isso.
  */
 const LADO_MINIMO_M = 200;
-const LADO_MAXIMO_M = 4000;
+const LADO_MAXIMO_M = 12000;
 
 /**
  * Folga entre o contorno do imóvel e a borda do campo.
