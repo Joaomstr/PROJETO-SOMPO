@@ -106,8 +106,15 @@ export interface MapaSolo {
 /* Construção do mapa                                                   */
 /* ------------------------------------------------------------------ */
 
-/** Resolução do mapa: a da grade, com teto — 256 células em 550 m já é 2 m. */
-const RES_MAXIMA_SOLO = 256;
+/**
+ * Resolução do mapa: nunca acima da grade de alturas, nunca abaixo de 256 e
+ * mirando célula de até ~10 m — 550 m dá 256 células (2 m); 4 km dá 400
+ * (10 m); 12 km bate no teto de 512 (23 m). Célula de 10 m é o que separa
+ * "a máquina está a 17 m da APP" de "está a uns 40 m".
+ */
+const RES_MAXIMA_SOLO = 512;
+const RES_MINIMA_SOLO = 256;
+const CELULA_ALVO_M = 10;
 
 interface ChaveCache {
   alturas: Float32Array;
@@ -159,7 +166,11 @@ export function garantirMapaSolo(): MapaSolo {
 }
 
 function construirMapaSolo(): MapaSolo {
-  const res = Math.min(RES_MAXIMA_SOLO, RES);
+  const res = Math.min(
+    RES,
+    RES_MAXIMA_SOLO,
+    Math.max(RES_MINIMA_SOLO, Math.ceil(LADO / CELULA_ALVO_M)),
+  );
   const celula = LADO / res;
   const n = res * res;
   const pesos = new Uint8Array(n * 4);
@@ -373,21 +384,30 @@ export function navegabilidadeEm(
 /**
  * Quão perto a máquina está de onde não pode entrar, e do quê. Devolve `null`
  * sem mapa construído (a cena ainda não montou) — a tela não inventa aviso.
+ *
+ * O MOTIVO só é procurado até `alcanceM`: a distância em si sai da
+ * transformada (O(1)), mas achar QUAL célula bloqueada está mais perto é uma
+ * varredura em anel, e para uma máquina a 3 km de tudo esse anel teria um
+ * milhão de células — vezes 200 máquinas numa lista, a cada render, a aba
+ * trava. Além do alcance a resposta é "longe, motivo nenhum", que é tudo que
+ * a tela precisa para não mostrar aviso.
  */
 export function distanciaAteNaoVaiM(
   x: number,
   z: number,
+  alcanceM = 60,
 ): { distanciaM: number; motivo: MotivoNavegabilidade } | null {
   const mapa = mapaSoloAtual();
   if (!mapa) return null;
   const i = indiceDe(mapa, x, z);
   const dist = mapa.distanciaNaoVaiM[i]!;
-  if (dist >= 9999) return { distanciaM: dist, motivo: "nenhum" };
+  if (dist >= 9999 || dist > alcanceM) return { distanciaM: dist, motivo: "nenhum" };
   if (dist === 0) return { distanciaM: 0, motivo: MOTIVOS[mapa.motivo[i]!] ?? "nenhum" };
-  // o motivo é o da célula bloqueada mais próxima: busca em anel crescente
+  // o motivo é o da célula bloqueada mais próxima: busca em anel crescente,
+  // limitada ao alcance (a transformada chanfrada erra < 8 %, daí a folga)
   const ix0 = i % mapa.res;
   const iz0 = Math.floor(i / mapa.res);
-  const alcance = Math.ceil(dist / mapa.celulaM) + 1;
+  const alcance = Math.min(24, Math.ceil((dist * 1.1) / mapa.celulaM) + 1);
   let melhor = Infinity;
   let motivo: MotivoNavegabilidade = "nenhum";
   for (let dz = -alcance; dz <= alcance; dz++) {

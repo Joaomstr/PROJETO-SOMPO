@@ -6,7 +6,7 @@ import { Shell, Cabecalho } from "@/componentes/layout";
 import { Painel, Vazio, Botao, ErroBloco } from "@/componentes/comuns";
 import { ListaFrota } from "@/componentes/simulador/gemeo/lista-frota";
 import { montarFrotaGemeo } from "@/simulador/gemeo/frota";
-import { LADO } from "@/dominio/campo3d/terreno";
+import { LADO, aoTrocarGrade } from "@/dominio/campo3d/terreno";
 import {
   CHUVA_SATURACAO_MM,
   aoMudarClima,
@@ -91,6 +91,11 @@ function GemeoDigital() {
   const areaHaTerreno = fazendaTerreno?.areaHa ?? 0;
 
   useEffect(() => aoMudarClima(() => setClima(climaCena())), []);
+
+  // O cabeçalho cita `LADO`, que muda quando a grade real chega do banco
+  // (depois do primeiro render). Sem isto ele mostrava o lado provisório —
+  // "550 m" para um campo que já tinha 1.864 m.
+  useEffect(() => aoTrocarGrade(() => setVersaoCamadas((v) => v + 1)), []);
 
   /**
    * Chuva real na sede da unidade. A mesma fonte (Open-Meteo) e a mesma
@@ -342,7 +347,12 @@ function GemeoDigital() {
         equipamentos: catalogo.EQUIPAMENTOS,
         estados: estado.estados,
       }),
-    [fazendaId, catalogo.FAZENDAS, catalogo.EQUIPAMENTOS, estado.estados],
+    // `versaoCamadas` sobe a cada troca de grade (`aoTrocarGrade`): a frota
+    // decide "fora do campo" e encosta na borda usando o LADO vivo, e o lado
+    // muda quando a grade real chega do banco — sem isto, uma máquina a 900 m
+    // da sede ficava "fora dos 800 m" para sempre num campo de 5,9 km.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [fazendaId, catalogo.FAZENDAS, catalogo.EQUIPAMENTOS, estado.estados, versaoCamadas],
   );
 
   // Seguir uma máquina que saiu do campo (perdeu posição) não faz sentido.

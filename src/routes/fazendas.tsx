@@ -59,6 +59,57 @@ export const Route = createFileRoute("/fazendas")({
 
 type GeofenceReal = Awaited<ReturnType<typeof listarGeofences>>[number];
 
+/**
+ * Gera e grava o terreno 3D real de uma unidade a partir do imóvel lido do
+ * CAR: elevação pública no centro do imóvel, com o lado que o polígono pede,
+ * quantizada e salva como a grade ativa da fazenda.
+ *
+ * É o MESMO caminho do cadastro e do botão "Regerar terreno 3D" do cartão da
+ * unidade. Um caminho só de propósito: quando o teto de lado ou a fonte de
+ * elevação melhoram, o cadastro novo e a unidade antiga melhoram juntos.
+ */
+async function gerarTerrenoDoCar(dados: {
+  imovel: ImovelCar;
+  fazendaId: string;
+  arquivoNome: string;
+  aoEtapa: (etapa: string | null) => void;
+}): Promise<{ ladoM: number; desnivelM: number }> {
+  const { imovel, fazendaId, arquivoNome, aoEtapa } = dados;
+  aoEtapa("Gerando o terreno 3D real da unidade…");
+  const { buscarElevacaoReal } = await import("@/dominio/campo3d/elevacao.functions");
+  const elevacao = await buscarElevacaoReal({
+    data: {
+      lat: imovel.centro.lat,
+      lon: imovel.centro.lon,
+      ladoM: imovel.ladoM,
+      origem: imovel.codigo ? `CAR ${imovel.codigo.slice(0, 18)}…` : "CAR",
+      fazendaId,
+    },
+  });
+  if (elevacao.degradado) throw new Error(elevacao.detalhe ?? "fonte de elevação indisponível");
+  aoEtapa("Gravando o terreno para a unidade…");
+  const { salvarGradeTerreno } = await import("@/dominio/campo3d/terreno.functions");
+  const { PASSO_QUANTIZACAO_M } = await import("@/dominio/campo3d/mde");
+  const grava = await salvarGradeTerreno({
+    data: {
+      fazendaId,
+      rotulo: elevacao.rotulo,
+      ladoM: elevacao.ladoM,
+      res: elevacao.res,
+      passoQuantizacaoM: PASSO_QUANTIZACAO_M,
+      cotaMediaM: elevacao.cotaMediaM,
+      amplitudeM: elevacao.desnivelM,
+      alturasB64: elevacao.alturasB64,
+      arquivoNome,
+      arquivoBytes: 0,
+      crs: "SIRGAS 2000 (EPSG:4674)",
+      ladoEstimado: false,
+    },
+  });
+  if (grava.degradado) throw new Error(grava.detalhe ?? "o banco não gravou a grade");
+  return { ladoM: elevacao.ladoM, desnivelM: elevacao.desnivelM };
+}
+
 function pontoComoPoligono(lat: number, lon: number, meiosM = 70): Array<[number, number]> {
   const dLat = meiosM / 111320;
   const dLon = meiosM / (111320 * Math.cos((lat * Math.PI) / 180));
@@ -382,38 +433,12 @@ function FormFazenda({
       // pelo mesmo ZIP na tela do simulador.
       if (imovelCar && r.id) {
         try {
-          setEtapa("Gerando o terreno 3D real da unidade…");
-          const { buscarElevacaoReal } = await import("@/dominio/campo3d/elevacao.functions");
-          const elevacao = await buscarElevacaoReal({
-            data: {
-              lat: imovelCar.centro.lat,
-              lon: imovelCar.centro.lon,
-              ladoM: imovelCar.ladoM,
-              origem: imovelCar.codigo ? `CAR ${imovelCar.codigo.slice(0, 18)}…` : "CAR",
-              fazendaId: r.id,
-            },
+          await gerarTerrenoDoCar({
+            imovel: imovelCar,
+            fazendaId: r.id,
+            arquivoNome: carArquivo,
+            aoEtapa: setEtapa,
           });
-          if (elevacao.degradado) throw new Error(elevacao.detalhe ?? "fonte indisponível");
-          setEtapa("Gravando o terreno para a unidade…");
-          const { salvarGradeTerreno } = await import("@/dominio/campo3d/terreno.functions");
-          const { PASSO_QUANTIZACAO_M } = await import("@/dominio/campo3d/mde");
-          const grava = await salvarGradeTerreno({
-            data: {
-              fazendaId: r.id,
-              rotulo: elevacao.rotulo,
-              ladoM: elevacao.ladoM,
-              res: elevacao.res,
-              passoQuantizacaoM: PASSO_QUANTIZACAO_M,
-              cotaMediaM: elevacao.cotaMediaM,
-              amplitudeM: elevacao.desnivelM,
-              alturasB64: elevacao.alturasB64,
-              arquivoNome: carArquivo,
-              arquivoBytes: 0,
-              crs: "SIRGAS 2000 (EPSG:4674)",
-              ladoEstimado: false,
-            },
-          });
-          if (grava.degradado) throw new Error(grava.detalhe ?? "não gravou");
         } catch (e) {
           setErro(
             "A unidade foi salva, mas o terreno 3D não: " +
@@ -806,6 +831,43 @@ function CartaoFazenda({ fazenda, podeEditar }: { fazenda: Fazenda; podeEditar: 
     URL.revokeObjectURL(url);
   };
 
+  const [gerandoTerreno, setGerandoTerreno] = useState<string | null>(null);
+  const [terrenoInfo, setTerrenoInfo] = useState<string | null>(null);
+
+  /**
+   * Regera a grade 3D pelo ZIP arquivado, sem subir arquivo de novo. Existe
+   * porque a grade salva é uma fotografia do momento do cadastro: quando o
+   * terreno melhora (o teto de lado subiu de 4 km para 12 km, por exemplo), a
+   * unidade antiga continua com a grade antiga até alguém pedir a nova.
+   */
+  const regerarTerreno = async () => {
+    setGerandoTerreno("Baixando o ZIP arquivado…");
+    setErro(null);
+    setTerrenoInfo(null);
+    try {
+      const r = await baixarCarZip({ data: { fazendaId: fazenda.id } });
+      if (!r.b64) throw new Error("Esta unidade não tem ZIP do CAR arquivado.");
+      const { lerCar } = await import("@/dominio/campo3d/car");
+      const bytes = Uint8Array.from(atob(r.b64), (c) => c.charCodeAt(0));
+      const { imovel } = await lerCar(bytes);
+      const g = await gerarTerrenoDoCar({
+        imovel,
+        fazendaId: fazenda.id,
+        arquivoNome: r.nome,
+        aoEtapa: setGerandoTerreno,
+      });
+      setTerrenoInfo(
+        `Terreno 3D regerado: ${Math.round(g.ladoM)} m de lado · desnível ${g.desnivelM.toFixed(1)} m. ` +
+          "O gêmeo digital e o simulador já usam a grade nova.",
+      );
+      await motor?.carregarTudo();
+    } catch (e) {
+      setErro(e instanceof Error ? e.message : "Falha ao regerar o terreno 3D.");
+    } finally {
+      setGerandoTerreno(null);
+    }
+  };
+
   const excluirUnidade = async () => {
     if (!confirm(`Excluir a unidade "${fazenda.nome}" e toda a frota vinculada?`)) return;
     try {
@@ -882,7 +944,19 @@ function CartaoFazenda({ fazenda, podeEditar }: { fazenda: Fazenda; podeEditar: 
             <Download className="size-3" aria-hidden /> ZIP do CAR
           </button>
         )}
+        {fazenda.carArquivoNome && podeEditar && (
+          <button
+            onClick={() => void regerarTerreno()}
+            disabled={gerandoTerreno !== null}
+            className="ml-2 inline-flex items-center gap-1 text-primary underline underline-offset-2 disabled:opacity-60"
+            title="Gerar de novo a grade 3D a partir do ZIP do CAR arquivado — para a unidade aproveitar melhorias do terreno feitas depois do cadastro"
+          >
+            <RefreshCw className={`size-3 ${gerandoTerreno ? "animate-spin" : ""}`} aria-hidden />{" "}
+            {gerandoTerreno ?? "Regerar terreno 3D"}
+          </button>
+        )}
       </p>
+      {terrenoInfo && <p className="mt-1 text-[11px] text-muted-foreground">{terrenoInfo}</p>}
 
       {podeEditar && <TecnicosDaFazenda fazendaId={fazenda.id} clienteId={fazenda.clienteId} />}
 

@@ -646,7 +646,36 @@ function distAguaRealM(x: number, z: number): number {
   return melhor;
 }
 
+/**
+ * Caixa envolvente de cada anel, calculada uma vez e guardada pela identidade
+ * do array: o teste par-ímpar, que percorre TODOS os vértices, só roda para
+ * pontos que caem dentro da caixa. Numa grade de 512² sobre um CAR de
+ * milhares de vértices é a diferença entre segundos e milissegundos — e o
+ * resultado é idêntico, porque fora da caixa o ponto está fora do anel.
+ */
+const caixasDeAnel = new WeakMap<
+  Array<[number, number]>,
+  { xMin: number; xMax: number; zMin: number; zMax: number }
+>();
+
+function caixaDoAnel(p: Array<[number, number]>) {
+  let c = caixasDeAnel.get(p);
+  if (!c) {
+    c = { xMin: Infinity, xMax: -Infinity, zMin: Infinity, zMax: -Infinity };
+    for (const [px, pz] of p) {
+      if (px < c.xMin) c.xMin = px;
+      if (px > c.xMax) c.xMax = px;
+      if (pz < c.zMin) c.zMin = pz;
+      if (pz > c.zMax) c.zMax = pz;
+    }
+    caixasDeAnel.set(p, c);
+  }
+  return c;
+}
+
 function dentroDoPoligono(x: number, z: number, p: Array<[number, number]>): boolean {
+  const c = caixaDoAnel(p);
+  if (x < c.xMin || x > c.xMax || z < c.zMin || z > c.zMax) return false;
   let dentro = false;
   for (let i = 0, j = p.length - 1; i < p.length; j = i++) {
     const [xi, zi] = p[i]!;
@@ -916,10 +945,96 @@ export function fracaoOperavelDoCampo(): number {
   return fracaoOperavel;
 }
 
+/* ------------------------------------------------------------------ */
+/* Máscara rasterizada do recorte                                      */
+/* ------------------------------------------------------------------ */
+
+/**
+ * O recorte do CAR, pintado UMA vez numa grade de bits: o teste ponto-em-
+ * polígono percorre todos os vértices do contorno, e um CAR grande tem
+ * milhares; a grade de solo, a malha do simulador e a fração operável
+ * consultam centenas de milhares de pontos a cada reconstrução. Multiplicar
+ * os dois é o que travava a aba numa fazenda de 12 km.
+ *
+ * A varredura por linha aplica a MESMA regra par-ímpar de `dentroDoRegistro`
+ * (XOR entre os anéis de um registro, OR entre registros), então o resultado
+ * é o do teste exato para todo centro de célula — a única diferença é a
+ * resolução: 1024 células no lado dão 0,5 m num campo de 550 m e 12 m num de
+ * 12 km, e a divisa legal não é mais precisa que o MDE de 30 m que a sustenta.
+ *
+ * `limitarAoImovel` (o empurrão da física na divisa) continua com o teste
+ * exato: é uma consulta por passo, para uma máquina, e ali o metro importa.
+ */
+const RES_MASCARA = 1024;
+const BIT_CONTORNO = 1;
+const BIT_APP = 2;
+const BIT_RESERVA = 4;
+
+let mascara: Uint8Array | null = null;
+let mascaraRecorte: RecorteCar | null = null;
+let mascaraLado = 0;
+
+function pintarRegistros(
+  destino: Uint8Array,
+  registros: Array<Array<Array<[number, number]>>>,
+  bit: number,
+): void {
+  const celula = LADO / RES_MASCARA;
+  const cruzamentos: number[] = [];
+  for (const registro of registros) {
+    for (let iz = 0; iz < RES_MASCARA; iz++) {
+      const z = -METADE + (iz + 0.5) * celula;
+      cruzamentos.length = 0;
+      for (const anel of registro) {
+        for (let i = 0, j = anel.length - 1; i < anel.length; j = i++) {
+          const [xi, zi] = anel[i]!;
+          const [xj, zj] = anel[j]!;
+          // A mesma condição meio-aberta de `dentroDoRegistro`.
+          if (zi > z !== zj > z) cruzamentos.push(((xj - xi) * (z - zi)) / (zj - zi) + xi);
+        }
+      }
+      if (cruzamentos.length < 2) continue;
+      cruzamentos.sort((a, b) => a - b);
+      // Entre o cruzamento 0 e o 1 está dentro, entre o 1 e o 2 fora, e assim
+      // por diante — par-ímpar. Célula conta pelo centro.
+      for (let k = 0; k + 1 < cruzamentos.length; k += 2) {
+        const ini = Math.max(0, Math.ceil((cruzamentos[k]! + METADE) / celula - 0.5));
+        const fim = Math.min(
+          RES_MASCARA - 1,
+          Math.ceil((cruzamentos[k + 1]! + METADE) / celula - 0.5) - 1,
+        );
+        for (let ix = ini; ix <= fim; ix++) destino[iz * RES_MASCARA + ix]! |= bit;
+      }
+    }
+  }
+}
+
+function garantirMascara(): Uint8Array {
+  if (mascara && mascaraRecorte === recorteCar && mascaraLado === LADO) return mascara;
+  const m = new Uint8Array(RES_MASCARA * RES_MASCARA);
+  if (recorteCar) {
+    pintarRegistros(m, recorteCar.contorno, BIT_CONTORNO);
+    pintarRegistros(m, recorteCar.app, BIT_APP);
+    pintarRegistros(m, recorteCar.reservaLegal, BIT_RESERVA);
+  }
+  mascara = m;
+  mascaraRecorte = recorteCar;
+  mascaraLado = LADO;
+  return m;
+}
+
+function bitsDaMascara(x: number, z: number): number {
+  const m = garantirMascara();
+  const celula = LADO / RES_MASCARA;
+  const ix = Math.max(0, Math.min(RES_MASCARA - 1, Math.floor((x + METADE) / celula)));
+  const iz = Math.max(0, Math.min(RES_MASCARA - 1, Math.floor((z + METADE) / celula)));
+  return m[iz * RES_MASCARA + ix]!;
+}
+
 /** O ponto está dentro do contorno do imóvel? Sem recorte, o campo todo é o imóvel. */
 export function dentroDoImovel(x: number, z: number): boolean {
   if (!recorteCar) return true;
-  return dentroDeAlgum(x, z, recorteCar.contorno);
+  return (bitsDaMascara(x, z) & BIT_CONTORNO) !== 0;
 }
 
 /**
@@ -932,9 +1047,10 @@ export function dentroDoImovel(x: number, z: number): boolean {
  */
 export function restricaoEm(x: number, z: number): Restricao {
   if (!recorteCar) return "nenhuma";
-  if (!dentroDeAlgum(x, z, recorteCar.contorno)) return "fora_do_imovel";
-  if (dentroDeAlgum(x, z, recorteCar.app)) return "app";
-  if (dentroDeAlgum(x, z, recorteCar.reservaLegal)) return "reserva_legal";
+  const bits = bitsDaMascara(x, z);
+  if (!(bits & BIT_CONTORNO)) return "fora_do_imovel";
+  if (bits & BIT_APP) return "app";
+  if (bits & BIT_RESERVA) return "reserva_legal";
   return "nenhuma";
 }
 
@@ -1326,9 +1442,10 @@ export function classeCoberturaEm(x: number, z: number): ClasseCobertura3d | nul
  */
 export function ladoDaArea(areaHa: number): number {
   if (!Number.isFinite(areaHa) || areaHa <= 0) return LADO_REFERENCIA;
-  // Limites de sanidade: abaixo de 200 m o campo não comporta a máquina com
-  // margem; acima de 4 km a grade de 256 amostras vira degraus de 16 m.
-  return Math.max(200, Math.min(4000, Math.sqrt(areaHa * 10_000)));
+  // Limites de sanidade, os mesmos de `car.ts`: abaixo de 200 m o campo não
+  // comporta a máquina com margem; acima de 12 km a célula da grade de 512
+  // passa de 23 m e a fonte de elevação (~30 m) deixa de acompanhar.
+  return Math.max(200, Math.min(12000, Math.sqrt(areaHa * 10_000)));
 }
 
 /**

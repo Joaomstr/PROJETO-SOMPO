@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { Crosshair, EyeOff, MapPin, TriangleAlert } from "lucide-react";
 import { tempoRelativo } from "@/componentes/comuns";
-import { aoTrocarGrade } from "@/dominio/campo3d/terreno";
+import { aoTrocarGrade, LADO } from "@/dominio/campo3d/terreno";
 import { distanciaAteNaoVaiM, ROTULO_MOTIVO } from "@/dominio/campo3d/solo";
 import type { EquipamentoSemPosicao, MaquinaRemota } from "@/simulador/gemeo/frota";
 
@@ -14,7 +14,7 @@ const ALCANCE_AVISO_M = 60;
  * não há aviso: a lista não inventa distância.
  */
 function AvisoNavegabilidade({ maquina }: { maquina: MaquinaRemota }) {
-  const d = distanciaAteNaoVaiM(maquina.x, maquina.z);
+  const d = distanciaAteNaoVaiM(maquina.x, maquina.z, ALCANCE_AVISO_M);
   if (!d || d.motivo === "nenhum" || d.distanciaM > ALCANCE_AVISO_M) return null;
   const dentro = d.distanciaM < 1;
   return (
@@ -141,8 +141,8 @@ export function ListaFrota({
                 {m.foraDoCampo && (
                   <p className="mt-1 flex items-start gap-1 text-[10px] text-risco-alto">
                     <TriangleAlert className="mt-px size-3 shrink-0" aria-hidden />
-                    Coordenada fora dos 800 m do campo modelado: desenhada na borda, não no ponto
-                    real.
+                    Coordenada fora dos {Math.round(LADO)} m do campo modelado: desenhada na borda,
+                    não no ponto real.
                   </p>
                 )}
                 {!m.foraDoCampo && <AvisoNavegabilidade maquina={m} />}
