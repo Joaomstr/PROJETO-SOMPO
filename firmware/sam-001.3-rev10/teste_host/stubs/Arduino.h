@@ -28,3 +28,11 @@ struct SerialT {
   template <class... A> void printf(const char* f, A... a) { std::printf(f, a...); }
 } Serial;
 inline void configTime(long, int, const char*, const char* = nullptr) {}
+#define SERIAL_8N1 0x800001c
+class HardwareSerial {
+ public:
+  HardwareSerial(int) {}
+  void begin(unsigned long, uint32_t = SERIAL_8N1, int8_t = -1, int8_t = -1) {}
+  int available() { return 0; }
+  int read() { return -1; }
+};

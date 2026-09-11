@@ -16,6 +16,45 @@ na placa hoje.
 
 ---
 
+## 0. GPS em J4 — o elo que faltava para o gêmeo digital
+
+O firmware entregue dizia, no cabeçalho, "GPS permanece adiado. J4 nao e usado
+por este firmware", e mandava `location: {enabled: false, reason: "GPS_ADIADO"}`.
+
+**Isso sozinho impediria a placa de aparecer no gêmeo digital.** Não por
+degradação: por exclusão explícita. Sem `lat`/`lon` o endpoint usa a sede da
+fazenda e marca o pacote como `posicao_fallback`; `src/simulador/gemeo/frota.ts`
+tem um `continue` para exatamente esse selo, que joga a máquina na lista de "sem
+posição". Ela nunca entraria no terreno 3D.
+
+O que passou a existir:
+
+- `nmea.h` — parser NMEA puro, sem Arduino: checksum XOR, extração de campos,
+  conversão `ddmm.mmmm` → graus decimais, GGA e RMC. Fica separado do resto pelo
+  mesmo motivo que `sam_math.h` fica: parser de texto é onde erro se esconde, e
+  coordenada errada não parece errada, continua sendo um número plausível.
+- `gps.h` / `gps.cpp` — `HardwareSerial(2)` em J4, RX no GPIO 27 e TX no GPIO 32,
+  9600 baud. Aceita qualquer talker (`GP`, `GN`, `GL`), porque receptor
+  multi-GNSS emite `GN` e casar só com `GP` faz o módulo parecer mudo enquanto
+  ele fala o tempo todo.
+- **Fix velho não é fix.** Passados 10 s sem posição nova, o snapshot volta a
+  dizer que não tem. Mostrar a última posição conhecida como atual deixa a
+  máquina parada onde ela não está, e no gêmeo isso é pior que não mostrar nada,
+  porque parece dado.
+- Diagnóstico da UART no pacote: bytes recebidos, sentenças lidas e erros de
+  checksum. Na bancada, módulo mudo e baud errado dão o mesmo sintoma (nenhuma
+  posição) e pedem consertos opostos — esses três contadores separam os casos.
+
+`teste_host/test_nmea.cpp` roda 34 casos contra sentenças reais, incluindo
+coordenada do hemisfério sul, sentença sem fix, checksum corrompido e o erro
+clássico de ler `4807.038` como se já fosse decimal.
+
+**Falta o módulo físico.** J4 sempre teve o conector, os 3,3 V e os pinos; o que
+não existe é um receptor plugado nele. O firmware já está pronto para quando
+houver, e sem ele o pacote sai dizendo `SEM_DADO_NA_UART`.
+
+---
+
 ## 1. O divisor de pressão estava com o resistor errado
 
 O `config.h` entregue declarava:
@@ -37,9 +76,24 @@ porque a razão entra como divisor na reconstrução da tensão do sensor:
 | Meia escala | 2,5 V → 8 bar | 2,75 V → 9,0 bar |
 | Fundo de escala real | 4,5 V → 16 bar | satura em 16 bar já perto de 14,5 bar |
 
-Corrigido para `10.0F / 20.0F`. **Meça R11 no multímetro antes de confiar nisto.**
-A placa é a única fonte que decide: se ela tiver mesmo 12 kΩ, é este número que
-muda, não a BOM.
+Corrigido para `10.0F / 20.0F`. **As fontes estão em conflito e só o multímetro
+decide.**
+
+| Fonte | R11 | Razão |
+| --- | --- | --- |
+| BOM da placa fabricada (`R9-R12, 10 kohm, 4`) | 10 kΩ | 0,500 |
+| `docs/hardware-sam-001.md` | 10 kΩ | 0,500 |
+| Firmware REV J (`PRESSURE_DIVIDER_GAIN = 2.0`) | 10 kΩ | 0,500 |
+| `config.h` do REV10 como entregue | 12 kΩ | 0,455 |
+| Relatório de sensores de 11/09/2026 | 12 kΩ | 0,455 |
+
+O valor atual segue a BOM, que é o documento com que a placa foi fabricada. Mas a
+decisão deixou de ser irreversível: **o pacote passou a levar `gpio34_v`**, a
+tensão medida no pino antes de desfazer o divisor, junto com `divider_ratio`. Com
+as duas, uma razão errada vira um número a corrigir no servidor, não uma
+regravação da placa. `gpio34_v` cai na coluna `pressao_gpio_v`, que já existia.
+
+Medir R11 encerra o assunto em trinta segundos e vale a pena fazer.
 
 ## 2. O firmware não conseguia falar com a plataforma
 

@@ -65,6 +65,8 @@ export interface PacoteRev10 {
   pressure?: {
     sensor?: string;
     valid?: boolean;
+    gpio34_v?: number | null;
+    divider_ratio?: number | null;
     sensor_voltage_v?: number | null;
     bar?: number | null;
     limit_alarm_enabled?: boolean;
@@ -77,6 +79,19 @@ export interface PacoteRev10 {
     vehicle_speed_kmh?: number | null;
     engine_hours?: number | null;
     pto_governor_state?: number | null;
+  };
+  location?: {
+    enabled?: boolean;
+    fix?: boolean;
+    reason?: string | null;
+    latitude?: number | null;
+    longitude?: number | null;
+    altitude_m?: number | null;
+    speed_knots?: number | null;
+    course_deg?: number | null;
+    hdop?: number | null;
+    satellites?: number;
+    fix_quality?: number;
   };
   alert?: { active?: boolean; level?: string; code?: string };
   health?: { wifi_rssi?: number; all_sensors?: boolean };
@@ -158,6 +173,40 @@ export function normalizarRev10(pacote: PacoteRev10, cal: CalibracaoPressao): No
   por("vel", finito(pacote.can?.vehicle_speed_kmh));
   por("hmotor", finito(pacote.can?.engine_hours));
 
+  /* ---------------- posição (GPS em J4) ---------------- */
+  // ESTE BLOCO DECIDE SE A MÁQUINA APARECE NO GÊMEO DIGITAL. Sem `lat`/`lon` o
+  // endpoint cai na sede da fazenda e marca `posicao_fallback`, e `frota.ts`
+  // exclui do terreno 3D justamente quem tem esse selo — a máquina some da cena
+  // e vai para a lista de "sem posição", com o motivo à mostra.
+  const lat = finito(pacote.location?.latitude);
+  const lon = finito(pacote.location?.longitude);
+  // Exige o fix declarado E o par de coordenadas. (0,0) é um ponto real no
+  // Atlântico, então não pode chegar aqui como se fosse ausência de leitura.
+  const temFix =
+    pacote.location?.fix === true && lat !== null && lon !== null && !(lat === 0 && lon === 0);
+  if (temFix) {
+    por("lat", lat);
+    por("lon", lon);
+    contrato["fix"] = "1";
+    por("sat", finito(pacote.location?.satellites));
+    por("hdop", finito(pacote.location?.hdop));
+    por("altitude", finito(pacote.location?.altitude_m));
+    por("bearing", finito(pacote.location?.course_deg));
+    // Velocidade do GPS em nós. Só é usada se a CAN não tiver mandado `vel` em
+    // km/h: a leitura da ECU é mais confiável que a derivada de posição.
+    por("speed", finito(pacote.location?.speed_knots));
+  } else if (pacote.location?.enabled) {
+    const motivo =
+      typeof pacote.location?.reason === "string" && pacote.location.reason
+        ? pacote.location.reason
+        : "sem fix";
+    avisos.push(
+      `GPS sem posição (${motivo}): a máquina não entra no terreno do gêmeo e a avaliação usa a sede da fazenda`,
+    );
+  } else {
+    avisos.push("rastreador sem GPS habilitado: posição aproximada pela sede da fazenda");
+  }
+
   por("rssi", finito(pacote.health?.wifi_rssi));
   por("timestamp", finito(pacote.timestamp_unix));
   if (typeof pacote.firmware_version === "string") contrato["fw"] = pacote.firmware_version;
@@ -224,10 +273,14 @@ export function normalizarRev10(pacote: PacoteRev10, cal: CalibracaoPressao): No
       accelXg: null,
       accelYg: null,
       accelZg: null,
-      // Idem: a REV10 entrega a tensão já reconstruída, sem a contagem do ADC nem
-      // a tensão no pino.
+      // A contagem crua do ADC a REV10 não manda: ela lê em milivolts, pela
+      // calibração de fábrica do ESP32, que é melhor que contagem mais suposição
+      // de fundo de escala.
       pressaoAdc: null,
-      pressaoGpioV: null,
+      // A tensão no pino, antes de desfazer o divisor. Guardá-la é o que permite
+      // recalcular a pressão sem regravar a placa, caso a razão R11/R12 gravada
+      // no firmware esteja errada — e há duas fontes em conflito sobre R11.
+      pressaoGpioV: finito(pacote.pressure?.gpio34_v),
       pressaoEntradaV,
       pressaoUnidade: typeof pacote.pressure?.sensor === "string" ? pacote.pressure.sensor : null,
     },

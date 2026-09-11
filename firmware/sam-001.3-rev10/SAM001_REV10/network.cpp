@@ -360,6 +360,11 @@ String toJson(const TelemetryPacket& packet) {
   JsonObject pressure = doc["pressure"].to<JsonObject>();
   pressure["sensor"] = "DFROBOT_SEN0257";
   pressure["valid"] = packet.sensors.pressureValid;
+  // A tensao crua do pino acompanha a reconstruida. Com as duas, um divisor
+  // declarado errado deixa de exigir regravacao: o servidor refaz a conta.
+  addNullable(pressure, "gpio34_v", packet.sensors.pressurePinV,
+              std::isfinite(packet.sensors.pressurePinV), 3);
+  addNullable(pressure, "divider_ratio", cfg::PRESSURE_DIVIDER_RATIO, true, 3);
   addNullable(pressure, "sensor_voltage_v", packet.sensors.pressureSensorV,
               std::isfinite(packet.sensors.pressureSensorV), 3);
   addNullable(pressure, "bar", packet.sensors.pressureBar, packet.sensors.pressureValid);
@@ -389,11 +394,37 @@ String toJson(const TelemetryPacket& packet) {
   canDiagnostics["bus_off"] = packet.can.busOffCount;
   canDiagnostics["bus_recovered"] = packet.can.busRecoveredCount;
 
+  // POSICAO. E este bloco que decide se a maquina aparece no terreno do gemeo
+  // digital ou se cai na lista de "sem posicao": o endpoint so aceita como fix
+  // real um par lat/lon que exista e nao seja (0,0). Sem fix, os campos vao
+  // NULOS e o motivo vai junto - zero aqui seria a costa da Africa.
   JsonObject location = doc["location"].to<JsonObject>();
-  location["enabled"] = false;
-  location["reason"] = "GPS_ADIADO";
-  location["latitude"] = nullptr;
-  location["longitude"] = nullptr;
+  location["enabled"] = packet.gps.enabled;
+  location["fix"] = packet.gps.hasFix;
+  if (packet.gps.reason && packet.gps.reason[0] != '\0') location["reason"] = packet.gps.reason;
+  else location["reason"] = nullptr;
+  if (packet.gps.hasFix) {
+    location["latitude"] = packet.gps.latitude;
+    location["longitude"] = packet.gps.longitude;
+  } else {
+    location["latitude"] = nullptr;
+    location["longitude"] = nullptr;
+  }
+  addNullable(location, "altitude_m", packet.gps.altitudeM,
+              std::isfinite(packet.gps.altitudeM), 1);
+  addNullable(location, "speed_knots", packet.gps.speedKnots,
+              packet.gps.hasFix && std::isfinite(packet.gps.speedKnots), 2);
+  addNullable(location, "course_deg", packet.gps.courseDeg,
+              packet.gps.hasFix && std::isfinite(packet.gps.courseDeg), 1);
+  addNullable(location, "hdop", packet.gps.hdop, std::isfinite(packet.gps.hdop), 2);
+  location["satellites"] = packet.gps.satellites;
+  location["fix_quality"] = packet.gps.fixQuality;
+  // Diagnostico da UART: distingue modulo mudo de baud errado, que na bancada
+  // parecem a mesma coisa (nenhuma posicao) e pedem consertos opostos.
+  JsonObject gpsDiag = location["diagnostics"].to<JsonObject>();
+  gpsDiag["bytes_received"] = packet.gps.bytesReceived;
+  gpsDiag["sentences_parsed"] = packet.gps.sentencesParsed;
+  gpsDiag["checksum_errors"] = packet.gps.checksumErrors;
 
   JsonObject alert = doc["alert"].to<JsonObject>();
   alert["active"] = packet.alert.active;

@@ -308,6 +308,65 @@ ok(
   ),
 );
 
+secao("SAM-001.3 REV10 · posição e o gêmeo digital");
+// Sem lat/lon o endpoint marca posicao_fallback, e frota.ts EXCLUI do terreno 3D
+// justamente quem tem esse selo. Entao este bloco nao e sobre um campo a mais:
+// e sobre a maquina aparecer ou nao na cena.
+const COM_FIX: PacoteRev10 = {
+  ...PACOTE_10,
+  location: {
+    enabled: true,
+    fix: true,
+    reason: null,
+    latitude: -22.908333,
+    longitude: -43.175,
+    altitude_m: 12.4,
+    speed_knots: 6.7,
+    course_deg: 84.4,
+    hdop: 0.8,
+    satellites: 9,
+    fix_quality: 1,
+  },
+};
+const nFix = normalizarRev10(COM_FIX, SEM_CAL);
+ok("latitude chega ao contrato", nFix.contrato["lat"] === "-22.908333");
+ok("longitude chega ao contrato", nFix.contrato["lon"] === "-43.175");
+ok("declara fix real", nFix.contrato["fix"] === "1");
+ok("satélites e HDOP acompanham", nFix.contrato["sat"] === "9" && nFix.contrato["hdop"] === "0.8");
+ok("rumo vai como bearing", nFix.contrato["bearing"] === "84.4");
+ok("com fix não há aviso de posição", !nFix.avisos.some((a) => a.includes("GPS sem posição")));
+
+// (0,0) é um ponto real no Atlântico. Se passasse como fix, a máquina apareceria
+// na costa da África em vez de sumir da cena com o motivo à mostra.
+const nZero = normalizarRev10(
+  { ...COM_FIX, location: { ...COM_FIX.location, latitude: 0, longitude: 0 } },
+  SEM_CAL,
+);
+ok("(0,0) não conta como posição", nZero.contrato["lat"] === undefined);
+
+const nSemFix = normalizarRev10(
+  {
+    ...PACOTE_10,
+    location: { enabled: true, fix: false, reason: "AGUARDANDO_PRIMEIRO_FIX", satellites: 0 },
+  },
+  SEM_CAL,
+);
+ok("sem fix não inventa coordenada", nSemFix.contrato["lat"] === undefined);
+ok(
+  "sem fix o motivo do firmware chega ao aviso",
+  nSemFix.avisos.some((a) => a.includes("AGUARDANDO_PRIMEIRO_FIX")),
+);
+ok(
+  "GPS desabilitado também vira aviso",
+  normalizarRev10({ ...PACOTE_10, location: { enabled: false, fix: false } }, SEM_CAL).avisos.some(
+    (a) => a.includes("sem GPS habilitado"),
+  ),
+);
+// A velocidade da ECU e a do GPS convivem: `vel` (km/h) tem precedência no
+// endpoint, `speed` (nós) é o reserva para quando a CAN estiver fora.
+ok("velocidade do GPS vai em nós, separada da CAN", nFix.contrato["speed"] === "6.7");
+ok("velocidade da CAN continua em km/h", nFix.contrato["vel"] === "12.5");
+
 secao("Campo 3D · terreno determinístico");
 ok("mesma coordenada devolve sempre a mesma altura", alturaEm(37, -12) === alturaEm(37, -12));
 ok(

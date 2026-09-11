@@ -5,12 +5,15 @@
  *   J1 MY18E20/1-Wire, J2 MPU6050, J3 DHT22, J5 SEN0257,
  *   U4 SN65HVD230/J7 CAN e quatro LEDs de diagnostico.
  *
- * GPS permanece adiado. J4 nao e usado por este firmware.
+ * J4 passou a ser usado: GPS NMEA por UART, que e o que poe a maquina no lugar
+ * certo do gemeo digital. Sem posicao real o endpoint cai na sede da fazenda e a
+ * maquina some da cena 3D.
  */
 
 #include "alerts.h"
 #include "can_reader.h"
 #include "config.h"
+#include "gps.h"
 #include "network.h"
 #include "pins.h"
 #include "sam_math.h"
@@ -35,6 +38,7 @@ TelemetryPacket makePacket(uint32_t now) {
   packet.timestampUnix = network::unixTime();
   packet.sensors = sensorData;
   packet.can = canData;
+  packet.gps = gps::snapshot();
   packet.alert = alertData;
   packet.wifiConnected = network::connected();
   packet.apiConfigured = network::apiConfigured();
@@ -47,7 +51,7 @@ TelemetryPacket makePacket(uint32_t now) {
 
 void printPinout() {
   Serial.println("PINOS;J1_DATA=GPIO4;J2_SDA=GPIO21;J2_SCL=GPIO22;J3_DATA=GPIO23;J5_ADC=GPIO34");
-  Serial.println("PINOS;CAN_TX=GPIO19;CAN_RX=GPIO18;BUZZER=GPIO25;LEDS=13,14,26,33;J4_TX=32;J4_RX=27");
+  Serial.println("PINOS;CAN_TX=GPIO19;CAN_RX=GPIO18;BUZZER=GPIO25;LEDS=13,14,26,33;J4_GPS_TX=32;J4_GPS_RX=27");
 }
 
 void printStatus() {
@@ -113,13 +117,15 @@ void setup() {
   printPinout();
 
   sensors::begin();
+  gps::begin();
   const bool canStarted = canbus::begin();
   network::begin();
 
-  Serial.printf("INIT;MPU_ENDERECO=0x%02X;CAN=%s;%ukbps;MODO=%s;WIFI=%s;GPS=ADIADO\n",
+  Serial.printf("INIT;MPU_ENDERECO=0x%02X;CAN=%s;%ukbps;MODO=%s;WIFI=%s;GPS=%s;PERFIL=%s\n",
                 sensors::mpuAddress(), canStarted ? "OK" : "FALHA",
                 cfg::CAN_BITRATE_KBPS, cfg::CAN_LISTEN_ONLY ? "LISTEN_ONLY" : "NORMAL_ACK",
-                cfg::WIFI_SSID[0] == '\0' ? "DESATIVADO" : "CONFIGURADO");
+                cfg::WIFI_SSID[0] == '\0' ? "DESATIVADO" : "CONFIGURADO",
+                SAM_GPS_ENABLED ? "J4_UART" : "DESLIGADO", cfg::PROFILE);
   printHelp();
 }
 
@@ -127,6 +133,7 @@ void loop() {
   const uint32_t now = millis();
 
   sensors::update(now);
+  gps::update(now);
   canbus::update(now);
   network::update(now);
 

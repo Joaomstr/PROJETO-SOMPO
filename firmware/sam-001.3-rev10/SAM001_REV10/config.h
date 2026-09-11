@@ -80,6 +80,20 @@
 #define SAM_TLS_ROOT_CA ""
 #endif
 
+// ---------- GPS (J4) ----------
+// O conector, os 3,3 V e os pinos 32/27 sempre existiram na PCB. Ligado por
+// padrao: sem modulo conectado o pacote sai dizendo SEM_DADO_NA_UART, que e
+// informacao util, e nao um silencio que parece defeito.
+#ifndef SAM_GPS_ENABLED
+#define SAM_GPS_ENABLED 1
+#endif
+// 9600 e o padrao de fabrica do NEO-6M/7M/8M. Baud errado nao da silencio: da
+// sentenca chegando com checksum invalido, entao o contador de erro no pacote
+// distingue os dois casos.
+#ifndef SAM_GPS_BAUD
+#define SAM_GPS_BAUD 9600
+#endif
+
 // ---------- CAN ----------
 // Modo de bancada com apenas dois nos (SAM + simulador): false para o SAM dar ACK.
 // Em uma rede real ja ativa, use true e valide bitrate/IDs antes de conectar.
@@ -103,6 +117,12 @@ constexpr char API_KEY[] = SAM_API_KEY;
 constexpr char PLATFORM_URL[] = SAM_PLATFORM_URL;
 constexpr char PLATFORM_TOKEN[] = SAM_PLATFORM_TOKEN;
 constexpr char TLS_ROOT_CA[] = SAM_TLS_ROOT_CA;
+
+constexpr uint32_t GPS_BAUD = SAM_GPS_BAUD;
+// Passado este tempo sem posicao nova, o fix expira. Fix velho apresentado como
+// atual poe a maquina parada onde ela nao esta, e no gemeo isso e pior do que
+// nao mostrar nada, porque parece dado.
+constexpr uint32_t GPS_FIX_TIMEOUT_MS = 10000;
 
 constexpr bool CAN_LISTEN_ONLY = SAM_CAN_LISTEN_ONLY;
 constexpr uint16_t CAN_BITRATE_KBPS = SAM_CAN_BITRATE_KBPS;

@@ -39,10 +39,12 @@ function Provisionamento() {
   const [apelido, setApelido] = useState("");
   const [firmware, setFirmware] = useState("REV J");
   const [intervalo, setIntervalo] = useState(10);
-  // A SAM-001 REV J não tem GPS (J4 é expansão futura) e não lê a ECU: a CAN dela
-  // transmite quadro próprio. Os padrões refletem o hardware real, não o desejado.
-  const [temGps, setTemGps] = useState(false);
-  const [temCan, setTemCan] = useState(false);
+  // A SAM-001.3 com firmware REV10 tem os dois: GPS NMEA em J4 e leitura J1939
+  // pelo SN65HVD230 em J7. Os padrões seguem esse hardware. Desmarque para uma
+  // placa com a REV J, que não lia nenhum dos dois — o que a plataforma usa isto
+  // para distinguir é "a máquina não tem CAN" de "a CAN parou de responder".
+  const [temGps, setTemGps] = useState(true);
+  const [temCan, setTemCan] = useState(true);
   // Padrões do DFRobot SEN0257, que é o sensor instalado em J5 na SAM-001.3:
   // saída 0,5–4,5 V para 0–16 bar. Vêm marcados porque o sensor deixou de ser
   // indefinido — enquanto era, o certo era o contrário, e a pressão ficava fora

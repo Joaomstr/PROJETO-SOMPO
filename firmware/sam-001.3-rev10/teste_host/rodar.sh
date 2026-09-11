@@ -16,9 +16,22 @@ g++ -std=gnu++17 -Wall -Wextra -Wno-unused-parameter -I stubs -I ../SAM001_REV10
 /tmp/sam_test_fila
 
 echo
+echo "-- parser NMEA --"
+g++ -std=gnu++17 -Wall -Wextra -I ../SAM001_REV10 -o /tmp/sam_test_nmea test_nmea.cpp
+/tmp/sam_test_nmea
+
+echo
 echo "-- conferindo que os dois caminhos de TLS compilam --"
 for insecure in 1 0; do
   g++ -std=gnu++17 -fsyntax-only -Wall -Wextra -Wno-unused-parameter \
     -I stubs -I ../SAM001_REV10 -DSAM_TLS_INSECURE=$insecure ../SAM001_REV10/network.cpp
   echo "   ok | SAM_TLS_INSECURE=$insecure"
+done
+
+echo
+echo "-- conferindo que o GPS compila ligado e desligado --"
+for gps in 1 0; do
+  g++ -std=gnu++17 -fsyntax-only -Wall -Wextra -Wno-unused-parameter \
+    -I stubs -I ../SAM001_REV10 -DSAM_GPS_ENABLED=$gps ../SAM001_REV10/gps.cpp
+  echo "   ok | SAM_GPS_ENABLED=$gps"
 done

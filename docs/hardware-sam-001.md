@@ -66,7 +66,7 @@ módulo ESP32-DEVKITM-1 oficial de 34 pinos.
 | J1 TEMP     | 3V3    | GPIO4 / TEMP_DATA | GND          | NC           | DS18B20; pull-up 4,7 kΩ  |
 | J2 IMU      | 3V3    | GND               | GPIO21 / SDA | GPIO22 / SCL | MPU6050 externo          |
 | J3 AMBIENTE | 3V3    | GPIO23 / DHT_DATA | GND          | NC           | DHT22; pull-up 10 kΩ     |
-| J4 UART EXP | +5V    | GND               | GPIO32 / TX  | GPIO27 / RX  | **Expansão futura**      |
+| J4 UART EXP | +5V    | GND               | GPIO32 / TX  | GPIO27 / RX  | **GPS NMEA** (lido pela REV10) |
 | J5 PRESSÃO  | +5V    | GND               | PRESS_RAW    | NC           | Divisor 10k/10k + 100 nF |
 | J6 I2C EXP  | 3V3    | GND               | GPIO21 / SDA | GPIO22 / SCL | Expansão I²C             |
 | J7 CAN      | CANH   | CANL              | GND          | —            | Borne 3 vias             |

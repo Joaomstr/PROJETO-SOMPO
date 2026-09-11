@@ -41,6 +41,11 @@ struct SensorSnapshot {
   float vibrationRmsG = NAN;
   float impactPeakG = NAN;
   bool impactDetected = false;
+  /* Tensao medida NO PINO, antes de desfazer o divisor. Vai crua no pacote de
+   * proposito: se a razao R11/R12 estiver errada, o conserto vira um numero no
+   * servidor em vez de uma regravacao da placa - e hoje ha duas fontes em
+   * conflito sobre R11 (a BOM diz 10 k, o relatorio de sensores diz 12 k). */
+  float pressurePinV = NAN;
   float pressureSensorV = NAN;
   float pressureBar = NAN;
 };
@@ -69,6 +74,31 @@ struct CanSnapshot {
   uint32_t busRecoveredCount = 0;
 };
 
+/*
+ * GPS em J4. A PCB sempre teve o conector, a alimentacao e os pinos 32/27
+ * reservados; ate a REV10 nenhum firmware lia. Sem isto o endpoint marca o
+ * pacote como posicao_fallback e o gemeo digital EXCLUI a maquina do terreno -
+ * ela some da cena e aparece na lista de "sem posicao".
+ */
+struct GpsSnapshot {
+  bool enabled = false;
+  bool hasFix = false;
+  double latitude = NAN;
+  double longitude = NAN;
+  float altitudeM = NAN;
+  float speedKnots = NAN;
+  float courseDeg = NAN;
+  float hdop = NAN;
+  uint8_t satellites = 0;
+  uint8_t fixQuality = 0;
+  uint32_t bytesReceived = 0;
+  uint32_t sentencesParsed = 0;
+  uint32_t checksumErrors = 0;
+  /* Por que nao ha posicao. Vazio quando ha. Distingue os casos que na bancada
+   * parecem iguais: modulo mudo, fio trocado, baud errado, ceu encoberto. */
+  const char* reason = "";
+};
+
 struct AlertSnapshot {
   bool active = false;
   AlertLevel level = AlertLevel::NORMAL;
@@ -85,6 +115,7 @@ struct TelemetryPacket {
   uint64_t timestampUnix = 0;
   SensorSnapshot sensors;
   CanSnapshot can;
+  GpsSnapshot gps;
   AlertSnapshot alert;
   bool wifiConnected = false;
   bool apiConfigured = false;

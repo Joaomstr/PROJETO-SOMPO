@@ -155,6 +155,7 @@ void servicePressure(uint32_t now) {
   const float adcV = (sumMillivolts / static_cast<float>(cfg::PRESSURE_ADC_SAMPLES)) / 1000.0F;
   const float sensorV = sammath::reconstructSensorVoltage(adcV, cfg::PRESSURE_DIVIDER_RATIO);
 
+  current.pressurePinV = adcV;
   current.pressureSensorV = sensorV;
   current.pressureValid = sammath::pressureVoltageValid(
       sensorV, cfg::PRESSURE_SENSOR_MIN_V, cfg::PRESSURE_SENSOR_MAX_V);
