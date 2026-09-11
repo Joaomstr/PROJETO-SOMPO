@@ -635,8 +635,9 @@ function GemeoDigital() {
                 <RotaIcone className="mt-px size-3.5 shrink-0" aria-hidden />O chão é a foto de
                 satélite por cima de textura real de solo — terra, capim, brita e chão de mata,
                 conforme o CAR e a imagem dizem. A camada Navegabilidade e a rota âmbar (ao seguir
-                uma máquina) nascem de dado: declive do relevo, APP e Reserva Legal, água, mata e
-                construções. Nenhuma altura é inventada.
+                uma máquina) decretam não-vai só com dado — APP e Reserva Legal do CAR, água,
+                declive medido, fora do imóvel; mata e construção vistas na imagem só pedem atenção.
+                Nenhuma altura é inventada.
               </li>
             </ul>
           </Painel>
@@ -697,9 +698,10 @@ const CAMADAS_LEGENDA: Array<{
     rotulo: "Navegabilidade",
     cor: "#d9a010",
     dica:
-      "Onde a máquina pode ir. Verde: livre · âmbar: atenção (declive 8–15°, solo encharcado) · " +
-      "vermelho hachurado: não-vai (APP, Reserva Legal, água, mata, construção, declive acima de 15°, fora do imóvel). " +
-      "Nasce de dado — relevo, CAR e detecções — nunca de cor de pixel.",
+      "Onde a máquina pode ir. Verde: livre · âmbar: atenção (declive 8–15°, solo encharcado, " +
+      "mata e construção detectadas na imagem) · vermelho hachurado: não-vai (APP, Reserva Legal, " +
+      "água, declive acima de 15°, fora do imóvel). O vermelho nasce só de dado — CAR, geofence e " +
+      "relevo medido; o que a imagem sugere pinta âmbar, nunca decreta.",
   },
 ];
 

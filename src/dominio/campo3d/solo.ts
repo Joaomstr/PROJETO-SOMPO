@@ -44,7 +44,14 @@ import {
 export type ClasseSolo = "terra" | "capim" | "brita" | "mata";
 export const CLASSES_SOLO: readonly ClasseSolo[] = ["terra", "capim", "brita", "mata"];
 
-/** 0 = livre · 1 = atenção (declive 8–15°, solo encharcado) · 2 = não-vai. */
+/**
+ * 0 = livre · 1 = atenção · 2 = não-vai.
+ *
+ * Não-vai só nasce de DADO: fora do imóvel, APP e Reserva Legal (CAR), corpo
+ * d'água (geofence ou zona), declive acima de 15° (MDE). Atenção é o resto:
+ * declive 8–15°, solo encharcado e o que a IMAGEM sugere (mata, construção) —
+ * sugestão de pixel pinta âmbar, nunca decreta vermelho.
+ */
 export type Navegabilidade = 0 | 1 | 2;
 
 export type MotivoNavegabilidade =
@@ -77,8 +84,8 @@ export const ROTULO_MOTIVO: Record<MotivoNavegabilidade, string> = {
   reserva_legal: "Reserva Legal",
   fora_do_imovel: "fora do imóvel",
   agua: "corpo d'água",
-  mata: "mata fechada",
-  construcao: "construção",
+  mata: "mata detectada na imagem",
+  construcao: "construção detectada na imagem",
   encharcado: "solo encharcado",
 };
 
@@ -242,15 +249,19 @@ function construirMapaSolo(): MapaSolo {
       } else if (agua) {
         nivel = 2;
         porque = "agua";
-      } else if (cobertura === "construcao") {
-        nivel = 2;
-        porque = "construcao";
-      } else if (cobertura === "arvores") {
-        nivel = 2;
-        porque = "mata";
       } else if (inclinacao >= DECLIVE_NAO_VAI_GRAUS) {
         nivel = 2;
         porque = "declive";
+      } else if (cobertura === "construcao") {
+        // Construção e mata vêm da IMAGEM (heurística de cor refinada por IA),
+        // não de dado medido — `cobertura.ts` diz isso com todas as letras.
+        // Uma classe heurística pode pintar "atenção", nunca decretar "não-vai":
+        // o veredito duro fica só com o que é dado (CAR, água, declive medido).
+        nivel = 1;
+        porque = "construcao";
+      } else if (cobertura === "arvores") {
+        nivel = 1;
+        porque = "mata";
       } else if (inclinacao >= DECLIVE_ATENCAO_GRAUS) {
         nivel = 1;
         porque = "declive";
