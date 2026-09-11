@@ -1,10 +1,10 @@
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
-import { useEffect, useRef, useState, type FormEvent } from "react";
+import { useEffect, useState, type FormEvent } from "react";
 import { ShieldCheck, ArrowRight, Loader2, FlaskConical } from "lucide-react";
 import { useEstado, useMotor } from "@/app/estado";
 import { meuPerfil } from "@/lib/admin.functions";
 import { supabase } from "@/integrations/supabase/client";
-import { autenticarLocalmente, usandoCredencialPadrao } from "@/dominio/acesso-local";
+import { autenticarLocalmente } from "@/dominio/acesso-local";
 import { Botao } from "@/componentes/comuns";
 import type { Perfil, Usuario } from "@/dominio/tipos";
 
@@ -45,9 +45,6 @@ function Login() {
   const [senha, setSenha] = useState("");
   const [erro, setErro] = useState<string | null>(null);
   const [carregando, setCarregando] = useState(false);
-  // Lido depois da montagem: depende de localStorage, que não existe no SSR.
-  const [padraoEmUso, setPadraoEmUso] = useState(false);
-  useEffect(() => setPadraoEmUso(usandoCredencialPadrao()), []);
 
   /**
    * Entrada pelo acesso local (src/dominio/acesso-local.ts): destrava a
@@ -127,45 +124,14 @@ function Login() {
   };
 
   /**
-   * PORTAL SEM PORTA — decisão de produto desta fase (26/08/2026): nada de
-   * tela de login. Ao abrir, o portal entra sozinho com o superadmin semeado
-   * pela migração — credencial que já é pública no repositório, em
-   * PRONTIDAO.md, então nenhum segredo novo vaza por estar aqui. Se o
-   * Supabase não responder, entra numa sessão local de administrador para a
-   * interface nunca ficar trancada. O formulário continua abaixo apenas como
-   * caminho manual de emergência.
+   * A porta voltou. O "portal sem porta" (entrada automática com o superadmin
+   * semeado) colocava a senha real dentro do JavaScript que qualquer visitante
+   * baixa — e o site é público. Agora quem entra digita a credencial, e ela
+   * só existe no Supabase. Sessão real já aberta (o operador voltou à raiz
+   * por engano) segue direto para o painel.
    */
-  const autoTentada = useRef(false);
   useEffect(() => {
-    if (autoTentada.current) return;
-    autoTentada.current = true;
-    // Sessão real já aberta: só segue. Sessão LOCAL (sobra de teste antigo no
-    // navegador) não conta — ela não carrega catálogo nenhum, então a entrada
-    // automática tenta a real por cima dela.
-    if (estado.sessao?.real) {
-      void navigate({ to: "/painel" });
-      return;
-    }
-    void (async () => {
-      setCarregando(true);
-      try {
-        if (await entrarCom("superadmin@farmguardian.ai", "AgroRisco#2026!VqTz")) return;
-        motor?.entrar(
-          {
-            id: "portal-aberto",
-            nome: "Administrador (portal aberto)",
-            email: "admin@portal.local",
-            perfil: "admin",
-            fazendasPermitidas: [],
-            ativo: true,
-          },
-          { origem: "local" },
-        );
-        void navigate({ to: "/painel" });
-      } finally {
-        setCarregando(false);
-      }
-    })();
+    if (estado.sessao?.real) void navigate({ to: "/painel" });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
@@ -257,17 +223,6 @@ function Login() {
               )}
             </Botao>
           </form>
-
-          {padraoEmUso && (
-            <div className="mt-4 rounded-md border border-risco-moderado/40 bg-risco-moderado-fraco px-3 py-2 text-[11px] text-risco-moderado">
-              <strong>Acesso local com credencial de fábrica.</strong> Ela viaja no código público
-              do site — enquanto não for trocada em{" "}
-              <Link to="/acesso-local" className="underline underline-offset-2">
-                /acesso-local
-              </Link>
-              , considere este endereço acessível a quem conhecer o padrão.
-            </div>
-          )}
 
           <div className="mt-6 flex items-center justify-between text-xs">
             <Link

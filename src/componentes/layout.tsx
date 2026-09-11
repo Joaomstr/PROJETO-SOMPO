@@ -231,7 +231,8 @@ export function Shell({ children }: { children: ReactNode }) {
                 aria-expanded={trocaAberta}
                 title="Trocar a lente de visualização sem sair da sessão"
               >
-                {perfil} <ChevronDown className="size-3" aria-hidden />
+                {PERFIS_VISUALIZACAO.find((p) => p.id === perfil)?.rotulo ?? perfil}{" "}
+                <ChevronDown className="size-3" aria-hidden />
               </button>
               {trocaAberta && (
                 <div className="menu-lista right-0">

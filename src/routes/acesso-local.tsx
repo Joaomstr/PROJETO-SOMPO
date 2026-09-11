@@ -97,7 +97,7 @@ function AcessoLocal() {
     recarregar();
     setHashGerado(null);
     setOk(
-      "Credencial local removida deste navegador. Voltou a valer a variável de ambiente ou o padrão de fábrica.",
+      "Credencial local removida deste navegador. Voltou a valer a variável de ambiente — ou, sem ela, o acesso local fica desativado.",
     );
   };
 
@@ -118,7 +118,7 @@ function AcessoLocal() {
       ? "salva neste navegador"
       : atual?.origem === "variavel-de-ambiente"
         ? "definida por variável de ambiente"
-        : "padrão de fábrica";
+        : "desativado — nenhuma credencial definida";
 
   return (
     <Shell>
@@ -149,7 +149,7 @@ function AcessoLocal() {
                   <dt className="text-[11px] uppercase tracking-wide text-muted-foreground">
                     E-mail
                   </dt>
-                  <dd className="numero truncate">{atual.email}</dd>
+                  <dd className="numero truncate">{atual.email || "—"}</dd>
                 </div>
                 <div>
                   <dt className="text-[11px] uppercase tracking-wide text-muted-foreground">
@@ -157,7 +157,7 @@ function AcessoLocal() {
                   </dt>
                   <dd>
                     <span
-                      className={`selo ${atual.origem === "padrao" ? "selo-moderado" : "selo-baixo"}`}
+                      className={`selo ${atual.origem === "desativado" ? "selo-neutro" : "selo-baixo"}`}
                     >
                       {rotuloOrigem}
                     </span>
@@ -173,13 +173,13 @@ function AcessoLocal() {
                 )}
               </dl>
 
-              {atual.origem === "padrao" && (
-                <div className="mt-3 flex items-start gap-2 rounded-md border border-risco-moderado/40 bg-risco-moderado-fraco p-3 text-xs text-risco-moderado">
+              {atual.origem === "desativado" && (
+                <div className="mt-3 flex items-start gap-2 rounded-md border border-linha bg-superficie-alta p-3 text-xs text-muted-foreground">
                   <TriangleAlert className="mt-0.5 size-4 shrink-0" aria-hidden />
                   <p>
-                    A senha de fábrica está embutida no JavaScript público do site. Troque-a abaixo
-                    — e, para valer em todos os dispositivos, defina também a variável de ambiente
-                    na Vercel.
+                    O acesso local está desativado: não há credencial de fábrica, e ninguém entra
+                    por aqui até você definir uma abaixo (vale neste navegador) ou pelas variáveis
+                    de ambiente na Vercel. A porta normal é o login real do Supabase.
                   </p>
                 </div>
               )}

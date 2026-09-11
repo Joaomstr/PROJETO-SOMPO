@@ -31,32 +31,34 @@ que **não** verificou — nunca o contrário.
 
 ```
 E-mail: superadmin@farmguardian.ai
-Senha : AgroRisco#2026!VqTz
+Senha : a definida na migração (ver abaixo) — nunca fica escrita neste repositório
 ```
 
-Criado pela migração `20260810090100_superadmin_seed.sql`. **Troque a senha no
-primeiro acesso** (Supabase → Authentication, ou "Esqueci minha senha").
+O usuário é criado pela migração `20260810090100_superadmin_seed.sql`. Antes
+de aplicá-la num projeto novo, **edite a linha `v_senha`** com uma senha sua;
+o placeholder que está lá não é aceito. Num projeto que já tem o usuário,
+troque a senha em Supabase → Authentication → Users (ou por "Esqueci minha
+senha" na tela de entrada). O repositório é público: nenhuma senha real pode
+morar em arquivo versionado — nem em SQL, nem em documentação, nem no código
+do cliente.
 
-Há também um **acesso local** que abre a interface sem o Supabase:
-
-```
-Usuário: admin
-Senha  : admin
-```
+Há também um **acesso local**, que abre a interface sem o Supabase — mas ele
+vem **desativado**: não existe mais credencial de fábrica (houve `admin`/
+`admin` numa fase de demonstração, e era adivinhável num site público). Para
+habilitá-lo, defina uma credencial pela tela `/acesso-local` (vale só naquele
+navegador) ou por `VITE_ACESSO_LOCAL_EMAIL` e `VITE_ACESSO_LOCAL_HASH` na
+Vercel — gere o hash com `bun run scripts/gerar-hash.ts <senha>`.
 
 Ele serve para navegar, não para operar: nenhuma ação de servidor funciona por
 ele, e a tela avisa isso explicitamente. É deliberado — se ele liberasse as
 funções de administração, qualquer pessoa com a URL pública teria escrita no
-banco.
+banco. E nenhum dos dois caminhos torna a credencial secreta: quem confere a
+senha é o navegador, e o hash viaja no bundle de qualquer forma.
 
-> **O portal está aberto.** `admin`/`admin` é adivinhável e o site é público.
-> Isso é uma escolha de operação, para a demonstração ser direta, e o limite
-> continua valendo: quem entra por aqui navega, não escreve. Para fechar,
-> defina `VITE_ACESSO_LOCAL_EMAIL` e `VITE_ACESSO_LOCAL_HASH` na Vercel — gere
-> o hash com `bun run scripts/gerar-hash.ts <senha>` — ou troque pela própria
-> tela `/acesso-local`, que vale só naquele navegador. Note que nenhum dos dois
-> caminhos torna a credencial secreta: quem confere a senha é o navegador, e o
-> hash viaja no bundle de qualquer forma.
+> **O portal não entra mais sozinho.** Até setembro de 2026 a raiz do site
+> fazia login automático com o superadmin, com a senha dentro do JavaScript
+> público. Isso acabou: a tela de entrada pede a credencial, que só existe no
+> Supabase.
 
 ## 3. Cadastrar a operação real — `/fazendas`
 

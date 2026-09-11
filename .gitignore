@@ -31,3 +31,6 @@ dist-ssr
 *.sln
 *.sw?
 .vercel
+
+# Ambiente local: chaves ficam fora do versionamento (na Vercel vao em Environment Variables)
+.env

@@ -4,9 +4,12 @@
 -- condutor) são lentes de visualização escolhidas pelo superadmin dentro do
 -- app (ver seletor "Visualizar como" no cabeçalho), não contas separadas.
 --
--- Credenciais (troque a senha após o primeiro acesso em /configuracoes):
+-- Credenciais:
 --   e-mail: superadmin@farmguardian.ai
---   senha : AgroRisco#2026!VqTz
+--   senha : EDITE `v_senha` ABAIXO ANTES DE APLICAR. O placeholder é
+--           recusado de propósito — o repositório é público e nenhuma senha
+--           real pode ficar em arquivo versionado. Num projeto que já tem o
+--           usuário, troque a senha em Authentication → Users.
 --
 -- Caso o `INSERT` em auth.users abaixo não seja aceito pela versão do
 -- GoTrue do seu projeto (schema interno pode variar), crie o usuário
@@ -17,9 +20,13 @@ DO $$
 DECLARE
   v_user_id uuid;
   v_email text := 'superadmin@farmguardian.ai';
-  v_senha text := 'AgroRisco#2026!VqTz';
+  v_senha text := 'TROQUE-ESTA-SENHA-ANTES-DE-APLICAR';
 BEGIN
   IF NOT EXISTS (SELECT 1 FROM auth.users WHERE email = v_email) THEN
+    IF v_senha = 'TROQUE-ESTA-SENHA-ANTES-DE-APLICAR' THEN
+      RAISE NOTICE 'Superadmin NAO criado: defina v_senha nesta migracao, ou crie o usuario em Authentication -> Users e rode este bloco de novo para receber o papel.';
+      RETURN;
+    END IF;
     v_user_id := gen_random_uuid();
 
     INSERT INTO auth.users (
