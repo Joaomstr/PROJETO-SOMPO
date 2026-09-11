@@ -17,6 +17,10 @@ primeiro.
 > para a plataforma. O delta em relação ao ZIP entregue está em
 > `firmware/sam-001.3-rev10/ALTERACOES_NO_REPOSITORIO.md`.
 
+> Para a gravação da apresentação, com o GPS dentro de um carro fazendo o papel
+> do trator, o roteiro com os três números que precisam estar certos antes está
+> em `docs/gravacao-apresentacao.md`.
+
 ---
 
 ## 1. O que o SAM-001 é (e o que não é)
