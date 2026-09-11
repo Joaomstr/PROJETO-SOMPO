@@ -24,6 +24,7 @@ import { avaliar, distanciaPoligono, MECANICAS_NEUTRAS } from "@/dominio/risco";
 import { climaComCache } from "@/dominio/ambiente.functions";
 import { hashToken } from "@/lib/admin.functions";
 import { ehPacoteRevJ, normalizarRevJ, type PacoteRevJ } from "@/dominio/rev-j";
+import { ehPacoteRev10, normalizarRev10, type PacoteRev10 } from "@/dominio/rev10";
 import type { Features, FeaturesMecanicas, FonteAmbiental, Politicas } from "@/dominio/tipos";
 
 const POLITICAS_FALLBACK: Politicas = {
@@ -59,6 +60,19 @@ export const Route = createFileRoute("/api/public/telemetria")({
           servico: "agro-risco-ingestao-telemetria",
           versao: "2.1.0",
           formatos: {
+            "sam-001.3-rev10": {
+              descricao:
+                "JSON nativo do firmware SAM-001.3 REV10, reconhecido automaticamente pelo corpo. " +
+                "Testado antes do REV J, porque o detector daquele aceitaria este pacote e o leria vazio.",
+              uso: "POST application/json para /api/public/telemetria, com Authorization: Bearer <token>",
+              observacao:
+                "O deviceId sai de device_id. A pressão entra no score pela curva cadastrada no " +
+                "dispositivo, não pelo bar que o firmware calcula a bordo — esse fica no pacote bruto, " +
+                "para conferência.",
+              perfil:
+                "profile=physical entra como telemetria de campo; qualquer outro valor, e a ausência " +
+                "do campo, marcam o pacote como bancada.",
+            },
             "sam-001-rev-j": {
               descricao:
                 "JSON nativo do firmware SAM-001 REV J, reconhecido automaticamente pelo corpo.",
@@ -112,13 +126,21 @@ export const Route = createFileRoute("/api/public/telemetria")({
           const url = new URL(request.url);
           const q = url.searchParams;
           let corpo: Record<string, string> = {};
+          /** Payload nativo da SAM-001.3 REV10, quando o corpo vier nesse formato. */
+          let pacoteRev10: PacoteRev10 | null = null;
           /** Payload nativo da SAM-001 REV J, quando o corpo vier nesse formato. */
           let pacoteRevJ: PacoteRevJ | null = null;
           const ct = request.headers.get("content-type") || "";
           if (ct.includes("application/json")) {
             try {
               const bruto: unknown = await request.json();
-              if (ehPacoteRevJ(bruto)) {
+              // A ORDEM IMPORTA. `ehPacoteRevJ` aceita qualquer corpo com um objeto
+              // `pressure`, e o pacote REV10 tem um. Testado depois, o REV10 cairia
+              // na tradução da REV J, não acharia nenhum campo e seria gravado
+              // vazio — aceito e inútil. O detector mais específico vem primeiro.
+              if (ehPacoteRev10(bruto)) {
+                pacoteRev10 = bruto;
+              } else if (ehPacoteRevJ(bruto)) {
                 // O firmware REV J manda JSON aninhado e não tem como incluir o
                 // token no corpo. A autenticação vem da querystring do BACKEND_URL
                 // gravado no config.h — por isso o corpo aqui só traz medidas.
@@ -151,17 +173,20 @@ export const Route = createFileRoute("/api/public/telemetria")({
           };
 
           // O `id` pode vir da querystring ou do campo `device` do pacote REV J.
-          const deviceId = pega("id") ?? pacoteRevJ?.device?.trim();
+          const deviceId =
+            pega("id") ?? pacoteRev10?.device_id?.trim() ?? pacoteRevJ?.device?.trim();
           const tokenHeader = request.headers.get("authorization")?.replace(/^Bearer\s+/i, "");
           const token = pega("token") ?? tokenHeader;
           if (!deviceId || !token) {
             return json(400, {
               ok: false,
               erro: "Parâmetros obrigatórios ausentes: id (deviceId) e token.",
-              dica: pacoteRevJ
-                ? "Pacote SAM-001 reconhecido, mas sem token. Grave o token na querystring do BACKEND_URL no config.h: " +
-                  "https://<host>/api/public/telemetria?id=<deviceId>&token=<token>"
-                : undefined,
+              dica:
+                pacoteRev10 || pacoteRevJ
+                  ? "Pacote SAM-001 reconhecido, mas sem token. Grave o token do dispositivo em " +
+                    "config.local.h: ele viaja no cabeçalho Authorization: Bearer, ou na querystring " +
+                    "https://<host>/api/public/telemetria?id=<deviceId>&token=<token>"
+                  : undefined,
             });
           }
 
@@ -185,15 +210,21 @@ export const Route = createFileRoute("/api/public/telemetria")({
           // Só agora, porque a conversão de pressão depende da calibração gravada
           // neste dispositivo. O resultado é despejado em `corpo`, de onde o resto
           // do handler lê pelo mesmo `pega()` — o caminho a jusante é um só.
-          const revJ = pacoteRevJ
-            ? normalizarRevJ(pacoteRevJ, {
-                vMin: disp.pressao_v_min,
-                vMax: disp.pressao_v_max,
-                barMin: disp.pressao_bar_min,
-                barMax: disp.pressao_bar_max,
-              })
-            : null;
-          if (revJ) Object.assign(corpo, revJ.contrato);
+          // Cada firmware tem seu tradutor, porque os formatos não se parecem em
+          // campo nenhum. Daqui para baixo o caminho é um só: os dois devolvem a
+          // mesma forma, e o resto do handler não precisa saber qual placa mandou.
+          const calibracao = {
+            vMin: disp.pressao_v_min,
+            vMax: disp.pressao_v_max,
+            barMin: disp.pressao_bar_min,
+            barMax: disp.pressao_bar_max,
+          };
+          const sam = pacoteRev10
+            ? normalizarRev10(pacoteRev10, calibracao)
+            : pacoteRevJ
+              ? normalizarRevJ(pacoteRevJ, calibracao)
+              : null;
+          if (sam) Object.assign(corpo, sam.contrato);
 
           /* ---------------- posição (NEO-6M) ---------------- */
           // Sem fix ainda, ou rastreador sem GPS: usamos a sede da fazenda cadastrada
@@ -349,7 +380,7 @@ export const Route = createFileRoute("/api/public/telemetria")({
             !fixValido ||
             posicaoFallback ||
             relevantes.length === 0 ||
-            (revJ?.avisos.length ?? 0) > 0;
+            (sam?.avisos.length ?? 0) > 0;
 
           // Os avisos da tradução (sensor caído, pressão sem calibração, perfil de
           // bancada) vêm primeiro: são a informação mais acionável para quem está
@@ -366,7 +397,7 @@ export const Route = createFileRoute("/api/public/telemetria")({
                     ? (amb?.fonte ?? "fonte ambiental indisponível")
                     : undefined;
           const motivo =
-            [...(revJ?.avisos ?? []), ...(motivoBase ? [motivoBase] : [])].join(" · ") || undefined;
+            [...(sam?.avisos ?? []), ...(motivoBase ? [motivoBase] : [])].join(" · ") || undefined;
 
           /**
            * Perfil "wokwi" é bancada, não campo. O projeto inteiro se apoia em nunca
@@ -374,7 +405,7 @@ export const Route = createFileRoute("/api/public/telemetria")({
            * marcado como simulado, e o alerta que ele gerar não vai para a fila de
            * quem está no trator.
            */
-          const origemPacote: "real" | "simulado" = revJ?.simulado ? "simulado" : "real";
+          const origemPacote: "real" | "simulado" = sam?.simulado ? "simulado" : "real";
 
           const fontes: FonteAmbiental[] = [
             amb
@@ -436,6 +467,7 @@ export const Route = createFileRoute("/api/public/telemetria")({
           const brutoSeguro = {
             ...Object.fromEntries(q.entries()),
             ...corpo,
+            ...(pacoteRev10 ? { rev10: pacoteRev10 } : {}),
             ...(pacoteRevJ ? { revJ: pacoteRevJ } : {}),
           } as Record<string, unknown>;
           delete brutoSeguro["token"];
@@ -475,19 +507,19 @@ export const Route = createFileRoute("/api/public/telemetria")({
             score_dispositivo: scoreDispositivo,
             classificacao_dispositivo: classeDispositivo,
             // Bloco nativo REV J — guardado como veio, sem reinterpretacao.
-            uptime_ms: revJ?.extras.uptimeMs ?? null,
-            perfil: revJ?.extras.perfil ?? null,
-            alerta_dispositivo: revJ?.extras.alertaDispositivo ?? null,
-            ds18b20_ok: revJ?.extras.ds18b20Ok ?? null,
-            dht22_ok: revJ?.extras.dht22Ok ?? null,
-            mpu6050_ok: revJ?.extras.mpu6050Ok ?? null,
-            accel_x_g: revJ?.extras.accelXg ?? null,
-            accel_y_g: revJ?.extras.accelYg ?? null,
-            accel_z_g: revJ?.extras.accelZg ?? null,
-            pressao_adc: revJ?.extras.pressaoAdc ?? null,
-            pressao_gpio_v: revJ?.extras.pressaoGpioV ?? null,
-            pressao_entrada_v: revJ?.extras.pressaoEntradaV ?? null,
-            pressao_unidade: revJ?.extras.pressaoUnidade ?? null,
+            uptime_ms: sam?.extras.uptimeMs ?? null,
+            perfil: sam?.extras.perfil ?? null,
+            alerta_dispositivo: sam?.extras.alertaDispositivo ?? null,
+            ds18b20_ok: sam?.extras.ds18b20Ok ?? null,
+            dht22_ok: sam?.extras.dht22Ok ?? null,
+            mpu6050_ok: sam?.extras.mpu6050Ok ?? null,
+            accel_x_g: sam?.extras.accelXg ?? null,
+            accel_y_g: sam?.extras.accelYg ?? null,
+            accel_z_g: sam?.extras.accelZg ?? null,
+            pressao_adc: sam?.extras.pressaoAdc ?? null,
+            pressao_gpio_v: sam?.extras.pressaoGpioV ?? null,
+            pressao_entrada_v: sam?.extras.pressaoEntradaV ?? null,
+            pressao_unidade: sam?.extras.pressaoUnidade ?? null,
             bruto: brutoSeguro as never,
           });
 
@@ -609,9 +641,9 @@ export const Route = createFileRoute("/api/public/telemetria")({
             recomendacao: avaliacao.recomendacao.acao,
             narrativaCondutor: avaliacao.recomendacao.narrativaCondutor,
             alertaAberto: alertaRisco || alertaFalha,
-            perfil: revJ?.extras.perfil ?? null,
+            perfil: sam?.extras.perfil ?? null,
             origem: origemPacote,
-            avisos: revJ?.avisos ?? [],
+            avisos: sam?.avisos ?? [],
             degradado,
             motivoDegradacao: motivo ?? null,
           });

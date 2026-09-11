@@ -43,11 +43,15 @@ function Provisionamento() {
   // transmite quadro próprio. Os padrões refletem o hardware real, não o desejado.
   const [temGps, setTemGps] = useState(false);
   const [temCan, setTemCan] = useState(false);
-  const [calibrarPressao, setCalibrarPressao] = useState(false);
+  // Padrões do DFRobot SEN0257, que é o sensor instalado em J5 na SAM-001.3:
+  // saída 0,5–4,5 V para 0–16 bar. Vêm marcados porque o sensor deixou de ser
+  // indefinido — enquanto era, o certo era o contrário, e a pressão ficava fora
+  // do score em vez de virar um número inventado.
+  const [calibrarPressao, setCalibrarPressao] = useState(true);
   const [pVMin, setPVMin] = useState(0.5);
   const [pVMax, setPVMax] = useState(4.5);
   const [pBarMin, setPBarMin] = useState(0);
-  const [pBarMax, setPBarMax] = useState(10);
+  const [pBarMax, setPBarMax] = useState(16);
   const [token, setToken] = useState<string | null>(null);
   const [deviceIdCriado, setDeviceIdCriado] = useState<string | null>(null);
   const [erro, setErro] = useState<string | null>(null);
@@ -239,6 +243,11 @@ function Provisionamento() {
                 />
                 Sensor de pressão escolhido e calibrado
               </label>
+              <p className="mt-1 text-[11px] text-muted-foreground">
+                Padrão do <strong>DFRobot SEN0257</strong>, o sensor de J5: 0,5–4,5 V para 0–16 bar.
+                É a curva do datasheet, não uma aferição — desmarque se quiser a pressão fora do
+                score até conferir contra um manômetro conhecido.
+              </p>
               {calibrarPressao ? (
                 <div className="mt-2 grid grid-cols-2 gap-2 sm:grid-cols-4">
                   <label className="block text-[11px] text-muted-foreground">

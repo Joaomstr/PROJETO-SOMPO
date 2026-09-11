@@ -9,6 +9,14 @@ primeiro.
 > da REV J existir. Ela foi removida por estar errada em três pontos (DHT22, GPS e
 > CAN) e não pode ser usada como referência. O que vale é o que está aqui.
 
+> **O firmware da placa física hoje é o REV10**, em `firmware/sam-001.3-rev10/`.
+> A REV J segue versionada como o registro validado de agosto, e a pinagem,
+> a alimentação e os conectores descritos aqui valem para as duas: a PCB é a
+> mesma. O que mudou foi o software de bordo — o REV10 é modular, lê J1939 de
+> verdade, tem fila com backoff e manda o mesmo pacote para o painel local e
+> para a plataforma. O delta em relação ao ZIP entregue está em
+> `firmware/sam-001.3-rev10/ALTERACOES_NO_REPOSITORIO.md`.
+
 ---
 
 ## 1. O que o SAM-001 é (e o que não é)
@@ -114,7 +122,10 @@ DevKit gera os 3,3 V. Não há USB, BOOT nem RESET externos na placa.
 
 **Condicionamento de pressão:** `J5.3 → R11 10 kΩ → PRESS_ADC`, com `R12` 10 kΩ para GND
 (divisor 2:1) e `C5` 100 nF de filtro. Um sensor de 5,0 V nominais chega ao GPIO34 como
-≈ 2,5 V. Sensor de **4–20 mA exige condicionamento diferente** (resistor shunt) — não
+≈ 2,5 V. O valor vem da BOM da placa fabricada, que lista `R9-R12, 10 kohm, 4`; o pacote
+REV10 chegou declarando `10k/(12k+10k)` e foi corrigido, porque 10% de erro sistemático
+em toda leitura de pressão não é detalhe. **Medir R11 no multímetro encerra o assunto** —
+a placa é a única fonte que decide. Sensor de **4–20 mA exige condicionamento diferente** (resistor shunt) — não
 basta ligar em J5.
 
 **Risco declarado pelos próprios autores:** J2/J6 não têm pull-ups I²C adicionais, para
@@ -300,6 +311,75 @@ envio foram compilados isolados, com stubs da API do Arduino, nos três caminhos
 
 ---
 
+## 5.1 Integração REV10 ↔ plataforma
+
+O REV10 fala um JSON próprio, que não se parece com o da REV J em campo nenhum:
+`motor.temperature_c` onde a REV J dizia `temperature.ds18b20_c`, `pressure.bar`
+onde dizia `pressure.adc`. A tradução mora em `src/dominio/rev10.ts`, separada da
+da REV J — juntar as duas faria um emaranhado de `??` onde hoje há duas leituras
+claras.
+
+### A ordem dos detectores não é preferência
+
+`ehPacoteRevJ()` aceita **qualquer** corpo que tenha um objeto `pressure`, e o
+pacote REV10 tem um. Testado depois, o REV10 cairia na tradução da REV J, não
+acharia nenhum campo esperado e seria gravado **vazio**, marcado como degradado.
+Aceito, silencioso e inútil — exatamente o tipo de falha que o resto do projeto
+evita. Por isso o endpoint testa REV10 primeiro, e `bun run verificar` trava essa
+ordem com um caso que afirma, em voz alta, que o detector da REV J engoliria o
+pacote novo.
+
+### Mapeamento
+
+| REV10 | contrato | observação |
+| --- | --- | --- |
+| `device_id` | `id` | mesma chave do provisionamento |
+| `motor.temperature_c` | `tmotor` | |
+| `environment.temperature_c` / `humidity_pct` | `tamb` / `umid` | |
+| `motion.tilt_deg` / `vibration_rms_g` | `incl` / `vibg` | mesma convenção do modelo |
+| `motion.impact_peak_g` | `impacto` | pico separado do RMS, o que a REV J não distinguia |
+| `can.engine_rpm` / `engine_hours` | `rpm` / `hmotor` | |
+| `can.vehicle_speed_kmh` | `vel` | km/h direto, **não** passa pela conversão de nós do GPS |
+| `pressure.sensor_voltage_v` | `pressao` | só depois da curva cadastrada no dispositivo |
+| `health.wifi_rssi` | `rssi` | |
+| `firmware_version` | `fw` | |
+| `alert.level` | `classe` | |
+
+Roll, pitch, estado do PTO e os diagnósticos do barramento não têm coluna própria
+e **não se perdem**: o endpoint guarda o pacote inteiro em `bruto`, sob a chave
+`rev10`. Nenhuma migração foi necessária para receber o REV10.
+
+### O bar do firmware não vira o bar do score
+
+O REV10 calcula pressão em bar a bordo. Esse número fica **fora** do score, pelo
+mesmo motivo que o score que a REV J calculava a bordo ficava: quem sabe qual
+sensor foi instalado e aferido é o cadastro do dispositivo, não o firmware. O
+servidor refaz a conta a partir de `sensor_voltage_v` e da curva cadastrada.
+
+Isso não é cerimônia. Os dois números discordarem é justamente o sinal de que o
+divisor ou a calibração estão errados — e foi assim que o `10k/12k` apareceu.
+
+### Campo ou bancada
+
+O REV10 manda `profile`, que vem `bancada` por padrão. Só `physical` conta como
+telemetria de campo; qualquer outro valor, e a ausência do campo, entram como
+simulado e não abrem alerta na fila de ninguém. A regra é a mesma da REV J, e
+deliberadamente invertida: errar para o lado de "isto é bancada" é reversível,
+deixar dado de mesa passar por campo não é.
+
+Placa real sobre a mesa continua sendo bancada. O que a plataforma precisa saber
+não é se o hardware existe, é se alguém deve ser acionado pelo alerta.
+
+### Pressão: a curva do SEN0257
+
+O sensor deixou de ser indefinido. O DFRobot SEN0257 entrega 0,5–4,5 V para
+0–16 bar, e `/provisionamento` já vem com esses quatro números marcados. É a curva
+do **datasheet**, não uma aferição: enquanto não houver comparação contra um
+manômetro conhecido, o bar é uma conversão plausível. Desmarcar a calibração
+devolve a pressão para fora do score, que era o estado anterior.
+
+---
+
 ## 6. Contrato do endpoint
 
 `POST /api/public/telemetria` — autenticado por token de dispositivo (query `token=`
@@ -420,6 +500,19 @@ estiver nessa faixa.
 ## 10. Onde estão os arquivos
 
 Versionado neste repositório, em `firmware/sam-001-rev-j/`:
+
+Firmware ativo da placa física, em `firmware/sam-001.3-rev10/`:
+
+- `SAM001_REV10/` — sketch modular para Arduino IDE: sensores, CAN J1939, alertas
+  e a camada de rede de dois destinos;
+- `SAM001_CAN_SIM/` — simulador J1939 para Arduino Uno/Nano com MCP2515;
+- `API_PC/` — API Flask e painel local da bancada;
+- `teste_host/` — compila e testa a fila no PC, sem placa (`rodar.sh`);
+- `ALTERACOES_NO_REPOSITORIO.md` — o que mudou em relação ao ZIP entregue;
+- `config.local.h.exemplo` — modelo da configuração local; o `config.local.h` de
+  verdade guarda senha e token e **não é versionado**.
+
+Registro validado da REV J, em `firmware/sam-001-rev-j/`:
 
 - `sketch.ino`, `config.h`, `telemetry_core.hpp`, `libraries.txt` — firmware físico;
 - `config.local.h.exemplo` — modelo da configuração local; o `config.local.h` de
