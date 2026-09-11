@@ -1,0 +1,17 @@
+{
+  "device_id": "SAM-001.3-DEMO",
+  "operator_id": "operador_demo",
+  "equipment_type": "bancada_agricola_demo",
+  "firmware_version": "2.0.0-rev10",
+  "sequence": 1,
+  "uptime_ms": 15000,
+  "timestamp_unix": null,
+  "motor": {"sensor": "MY18E20_1WIRE", "valid": true, "temperature_c": 23.4},
+  "environment": {"sensor": "DHT22_AM2302", "valid": true, "temperature_c": 22.9, "humidity_pct": 54.0},
+  "motion": {"sensor": "MPU6050", "valid": true, "roll_deg": 2.1, "pitch_deg": -1.3, "tilt_deg": 2.1, "vibration_rms_g": 0.012, "impact_peak_g": 0.08, "impact_detected": false},
+  "pressure": {"sensor": "DFROBOT_SEN0257", "valid": true, "sensor_voltage_v": 0.5, "bar": 0.0, "limit_alarm_enabled": false},
+  "can": {"protocol": "J1939_DEMO", "bitrate_kbps": 250, "listen_only": false, "driver_ready": true, "online": true, "recovering": false, "frames_received": 450, "last_source_address": 0, "engine_rpm": 1800.0, "vehicle_speed_kmh": 12.5, "engine_hours": 1234.0, "pto_governor_state": 5, "diagnostics": {"rx_queue_full": 0, "bus_errors": 0, "error_passive": 0, "bus_off": 0, "bus_recovered": 0}},
+  "location": {"enabled": false, "reason": "GPS_ADIADO", "latitude": null, "longitude": null},
+  "alert": {"active": false, "level": "normal", "code": "NONE", "pulse_code": 0, "sensor_fault_mask": 0, "sensor_fault_count": 0},
+  "health": {"all_sensors": true, "wifi_connected": true, "wifi_rssi": -52, "api_configured": true, "api_last_ok": true, "queued_packets": 0, "dropped_packets": 0}
+}

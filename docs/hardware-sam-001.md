@@ -9,6 +9,18 @@ primeiro.
 > da REV J existir. Ela foi removida por estar errada em três pontos (DHT22, GPS e
 > CAN) e não pode ser usada como referência. O que vale é o que está aqui.
 
+> **O firmware da placa física hoje é o REV10**, em `firmware/sam-001.3-rev10/`.
+> A REV J segue versionada como o registro validado de agosto, e a pinagem,
+> a alimentação e os conectores descritos aqui valem para as duas: a PCB é a
+> mesma. O que mudou foi o software de bordo — o REV10 é modular, lê J1939 de
+> verdade, tem fila com backoff e manda o mesmo pacote para o painel local e
+> para a plataforma. O delta em relação ao ZIP entregue está em
+> `firmware/sam-001.3-rev10/ALTERACOES_NO_REPOSITORIO.md`.
+
+> Para a gravação da apresentação, com o GPS dentro de um carro fazendo o papel
+> do trator, o roteiro com os três números que precisam estar certos antes está
+> em `docs/gravacao-apresentacao.md`.
+
 ---
 
 ## 1. O que o SAM-001 é (e o que não é)
@@ -58,7 +70,7 @@ módulo ESP32-DEVKITM-1 oficial de 34 pinos.
 | J1 TEMP     | 3V3    | GPIO4 / TEMP_DATA | GND          | NC           | DS18B20; pull-up 4,7 kΩ  |
 | J2 IMU      | 3V3    | GND               | GPIO21 / SDA | GPIO22 / SCL | MPU6050 externo          |
 | J3 AMBIENTE | 3V3    | GPIO23 / DHT_DATA | GND          | NC           | DHT22; pull-up 10 kΩ     |
-| J4 UART EXP | +5V    | GND               | GPIO32 / TX  | GPIO27 / RX  | **Expansão futura**      |
+| J4 UART EXP | +5V    | GND               | GPIO32 / TX  | GPIO27 / RX  | **GPS NMEA** (lido pela REV10) |
 | J5 PRESSÃO  | +5V    | GND               | PRESS_RAW    | NC           | Divisor 10k/10k + 100 nF |
 | J6 I2C EXP  | 3V3    | GND               | GPIO21 / SDA | GPIO22 / SCL | Expansão I²C             |
 | J7 CAN      | CANH   | CANL              | GND          | —            | Borne 3 vias             |
@@ -114,7 +126,10 @@ DevKit gera os 3,3 V. Não há USB, BOOT nem RESET externos na placa.
 
 **Condicionamento de pressão:** `J5.3 → R11 10 kΩ → PRESS_ADC`, com `R12` 10 kΩ para GND
 (divisor 2:1) e `C5` 100 nF de filtro. Um sensor de 5,0 V nominais chega ao GPIO34 como
-≈ 2,5 V. Sensor de **4–20 mA exige condicionamento diferente** (resistor shunt) — não
+≈ 2,5 V. O valor vem da BOM da placa fabricada, que lista `R9-R12, 10 kohm, 4`; o pacote
+REV10 chegou declarando `10k/(12k+10k)` e foi corrigido, porque 10% de erro sistemático
+em toda leitura de pressão não é detalhe. **Medir R11 no multímetro encerra o assunto** —
+a placa é a única fonte que decide. Sensor de **4–20 mA exige condicionamento diferente** (resistor shunt) — não
 basta ligar em J5.
 
 **Risco declarado pelos próprios autores:** J2/J6 não têm pull-ups I²C adicionais, para
@@ -126,7 +141,8 @@ de integridade de sinal.
 ## 4. O que o firmware REV J realmente envia
 
 Payload **JSON**, via `POST` com `Content-Type: application/json`, a cada 10 s
-(`HTTP_MS`). O destino é `BACKEND_URL` em `config.h`, hoje **vazio**.
+(`HTTP_MS`). O destino é `SAM_BACKEND_URL`, definido em `config.local.h` — fora do
+git. Sem esse arquivo o destino fica vazio e a placa mede sem transmitir.
 
 ```json
 {
@@ -173,7 +189,7 @@ formato do corpo, sem flag nem cabeçalho extra.
 | #   | Assunto      | Como ficou                                                                                                                                                             |
 | --- | ------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | 1   | Formato      | O endpoint detecta o JSON aninhado e o traduz para o contrato interno. Zero mudança no firmware.                                                                       |
-| 2   | Autenticação | O token vai na **querystring do `BACKEND_URL`** gravado no `config.h`. O firmware faz `http.begin(BACKEND_URL)` e a query é preservada — autentica sem alterar código. |
+| 2   | Autenticação | O firmware manda o token em `Authorization: Bearer`, fora da URL, para não deixá-lo no log de acesso. O endpoint também aceita `token=` na querystring, então a URL pronta da tela de provisionamento continua válida. |
 | 3   | GPS          | Sem `lat`/`lon`, a posição usa a sede da fazenda do dispositivo, com `posicao_fallback` e avaliação degradada, com motivo explícito.                                   |
 | 4   | Pressão      | Gravada como veio (ADC, tensão no GPIO, tensão estimada no sensor). Vira bar **só** com a calibração cadastrada no dispositivo; sem ela, fica fora do score.           |
 | 5   | CAN          | Sem RPM/carga/DTC: essas features usam o neutro documentado. Provisionar com `tem_can = false` deixa isso explícito na tela.                                           |
@@ -215,34 +231,156 @@ formato do corpo, sem flag nem cabeçalho extra.
 
 1. Provisione em `/provisionamento` — deixe **GPS e CAN desmarcados** (a REV J não
    tem nenhum dos dois) e marque a calibração de pressão só quando o sensor for
-   escolhido.
-2. Copie a `BACKEND_URL` pronta que a tela gera e cole no `config.h`:
-   `https://<host>/api/public/telemetria?id=<deviceId>&token=<token>`
-3. Preencha `WIFI_SSID` e `WIFI_PASSWORD`.
+   escolhido. A tela mostra o token **uma única vez**.
+2. Crie a configuração local, que o git ignora:
+
+   ```bash
+   cd firmware/sam-001-rev-j
+   cp config.local.h.exemplo config.local.h
+   ```
+
+3. Preencha `SAM_WIFI_SSID`, `SAM_WIFI_PASSWORD`, `SAM_DEVICE_ID` (o mesmo
+   deviceId do provisionamento) e `SAM_DEVICE_TOKEN`. O `SAM_BACKEND_URL` já vem
+   apontado para produção.
 4. Grave e ligue. O primeiro pacote aparece em `/dispositivos`, com a saúde dos três
    sensores e o selo `campo` ou `bancada`.
 
-### Ponto aberto: TLS
+**Por que a senha e o token não ficam em `config.h`.** Aquele arquivo é versionado.
+O token é a credencial que deixa escrever telemetria no lugar do dispositivo, e
+publicá-lo num push é um acidente de um comando só. `config.h` agora só define
+padrões; `config.local.h` sobrepõe o que interessa e está no `.gitignore`.
 
-`postTelemetry()` chama `http.begin(BACKEND_URL)` sem `WiFiClientSecure`. Em HTTPS
-isso pode falhar dependendo da versão do core ESP32 — e o endpoint é HTTPS, com HSTS.
-Se o Serial mostrar `HTTP status: -1`, é isto. A correção é local, três linhas:
+Sem `config.local.h` a placa **compila e liga** — apenas não transmite, e diz isso
+no Serial ao subir. É o comportamento certo para um clone recém-baixado.
 
-```cpp
-#include <WiFiClientSecure.h>
-// ...
-static void postTelemetry(const String &payload) {
-  if (BACKEND_URL[0] == '\0' || WiFi.status() != WL_CONNECTED) return;
-  WiFiClientSecure cliente;
-  cliente.setInsecure();          // o token autentica o dispositivo; o ESP32 não tem
-  HTTPClient http;                // relógio confiável para validar cadeia de certificado
-  if (!http.begin(cliente, BACKEND_URL)) return;
-  // ... resto igual
-}
-```
+### Leitura do LED de comunicação
 
-Deixei como patch documentado em vez de aplicar: mexer no `sketch.ino` invalidaria a
-assinatura SHA-256 da entrega validada, e essa decisão é de quem assina o pacote.
+Ele deixou de significar "Wi-Fi conectado", que era a pergunta errada: rede de pé
+com ingestão recusando parecia sucesso.
+
+| LED COMMS  | Significado                                                    |
+| ---------- | -------------------------------------------------------------- |
+| Apagado    | Sem Wi-Fi.                                                      |
+| Piscando   | O servidor aceitou o último pacote.                             |
+| Aceso fixo | Rede de pé e ingestão recusando. Abra o Serial: o corpo da recusa está lá. |
+
+### TLS: resolvido no firmware
+
+Era ponto aberto e virou código. `postTelemetry()` chamava `http.begin(BACKEND_URL)`
+sem `WiFiClientSecure`, e o endpoint é HTTPS: o `begin()` recusava a URL, o retorno
+era descartado sem log e a placa ficava **muda** — sem pacote e sem erro para olhar.
+
+O que passou a existir:
+
+- `WiFiClientSecure` quando a URL é `https://`, com timeout de 8 s, porque o aperto
+  de mão TLS não cabe nos 3 s que bastavam para HTTP puro;
+- cada desfecho do POST é impresso: aceito, recusado **com o corpo da resposta**
+  (é onde o endpoint explica token inválido ou dispositivo não provisionado), ou
+  falha de rede com o erro traduzido;
+- o token vai em `Authorization: Bearer` em vez da querystring, porque a URL
+  inteira entra no log de acesso do servidor e o cabeçalho não. O endpoint já
+  aceitava as duas formas, então quem colou a URL completa da tela não perde nada.
+
+**`SAM_TLS_INSECURE` vem `1`, e isso é uma escolha, não um descuido.** A conexão é
+cifrada mas não confere a identidade do servidor: protege o token de quem escuta a
+rede, não de quem consegue se passar pelo host. Serve à subida de bancada, e o
+firmware anuncia no Serial no primeiro envio — furo declarado é diferente de furo
+silencioso.
+
+Para campo, ponha `SAM_TLS_INSECURE 0` e cole o certificado raiz da CA em
+`SAM_TLS_ROOT_CA` (o `.exemplo` traz o comando `openssl` que o extrai). Aí o relógio
+passa a importar, porque validar certificado é comparar datas e o ESP32 acorda em
+1970: o firmware sincroniza por NTP e **se recusa a transmitir** enquanto a hora não
+fechar, em vez de deixar o erro parecer defeito do servidor.
+
+### Divergência declarada com o manifesto SHA-256
+
+`validacao/MANIFEST_SHA256.txt` foi assinado sobre a REV J validada, e `sketch.ino`
+e `config.h` não batem mais com ele. É deliberado: a assinatura atesta o que foi
+validado em agosto, não o que está gravado na placa hoje.
+
+| Arquivo      | SHA-256 no manifesto | SHA-256 atual |
+| ------------ | -------------------- | ------------- |
+| `sketch.ino` | `7712a0b9…43a2244`   | `439111e9…3eb9033b` |
+| `config.h`   | `e7328370…5fee8d90af` | `f2ab45a4…2db9ebb` |
+
+`telemetry_core.hpp` **não foi tocado** e segue idêntico ao manifesto
+(`7e87102e…cd88fe11`) — as contas de tensão, inclinação e vibração são exatamente as
+que passaram nos 7/7 testes de núcleo. A mudança ficou toda na camada de rede.
+
+Nada disto foi compilado com o toolchain do ESP32 aqui: `config.h` e a função de
+envio foram compilados isolados, com stubs da API do Arduino, nos três caminhos
+(sem verificação, com verificação e relógio certo, com verificação e relógio em
+1970). Compilar o sketch inteiro exige a placa e o core instalados.
+
+---
+
+## 5.1 Integração REV10 ↔ plataforma
+
+O REV10 fala um JSON próprio, que não se parece com o da REV J em campo nenhum:
+`motor.temperature_c` onde a REV J dizia `temperature.ds18b20_c`, `pressure.bar`
+onde dizia `pressure.adc`. A tradução mora em `src/dominio/rev10.ts`, separada da
+da REV J — juntar as duas faria um emaranhado de `??` onde hoje há duas leituras
+claras.
+
+### A ordem dos detectores não é preferência
+
+`ehPacoteRevJ()` aceita **qualquer** corpo que tenha um objeto `pressure`, e o
+pacote REV10 tem um. Testado depois, o REV10 cairia na tradução da REV J, não
+acharia nenhum campo esperado e seria gravado **vazio**, marcado como degradado.
+Aceito, silencioso e inútil — exatamente o tipo de falha que o resto do projeto
+evita. Por isso o endpoint testa REV10 primeiro, e `bun run verificar` trava essa
+ordem com um caso que afirma, em voz alta, que o detector da REV J engoliria o
+pacote novo.
+
+### Mapeamento
+
+| REV10 | contrato | observação |
+| --- | --- | --- |
+| `device_id` | `id` | mesma chave do provisionamento |
+| `motor.temperature_c` | `tmotor` | |
+| `environment.temperature_c` / `humidity_pct` | `tamb` / `umid` | |
+| `motion.tilt_deg` / `vibration_rms_g` | `incl` / `vibg` | mesma convenção do modelo |
+| `motion.impact_peak_g` | `impacto` | pico separado do RMS, o que a REV J não distinguia |
+| `can.engine_rpm` / `engine_hours` | `rpm` / `hmotor` | |
+| `can.vehicle_speed_kmh` | `vel` | km/h direto, **não** passa pela conversão de nós do GPS |
+| `pressure.sensor_voltage_v` | `pressao` | só depois da curva cadastrada no dispositivo |
+| `health.wifi_rssi` | `rssi` | |
+| `firmware_version` | `fw` | |
+| `alert.level` | `classe` | |
+
+Roll, pitch, estado do PTO e os diagnósticos do barramento não têm coluna própria
+e **não se perdem**: o endpoint guarda o pacote inteiro em `bruto`, sob a chave
+`rev10`. Nenhuma migração foi necessária para receber o REV10.
+
+### O bar do firmware não vira o bar do score
+
+O REV10 calcula pressão em bar a bordo. Esse número fica **fora** do score, pelo
+mesmo motivo que o score que a REV J calculava a bordo ficava: quem sabe qual
+sensor foi instalado e aferido é o cadastro do dispositivo, não o firmware. O
+servidor refaz a conta a partir de `sensor_voltage_v` e da curva cadastrada.
+
+Isso não é cerimônia. Os dois números discordarem é justamente o sinal de que o
+divisor ou a calibração estão errados — e foi assim que o `10k/12k` apareceu.
+
+### Campo ou bancada
+
+O REV10 manda `profile`, que vem `bancada` por padrão. Só `physical` conta como
+telemetria de campo; qualquer outro valor, e a ausência do campo, entram como
+simulado e não abrem alerta na fila de ninguém. A regra é a mesma da REV J, e
+deliberadamente invertida: errar para o lado de "isto é bancada" é reversível,
+deixar dado de mesa passar por campo não é.
+
+Placa real sobre a mesa continua sendo bancada. O que a plataforma precisa saber
+não é se o hardware existe, é se alguém deve ser acionado pelo alerta.
+
+### Pressão: a curva do SEN0257
+
+O sensor deixou de ser indefinido. O DFRobot SEN0257 entrega 0,5–4,5 V para
+0–16 bar, e `/provisionamento` já vem com esses quatro números marcados. É a curva
+do **datasheet**, não uma aferição: enquanto não houver comparação contra um
+manômetro conhecido, o bar é uma conversão plausível. Desmarcar a calibração
+devolve a pressão para fora do score, que era o estado anterior.
 
 ---
 
@@ -367,7 +505,22 @@ estiver nessa faixa.
 
 Versionado neste repositório, em `firmware/sam-001-rev-j/`:
 
+Firmware ativo da placa física, em `firmware/sam-001.3-rev10/`:
+
+- `SAM001_REV10/` — sketch modular para Arduino IDE: sensores, CAN J1939, alertas
+  e a camada de rede de dois destinos;
+- `SAM001_CAN_SIM/` — simulador J1939 para Arduino Uno/Nano com MCP2515;
+- `API_PC/` — API Flask e painel local da bancada;
+- `teste_host/` — compila e testa a fila no PC, sem placa (`rodar.sh`);
+- `ALTERACOES_NO_REPOSITORIO.md` — o que mudou em relação ao ZIP entregue;
+- `config.local.h.exemplo` — modelo da configuração local; o `config.local.h` de
+  verdade guarda senha e token e **não é versionado**.
+
+Registro validado da REV J, em `firmware/sam-001-rev-j/`:
+
 - `sketch.ino`, `config.h`, `telemetry_core.hpp`, `libraries.txt` — firmware físico;
+- `config.local.h.exemplo` — modelo da configuração local; o `config.local.h` de
+  verdade guarda senha e token e **não é versionado**;
 - `wokwi/` — `diagram.json` (15 componentes, 29 conexões), `config.h` e README;
 - `validacao/` — relatório de validação, alterações da REV J, README da entrega,
   manifesto SHA-256, BOM e posições.

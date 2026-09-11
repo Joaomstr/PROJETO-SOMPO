@@ -39,15 +39,21 @@ function Provisionamento() {
   const [apelido, setApelido] = useState("");
   const [firmware, setFirmware] = useState("REV J");
   const [intervalo, setIntervalo] = useState(10);
-  // A SAM-001 REV J não tem GPS (J4 é expansão futura) e não lê a ECU: a CAN dela
-  // transmite quadro próprio. Os padrões refletem o hardware real, não o desejado.
-  const [temGps, setTemGps] = useState(false);
-  const [temCan, setTemCan] = useState(false);
-  const [calibrarPressao, setCalibrarPressao] = useState(false);
+  // A SAM-001.3 com firmware REV10 tem os dois: GPS NMEA em J4 e leitura J1939
+  // pelo SN65HVD230 em J7. Os padrões seguem esse hardware. Desmarque para uma
+  // placa com a REV J, que não lia nenhum dos dois — o que a plataforma usa isto
+  // para distinguir é "a máquina não tem CAN" de "a CAN parou de responder".
+  const [temGps, setTemGps] = useState(true);
+  const [temCan, setTemCan] = useState(true);
+  // Padrões do DFRobot SEN0257, que é o sensor instalado em J5 na SAM-001.3:
+  // saída 0,5–4,5 V para 0–16 bar. Vêm marcados porque o sensor deixou de ser
+  // indefinido — enquanto era, o certo era o contrário, e a pressão ficava fora
+  // do score em vez de virar um número inventado.
+  const [calibrarPressao, setCalibrarPressao] = useState(true);
   const [pVMin, setPVMin] = useState(0.5);
   const [pVMax, setPVMax] = useState(4.5);
   const [pBarMin, setPBarMin] = useState(0);
-  const [pBarMax, setPBarMax] = useState(10);
+  const [pBarMax, setPBarMax] = useState(16);
   const [token, setToken] = useState<string | null>(null);
   const [deviceIdCriado, setDeviceIdCriado] = useState<string | null>(null);
   const [erro, setErro] = useState<string | null>(null);
@@ -94,12 +100,23 @@ function Provisionamento() {
   };
 
   const origem = typeof window !== "undefined" ? window.location.origin : "";
-  // É exatamente esta string que vai em BACKEND_URL no config.h da SAM-001. O token
-  // viaja na querystring porque o firmware REV J não tem como colocá-lo no corpo —
-  // e assim ele não precisa de nenhuma alteração de código para autenticar.
+  // URL com o token embutido. Continua válida — o endpoint aceita `token=` — e é o
+  // que o exemplo de curl usa. Não é mais o que se grava na placa: ver o bloco
+  // abaixo, que separa endereço de credencial.
   const backendUrl =
     token && deviceIdCriado
       ? `${origem}/api/public/telemetria?id=${deviceIdCriado}&token=${token}`
+      : "";
+  // O que se cola em config.local.h, arquivo que o git ignora. O token vai numa
+  // constante própria porque o firmware o manda em `Authorization: Bearer`: a URL
+  // inteira entraria no log de acesso do servidor, o cabeçalho não.
+  const blocoConfigLocal =
+    token && deviceIdCriado
+      ? [
+          `#define SAM_DEVICE_ID    "${deviceIdCriado}"`,
+          `#define SAM_BACKEND_URL  "${origem}/api/public/telemetria"`,
+          `#define SAM_DEVICE_TOKEN "${token}"`,
+        ].join("\n")
       : "";
   const exemploCurl = backendUrl
     ? `curl -X POST "${backendUrl}" \\\n  -H "Content-Type: application/json" \\\n  -d '{"device":"${deviceIdCriado}","profile":"physical","uptime_ms":1000,` +
@@ -228,6 +245,11 @@ function Provisionamento() {
                 />
                 Sensor de pressão escolhido e calibrado
               </label>
+              <p className="mt-1 text-[11px] text-muted-foreground">
+                Padrão do <strong>DFRobot SEN0257</strong>, o sensor de J5: 0,5–4,5 V para 0–16 bar.
+                É a curva do datasheet, não uma aferição — desmarque se quiser a pressão fora do
+                score até conferir contra um manômetro conhecido.
+              </p>
               {calibrarPressao ? (
                 <div className="mt-2 grid grid-cols-2 gap-2 sm:grid-cols-4">
                   <label className="block text-[11px] text-muted-foreground">
@@ -319,24 +341,26 @@ function Provisionamento() {
               </div>
 
               <p className="mt-4 text-xs font-semibold text-muted-foreground">
-                1. Cole isto em <code className="numero">BACKEND_URL</code>, no{" "}
-                <code className="numero">config.h</code> da SAM-001:
+                1. Cole isto em <code className="numero">config.local.h</code>, na pasta{" "}
+                <code className="numero">firmware/sam-001-rev-j/</code>:
               </p>
               <div className="mt-1 flex items-start gap-2">
                 <pre className="numero max-h-24 flex-1 overflow-auto rounded border border-linha bg-background p-2 text-[10.5px] leading-relaxed">
-                  {backendUrl}
+                  {blocoConfigLocal}
                 </pre>
                 <Botao
                   tamanho="sm"
-                  titulo="Copiar BACKEND_URL"
-                  onClick={() => void navigator.clipboard.writeText(backendUrl)}
+                  titulo="Copiar o bloco do config.local.h"
+                  onClick={() => void navigator.clipboard.writeText(blocoConfigLocal)}
                 >
                   <Copy className="size-3.5" aria-hidden />
                 </Botao>
               </div>
               <p className="mt-1.5 text-[11px] text-muted-foreground">
-                O token vai na URL porque o firmware REV J não tem como colocá-lo no corpo do JSON —
-                assim ele autentica sem precisar de nenhuma alteração de código.
+                <code className="numero">config.local.h</code> fica fora do git — o token não pode
+                morar no <code className="numero">config.h</code>, que é versionado. O firmware
+                manda o token em <code className="numero">Authorization: Bearer</code> e não na URL,
+                porque o endereço inteiro entra no log de acesso do servidor.
               </p>
 
               <p className="mt-3 text-xs font-semibold text-muted-foreground">

@@ -2,8 +2,8 @@
  * Verificação do núcleo de domínio — roda com `bun run verificar`.
  *
  * Cobre as duas coisas que não podem quebrar em silêncio:
- *   1. a tradução do payload da SAM-001 REV J (se ela errar, o dado de campo
- *      entra torto no banco e ninguém percebe até o teste físico);
+ *   1. a tradução dos payloads da SAM-001 — REV J e REV10 (se ela errar, o dado
+ *      de campo entra torto no banco e ninguém percebe até o teste físico);
  *   2. a calibração do modelo de risco (se ela errar, o score mente).
  *
  * Sem framework de propósito: o projeto não tem runner configurado, e um
@@ -11,6 +11,7 @@
  * do que instalar infraestrutura de teste.
  */
 import { ehPacoteRevJ, normalizarRevJ, pressaoEmBar, type PacoteRevJ } from "../src/dominio/rev-j";
+import { ehPacoteRev10, normalizarRev10, type PacoteRev10 } from "../src/dominio/rev10";
 import {
   avaliar,
   calcularScoreMecanico,
@@ -215,6 +216,156 @@ ok(
 );
 ok("noisy-or: riscos médios se somam", combinarScores(50, 50) === 75);
 ok("noisy-or: um eixo nunca cancela o outro", combinarScores(80, 60) > 80);
+
+/* ============ SAM-001.3 REV10 ============ */
+
+/** Payload idêntico ao que `network::toJson()` do firmware REV10 monta. */
+const PACOTE_10: PacoteRev10 = {
+  device_id: "SAM-001.3-01",
+  firmware_version: "2.0.0-rev10",
+  profile: "bancada",
+  sequence: 12,
+  uptime_ms: 15000,
+  timestamp_unix: 1788000000,
+  motor: { sensor: "MY18E20_1WIRE", valid: true, temperature_c: 23.4 },
+  environment: { sensor: "DHT22_AM2302", valid: true, temperature_c: 22.9, humidity_pct: 54 },
+  motion: {
+    sensor: "MPU6050",
+    valid: true,
+    roll_deg: 2.1,
+    pitch_deg: -1.3,
+    tilt_deg: 2.1,
+    vibration_rms_g: 0.012,
+    impact_peak_g: 0.08,
+    impact_detected: false,
+  },
+  pressure: { sensor: "DFROBOT_SEN0257", valid: true, sensor_voltage_v: 2.5, bar: 8 },
+  can: { online: true, engine_rpm: 1800, vehicle_speed_kmh: 12.5, engine_hours: 1234 },
+  alert: { active: false, level: "normal", code: "NONE" },
+  health: { wifi_rssi: -52, all_sensors: true },
+};
+
+secao("SAM-001.3 REV10 · reconhecimento do formato");
+ok("reconhece o pacote nativo", ehPacoteRev10(PACOTE_10));
+ok("não confunde com o contrato plano", !ehPacoteRev10({ id: "X", tmotor: "90" }));
+ok("não confunde com o pacote REV J", !ehPacoteRev10(PACOTE));
+ok("não quebra com entrada inválida", !ehPacoteRev10(null) && !ehPacoteRev10("texto"));
+// Esta é a razão de o endpoint testar REV10 ANTES de REV J. O detector da REV J
+// aceita qualquer corpo com um objeto `pressure`, e o REV10 tem um — na ordem
+// errada, o pacote da placa nova entraria pela tradução velha, não acharia campo
+// nenhum e seria gravado vazio. O teste trava a ordem, não só o detector.
+ok("o detector da REV J de fato engoliria o pacote REV10", ehPacoteRevJ(PACOTE_10));
+
+secao("SAM-001.3 REV10 · mapeamento de campos");
+const n10 = normalizarRev10(PACOTE_10, SEM_CAL);
+ok("device_id → id", n10.contrato["id"] === "SAM-001.3-01");
+ok("motor.temperature_c → tmotor", n10.contrato["tmotor"] === "23.4");
+ok("environment.temperature_c → tamb", n10.contrato["tamb"] === "22.9");
+ok("environment.humidity_pct → umid", n10.contrato["umid"] === "54");
+ok("motion.tilt_deg → incl", n10.contrato["incl"] === "2.1");
+ok("motion.vibration_rms_g → vibg", n10.contrato["vibg"] === "0.012");
+ok("motion.impact_peak_g → impacto", n10.contrato["impacto"] === "0.08");
+ok("can.engine_rpm → rpm", n10.contrato["rpm"] === "1800");
+// km/h direto: a velocidade do PGN J1939 não passa pela conversão de nós, que é
+// do pacote de GPS. Trocar os dois daria 23 km/h onde a máquina anda a 12,5.
+ok("can.vehicle_speed_kmh → vel (km/h, não nós)", n10.contrato["vel"] === "12.5");
+ok("can.engine_hours → hmotor", n10.contrato["hmotor"] === "1234");
+ok("health.wifi_rssi → rssi", n10.contrato["rssi"] === "-52");
+ok("firmware_version → fw", n10.contrato["fw"] === "2.0.0-rev10");
+ok("preserva uptime", n10.extras.uptimeMs === 15000);
+
+secao("SAM-001.3 REV10 · honestidade do dado");
+ok("perfil bancada NÃO conta como campo", n10.simulado === true);
+ok(
+  "perfil physical conta como campo",
+  normalizarRev10({ ...PACOTE_10, profile: "physical" }, SEM_CAL).simulado === false,
+);
+// Sem a chave, e não com a chave valendo undefined: `exactOptionalPropertyTypes`
+// distingue os dois, e é a ausência que o firmware antigo produziria.
+const semPerfil: PacoteRev10 = { ...PACOTE_10 };
+delete semPerfil.profile;
+ok("pacote sem perfil cai como bancada", normalizarRev10(semPerfil, SEM_CAL).simulado === true);
+// O firmware manda `bar` calculado a bordo. Ele NÃO pode virar o bar do score:
+// quem sabe qual sensor foi instalado e aferido é o cadastro do dispositivo.
+ok("sem calibração cadastrada, pressão fica fora do score", n10.contrato["pressao"] === undefined);
+ok("o bar calculado a bordo não vaza para o contrato", !Object.values(n10.contrato).includes("8"));
+const com10 = normalizarRev10(PACOTE_10, CAL);
+// 2,5 V num sensor 0,5–4,5 V é a metade da faixa: 5 bar numa curva 0–10.
+ok(
+  "com calibração cadastrada, a tensão vira bar pela curva do servidor",
+  com10.contrato["pressao"] === "5",
+);
+ok(
+  "sensor inválido vira aviso, não zero",
+  normalizarRev10({ ...PACOTE_10, motion: { ...PACOTE_10.motion, valid: false } }, CAL).avisos.some(
+    (a) => a.includes("MPU6050"),
+  ),
+);
+ok(
+  "CAN offline vira aviso",
+  normalizarRev10({ ...PACOTE_10, can: { online: false } }, CAL).avisos.some((a) =>
+    a.includes("CAN offline"),
+  ),
+);
+
+secao("SAM-001.3 REV10 · posição e o gêmeo digital");
+// Sem lat/lon o endpoint marca posicao_fallback, e frota.ts EXCLUI do terreno 3D
+// justamente quem tem esse selo. Entao este bloco nao e sobre um campo a mais:
+// e sobre a maquina aparecer ou nao na cena.
+const COM_FIX: PacoteRev10 = {
+  ...PACOTE_10,
+  location: {
+    enabled: true,
+    fix: true,
+    reason: null,
+    latitude: -22.908333,
+    longitude: -43.175,
+    altitude_m: 12.4,
+    speed_knots: 6.7,
+    course_deg: 84.4,
+    hdop: 0.8,
+    satellites: 9,
+    fix_quality: 1,
+  },
+};
+const nFix = normalizarRev10(COM_FIX, SEM_CAL);
+ok("latitude chega ao contrato", nFix.contrato["lat"] === "-22.908333");
+ok("longitude chega ao contrato", nFix.contrato["lon"] === "-43.175");
+ok("declara fix real", nFix.contrato["fix"] === "1");
+ok("satélites e HDOP acompanham", nFix.contrato["sat"] === "9" && nFix.contrato["hdop"] === "0.8");
+ok("rumo vai como bearing", nFix.contrato["bearing"] === "84.4");
+ok("com fix não há aviso de posição", !nFix.avisos.some((a) => a.includes("GPS sem posição")));
+
+// (0,0) é um ponto real no Atlântico. Se passasse como fix, a máquina apareceria
+// na costa da África em vez de sumir da cena com o motivo à mostra.
+const nZero = normalizarRev10(
+  { ...COM_FIX, location: { ...COM_FIX.location, latitude: 0, longitude: 0 } },
+  SEM_CAL,
+);
+ok("(0,0) não conta como posição", nZero.contrato["lat"] === undefined);
+
+const nSemFix = normalizarRev10(
+  {
+    ...PACOTE_10,
+    location: { enabled: true, fix: false, reason: "AGUARDANDO_PRIMEIRO_FIX", satellites: 0 },
+  },
+  SEM_CAL,
+);
+ok("sem fix não inventa coordenada", nSemFix.contrato["lat"] === undefined);
+ok(
+  "sem fix o motivo do firmware chega ao aviso",
+  nSemFix.avisos.some((a) => a.includes("AGUARDANDO_PRIMEIRO_FIX")),
+);
+ok(
+  "GPS desabilitado também vira aviso",
+  normalizarRev10({ ...PACOTE_10, location: { enabled: false, fix: false } }, SEM_CAL).avisos.some(
+    (a) => a.includes("sem GPS habilitado"),
+  ),
+);
+// A velocidade da ECU e a do GPS convivem: `vel` (km/h) tem precedência no
+// endpoint, `speed` (nós) é o reserva para quando a CAN estiver fora.
+ok("velocidade do GPS vai em nós, separada da CAN", nFix.contrato["speed"] === "6.7");
+ok("velocidade da CAN continua em km/h", nFix.contrato["vel"] === "12.5");
 
 secao("Campo 3D · terreno determinístico");
 ok("mesma coordenada devolve sempre a mesma altura", alturaEm(37, -12) === alturaEm(37, -12));

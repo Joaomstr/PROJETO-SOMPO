@@ -1,0 +1,54 @@
+#pragma once
+
+// ============ MODELO - COPIE PARA config.local.h ============
+//
+//   cp config.local.h.exemplo config.local.h
+//
+// `config.local.h` e ignorado pelo git. E la que ficam a senha do Wi-Fi e o
+// token do dispositivo; este arquivo aqui e so a forma, sem valor nenhum real.
+// Defina so o que quiser mudar - o resto vem dos padroes de `config.h`.
+
+// ---- Rede ----
+// O ESP32 so fala 2,4 GHz. Roteador em 5 GHz com o mesmo nome nao conecta, e o
+// sintoma e indistinguivel de senha errada.
+#define SAM_WIFI_SSID "nome-da-rede"
+#define SAM_WIFI_PASSWORD "senha-da-rede"
+
+// ---- Identidade e ingestao ----
+// O deviceId precisa ser o MESMO cadastrado em /provisionamento. Nao e um nome
+// livre: e a chave que liga o pacote ao equipamento e a fazenda.
+#define SAM_DEVICE_ID "TRATOR-0001"
+
+// Endereco limpo, sem token. O token vai no cabecalho (abaixo) e por isso nao
+// aparece no log de acesso do servidor.
+#define SAM_BACKEND_URL "https://projeto-sompo.vercel.app/api/public/telemetria"
+
+// Token que /provisionamento mostrou uma unica vez. Comeca com `agr_`.
+#define SAM_DEVICE_TOKEN "agr_COLE_O_TOKEN_AQUI"
+
+// ALTERNATIVA: se preferir colar a URL inteira que a tela gera, cole aqui e
+// deixe SAM_DEVICE_TOKEN vazio. O endpoint aceita o token pela querystring
+// tambem - so e a forma que deixa rastro no log.
+// #define SAM_BACKEND_URL "https://projeto-sompo.vercel.app/api/public/telemetria?id=TRATOR-0001&token=agr_..."
+
+// ---- TLS ----
+/*
+ * Por padrao a conexao e cifrada mas NAO confere a identidade do servidor.
+ * Para passar a conferir, descomente as duas definicoes do fim deste bloco.
+ * Exige o certificado raiz da CA que assina o host. Para extrai-lo, na SUA
+ * maquina (nao dentro de um ambiente com proxy, que devolve outro certificado):
+ *
+ *   openssl s_client -showcerts -connect projeto-sompo.vercel.app:443 -servername projeto-sompo.vercel.app </dev/null
+ *
+ * Pegue o ULTIMO bloco BEGIN/END CERTIFICATE da saida, que e a raiz, e cole no
+ * lugar do miolo abaixo - uma linha por linha do PEM, cada uma terminando em
+ * \n" e com a barra de continuacao. Com a verificacao ligada o firmware
+ * sincroniza o relogio por NTP antes do primeiro envio, porque validar
+ * certificado e comparar datas.
+ *
+ * #define SAM_TLS_INSECURE 0
+ * #define SAM_TLS_ROOT_CA \
+ *   "-----BEGIN CERTIFICATE-----\n" \
+ *   "MIIF...\n" \
+ *   "-----END CERTIFICATE-----\n"
+ */

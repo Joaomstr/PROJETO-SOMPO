@@ -1,0 +1,65 @@
+#pragma once
+
+// ============ MODELO - COPIE PARA config.local.h ============
+//
+//   cp config.local.h.exemplo config.local.h
+//
+// config.local.h e ignorado pelo git. E la que ficam a senha do Wi-Fi e o token
+// do dispositivo; este arquivo e so a forma, sem valor real nenhum. Defina so o
+// que quiser mudar - o resto vem dos padroes de config.h.
+
+// ---- Rede ----
+// O ESP32 so fala 2,4 GHz. Roteador em 5 GHz com o mesmo nome nao conecta, e o
+// sintoma e indistinguivel de senha errada.
+#define SAM_WIFI_SSID "nome-da-rede"
+#define SAM_WIFI_PASSWORD "senha-da-rede"
+
+// ---- Identidade ----
+// Precisa ser o MESMO deviceId cadastrado em /provisionamento na plataforma.
+// Nao e um nome livre: e a chave que liga o pacote ao equipamento e a fazenda.
+#define SAM_DEVICE_ID "SAM-001.3-01"
+
+// CAMPO OU BANCADA. Deixe "bancada" enquanto a placa estiver sobre a mesa: o
+// pacote entra na plataforma marcado como simulado e nao abre alerta na fila de
+// ninguem. Troque para "physical" so quando a placa estiver instalada na maquina
+// e o alerta dela dever acionar alguem de verdade.
+#define SAM_PROFILE "bancada"
+
+// ---- Destino 1: painel local (HTTP) ----
+// IPv4 da maquina que roda API_PC/app.py. Nao use localhost: quem resolve esse
+// nome e o ESP32, nao o seu computador. Deixe vazio para nao usar o painel local.
+#define SAM_API_URL "http://192.168.1.50:5000/telemetry"
+// Opcional, igual a variavel de ambiente SAM_API_KEY do servidor Flask.
+// #define SAM_API_KEY ""
+
+// ---- Destino 2: plataforma (HTTPS) ----
+// O mesmo pacote vai para os dois. Deixe vazio para nao usar a plataforma.
+#define SAM_PLATFORM_URL "https://projeto-sompo.vercel.app/api/public/telemetria"
+// Token que /provisionamento mostrou uma unica vez. Comeca com "agr_".
+#define SAM_PLATFORM_TOKEN "agr_COLE_O_TOKEN_AQUI"
+
+// ---- TLS ----
+/*
+ * Por padrao a conexao com a plataforma e cifrada mas NAO confere a identidade
+ * do servidor. Para passar a conferir, descomente as duas definicoes do fim
+ * deste bloco. Exige o certificado raiz da CA que assina o host. Para extrai-lo,
+ * na SUA maquina (nao dentro de um ambiente com proxy, que devolve outro
+ * certificado):
+ *
+ *   openssl s_client -showcerts -connect projeto-sompo.vercel.app:443 -servername projeto-sompo.vercel.app </dev/null
+ *
+ * Pegue o ULTIMO bloco BEGIN/END CERTIFICATE da saida, que e a raiz, e cole no
+ * lugar do miolo abaixo. Com a verificacao ligada o firmware espera o NTP fechar
+ * o relogio antes de transmitir, porque validar certificado e comparar datas.
+ *
+ * #define SAM_TLS_INSECURE 0
+ * #define SAM_TLS_ROOT_CA \
+ *   "-----BEGIN CERTIFICATE-----\n" \
+ *   "MIIF...\n" \
+ *   "-----END CERTIFICATE-----\n"
+ */
+
+// ---- CAN ----
+// false para o SAM dar ACK na bancada de dois nos (SAM + simulador MCP2515).
+// Numa rede real ja ativa, use true e valide bitrate e IDs antes de conectar.
+// #define SAM_CAN_LISTEN_ONLY false
