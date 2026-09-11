@@ -43,23 +43,13 @@ const CHAVE_STORAGE = "sompo.acesso.local.v1";
 const ITERACOES = 150000;
 
 /**
- * Credencial padrão de fábrica: usuário `admin`, senha `admin`.
- *
- * ATENÇÃO — e agora vale mais do que antes: esta é uma credencial adivinhável
- * num site público (https://projeto-sompo.vercel.app). Trate o portal como
- * ABERTO a qualquer visitante. O que segura o estrago é o alcance do acesso
- * local, descrito no topo deste arquivo: ele destrava a navegação e nada mais.
- * Toda `serverFn` continua exigindo JWT do Supabase e papel de admin conferido
- * no banco, então ninguém escreve na base por esta porta.
- *
- * Foi uma escolha deliberada de operação, para a demonstração ser direta. Para
- * fechar de novo, troque por VITE_ACESSO_LOCAL_EMAIL / VITE_ACESSO_LOCAL_HASH
- * na Vercel (gere o hash com `bun run scripts/gerar-hash.ts`) — mas veja a
- * ressalva sobre bundle na função `credencialAtual`.
+ * NÃO existe mais credencial de fábrica. Houve uma (`admin`/`admin`), como
+ * escolha de operação para a demonstração ser direta — e era uma credencial
+ * adivinhável num site público. Hoje o acesso local só existe se alguém o
+ * definir: pela tela /acesso-local (vale neste navegador) ou pelas variáveis
+ * VITE_ACESSO_LOCAL_EMAIL / VITE_ACESSO_LOCAL_HASH na Vercel. Sem nenhuma das
+ * duas, a única porta é o login real do Supabase.
  */
-const USUARIO_PADRAO = "admin";
-const HASH_PADRAO =
-  "pbkdf2$150000$omoFyaJRwpqzUDPqv5Xf+Q==$JKCTzaUSmKlLANFKfiOVJ2KODZcr91IC+C8G6j6uq4w=";
 
 export interface CredencialLocal {
   /**
@@ -70,8 +60,9 @@ export interface CredencialLocal {
   email: string;
   /** Formato: pbkdf2$<iteracoes>$<saltBase64>$<hashBase64>. Senha em texto puro nunca é gravada. */
   hash: string;
-  /** De onde veio a credencial em uso — mostrado na tela para não haver dúvida. */
-  origem: "localStorage" | "variavel-de-ambiente" | "padrao";
+  /** De onde veio a credencial em uso — mostrado na tela para não haver dúvida.
+   *  `desativado` = nenhuma definida: o acesso local não aceita ninguém. */
+  origem: "localStorage" | "variavel-de-ambiente" | "desativado";
   alteradaEm?: string;
 }
 
@@ -150,8 +141,8 @@ export async function conferirSenha(senha: string, hashArmazenado: string): Prom
 
 /**
  * Precedência: o que o usuário salvou neste navegador vence a variável de
- * ambiente, que vence o padrão de fábrica. Assim uma troca feita na tela tem
- * efeito imediato, sem depender de redeploy.
+ * ambiente. Sem nenhuma das duas, o acesso local está desativado. Assim uma
+ * troca feita na tela tem efeito imediato, sem depender de redeploy.
  */
 export function credencialAtual(): CredencialLocal {
   if (typeof localStorage !== "undefined") {
@@ -179,12 +170,12 @@ export function credencialAtual(): CredencialLocal {
     return { email: emailEnv, hash: hashEnv, origem: "variavel-de-ambiente" };
   }
 
-  return { email: USUARIO_PADRAO, hash: HASH_PADRAO, origem: "padrao" };
+  return { email: "", hash: "", origem: "desativado" };
 }
 
-/** true quando ainda estamos na credencial de fábrica — a tela avisa o usuário. */
-export function usandoCredencialPadrao(): boolean {
-  return credencialAtual().origem === "padrao";
+/** Há alguma credencial local definida (navegador ou variável de ambiente)? */
+export function acessoLocalAtivo(): boolean {
+  return credencialAtual().origem !== "desativado";
 }
 
 export async function salvarCredencial(email: string, senhaNova: string): Promise<CredencialLocal> {
@@ -200,14 +191,15 @@ export async function salvarCredencial(email: string, senhaNova: string): Promis
   return credencial;
 }
 
-/** Volta para a variável de ambiente (ou o padrão de fábrica), descartando a troca local. */
+/** Volta para a variável de ambiente (ou a nada), descartando a troca local. */
 export function restaurarCredencial() {
   if (typeof localStorage !== "undefined") localStorage.removeItem(CHAVE_STORAGE);
 }
 
-/** Confere e-mail + senha contra a credencial em uso. */
+/** Confere e-mail + senha contra a credencial em uso. Desativado = ninguém entra por aqui. */
 export async function autenticarLocalmente(email: string, senha: string): Promise<boolean> {
   const atual = credencialAtual();
+  if (atual.origem === "desativado" || !atual.email) return false;
   if (email.trim().toLowerCase() !== atual.email.trim().toLowerCase()) return false;
   return conferirSenha(senha, atual.hash);
 }
