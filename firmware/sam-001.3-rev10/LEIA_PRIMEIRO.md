@@ -12,12 +12,21 @@ Este pacote contém três programas separados:
 2. No Gerenciador de Placas, instale **esp32 by Espressif Systems**.
 3. No Gerenciador de Bibliotecas, instale as bibliotecas listadas em `BIBLIOTECAS.md`.
 4. Abra somente `SAM001_REV10/SAM001_REV10.ino`. As outras abas `.cpp` e `.h` serão abertas e compiladas automaticamente.
-5. Abra a aba `config.h` e edite apenas `WIFI_SSID`, `WIFI_PASSWORD` e `API_URL`.
+5. **Não edite `config.h`.** Ele é versionado e só define padrões. Copie
+   `config.local.h.exemplo` para `config.local.h` (o git ignora esse arquivo) e
+   preencha lá a rede, o deviceId, o token e os destinos. Senha de Wi-Fi e token
+   não podem viver num arquivo versionado.
 6. Selecione **ESP32 Dev Module** e clique primeiro em **Verificar**.
 7. Depois de resolver a ligação segura de gravação, selecione a porta correta e clique em **Carregar**.
 8. Abra o Monitor Serial em **115200 baud**.
 
-O firmware inicia mesmo com Wi-Fi e API vazios; nesse caso, sensores, LEDs, buzzer, Serial e CAN continuam funcionando localmente.
+O firmware inicia mesmo sem `config.local.h`: sensores, LEDs, buzzer, Serial, CAN
+e GPS continuam funcionando, e ele avisa no Serial que não vai transmitir.
+
+**Há dois destinos, não um.** `SAM_API_URL` é o painel Flask local (HTTP) e
+`SAM_PLATFORM_URL` é a plataforma na Vercel (HTTPS). O mesmo pacote vai para os
+dois, cada um com sua própria fila de pendência, então um fora do ar não duplica
+pacote no outro. Qualquer um dos dois pode ficar vazio.
 
 ## 2. Pinagem fixa da PCB fabricada
 
@@ -30,9 +39,11 @@ O firmware inicia mesmo com Wi-Fi e API vazios; nesse caso, sensores, LEDs, buzz
 | CAN TX / RX | 19 / 18 |
 | Buzzer | 25 |
 | LEDs controlados | 13, 14, 26 e 33 |
-| J4 reservado | TX 32 / RX 27 |
+| J4 — GPS NMEA | TX 32 / RX 27 |
 
-Não altere esses GPIOs para tentar corrigir falhas de montagem. O GPS permanece adiado e J4 não é usado para gravar a ESP32.
+Não altere esses GPIOs para tentar corrigir falhas de montagem. J4 passou a ser
+lido pelo firmware: é a UART do GPS, e é ela que põe a máquina no lugar certo do
+gêmeo digital. J4 continua **não** sendo usado para gravar a ESP32.
 
 ## 3. Segurança de alimentação durante a gravação
 
@@ -47,7 +58,8 @@ No Windows, abra `API_PC` e execute `iniciar_api_windows.bat`. Depois acesse:
 
 `http://127.0.0.1:5000`
 
-O ESP32 e o computador precisam estar na mesma rede. Em `config.h`, `API_URL` deve usar o IPv4 do computador, por exemplo:
+O ESP32 e o computador precisam estar na mesma rede. Em `config.local.h`,
+`SAM_API_URL` deve usar o IPv4 do computador, por exemplo:
 
 `http://192.168.1.50:5000/telemetry`
 
