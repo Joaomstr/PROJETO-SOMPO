@@ -14,7 +14,6 @@ import {
   Radar,
   ScrollText,
   Settings,
-  ShieldCheck,
   Tractor,
   Users,
   Wrench,
@@ -181,12 +180,13 @@ export function Shell({ children }: { children: ReactNode }) {
   return (
     <div className="flex min-h-screen flex-col bg-background">
       {/* ---- barra de aplicativo ---- */}
-      <header className="flex h-12 items-center gap-3 border-b border-linha bg-painel px-4">
-        <Link to="/painel" className="flex items-center gap-2" title="Ir para a visão geral">
-          <ShieldCheck className="size-5 text-primary" aria-hidden />
+      <header className="flex h-12 items-center gap-3 border-b border-t-[3px] border-linha border-t-primary bg-painel px-4">
+        <Link to="/painel" className="flex items-center gap-2.5" title="Ir para a visão geral">
+          <img src="/marca/sompo-logo.svg" alt="Sompo" className="h-5 w-auto" />
+          <span className="hidden h-4 w-px bg-linha sm:block" aria-hidden />
           <span className="text-sm font-semibold tracking-tight">Agro Risco</span>
-          <span className="hidden text-[10px] font-medium uppercase tracking-widest text-muted-foreground sm:inline">
-            ERP de prevenção
+          <span className="hidden text-[10px] font-medium uppercase tracking-widest text-muted-foreground md:inline">
+            prevenção de perdas
           </span>
         </Link>
 
@@ -331,7 +331,7 @@ export function Shell({ children }: { children: ReactNode }) {
 
       {/* ---- barra de status ---- */}
       <footer className="flex flex-wrap items-center gap-x-4 gap-y-1 border-t border-linha bg-painel px-4 py-1.5 text-[11px] text-muted-foreground">
-        <span>Agro Risco ERP · prevenção de perdas em frota segurada</span>
+        <span>Sompo Seguros · Agro Risco · prevenção de perdas em frota segurada</span>
         <span className="numero">{estado.estados.length} máquina(s)</span>
         {estado.carregando && <span>sincronizando…</span>}
         {comSimulado && <span className="selo selo-simulado">telemetria simulada em uso</span>}

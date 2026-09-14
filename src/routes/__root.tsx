@@ -80,7 +80,7 @@ export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()(
     meta: [
       { charSet: "utf-8" },
       { name: "viewport", content: "width=device-width, initial-scale=1" },
-      { title: "Agro Risco · Plataforma de risco para equipamentos agrícolas" },
+      { title: "Agro Risco · Sompo Seguros — risco em equipamentos agrícolas" },
       {
         name: "description",
         content:
