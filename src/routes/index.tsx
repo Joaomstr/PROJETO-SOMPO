@@ -1,6 +1,6 @@
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { useEffect, useState, type FormEvent } from "react";
-import { ShieldCheck, ArrowRight, Loader2, FlaskConical } from "lucide-react";
+import { ArrowRight, Loader2, FlaskConical } from "lucide-react";
 import { useEstado, useMotor } from "@/app/estado";
 import { meuPerfil } from "@/lib/admin.functions";
 import { supabase } from "@/integrations/supabase/client";
@@ -11,13 +11,13 @@ import type { Perfil, Usuario } from "@/dominio/tipos";
 export const Route = createFileRoute("/")({
   head: () => ({
     meta: [
-      { title: "Entrar · Agro Risco | Farm Guardian AI" },
+      { title: "Entrar · Agro Risco · Sompo Seguros" },
       {
         name: "description",
         content:
           "Acesso administrativo único da plataforma de gestão de risco de equipamentos agrícolas segurados.",
       },
-      { property: "og:title", content: "Entrar · Agro Risco | Farm Guardian AI" },
+      { property: "og:title", content: "Entrar · Agro Risco · Sompo Seguros" },
       {
         property: "og:description",
         content:
@@ -138,8 +138,9 @@ function Login() {
   return (
     <div className="grid min-h-screen grid-cols-1 lg:grid-cols-2">
       <section className="hidden flex-col justify-between border-r border-linha bg-painel p-10 lg:flex">
-        <div className="flex items-center gap-2">
-          <ShieldCheck className="size-6 text-primary" aria-hidden />
+        <div className="flex items-center gap-3">
+          <img src="/marca/sompo-logo.svg" alt="Sompo" className="h-9 w-auto" />
+          <span className="h-6 w-px bg-linha" aria-hidden />
           <span className="text-sm font-semibold">Agro Risco · Farm Guardian AI</span>
         </div>
         <div className="max-w-lg">
@@ -168,6 +169,7 @@ function Login() {
 
       <section className="flex items-center justify-center p-6" id="conteudo">
         <div className="w-full max-w-md">
+          <img src="/marca/sompo-logo.svg" alt="Sompo" className="mb-5 h-8 w-auto lg:hidden" />
           <h2 className="text-xl font-semibold">Acesso administrativo</h2>
           <p className="mt-1 text-xs text-muted-foreground">
             Login único, real, autenticado via Supabase Auth. Não há cadastro público — credenciais
