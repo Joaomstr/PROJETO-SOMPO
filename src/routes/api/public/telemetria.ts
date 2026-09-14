@@ -61,6 +61,29 @@ export const Route = createFileRoute("/api/public/telemetria")({
           servico: "agro-risco-ingestao-telemetria",
           versao: "2.1.0",
           formatos: {
+            "sam-telemetry-1.0": {
+              descricao:
+                "Schema declarado da SAM-001.3 REV11, reconhecido pelo campo schema_version. " +
+                "Testado ANTES dos demais: o detector da REV10 casa com este pacote e leria " +
+                "tudo menos a posição, porque aqui o fix se chama location.fix_valid.",
+              uso: "POST application/json com Authorization: Bearer <token do dispositivo>",
+              cabecalhos: {
+                "X-Device-ID": "conferido contra device_id do corpo; divergência devolve 403",
+                "X-SAM-Profile": "conferido contra profile do corpo; divergência devolve 403",
+              },
+              idempotencia:
+                "(device_id, boot_id, sequence). Pacote repetido devolve 200 com duplicate:true. " +
+                "Nunca 409: o firmware só tira da fila com 2xx.",
+              respostas: {
+                "202": "pacote novo, já gravado no banco",
+                "200": "pacote repetido, nada foi gravado de novo",
+                "401": "sem token",
+                "403": "token errado, ou cabeçalho divergindo do corpo",
+                "404": "dispositivo não provisionado",
+                "415": "Content-Type não suportado",
+                "503": "não foi possível gravar; reenvie",
+              },
+            },
             "sam-001.3-rev10": {
               descricao:
                 "JSON nativo do firmware SAM-001.3 REV10, reconhecido automaticamente pelo corpo. " +
@@ -209,10 +232,20 @@ export const Route = createFileRoute("/api/public/telemetria")({
             pacoteRevJ?.device?.trim();
           const tokenHeader = request.headers.get("authorization")?.replace(/^Bearer\s+/i, "");
           const token = pega("token") ?? tokenHeader;
-          if (!deviceId || !token) {
+          // Credencial ausente e identidade ausente são coisas diferentes, e os
+          // códigos também: 401 diz "autentique-se", 400 diz "o pacote está
+          // incompleto". Juntar os dois num 400 fazia o firmware tratar falta de
+          // token como erro de formato, que é o diagnóstico errado.
+          if (!token) {
+            return json(401, {
+              ok: false,
+              erro: "Autenticação ausente: informe o token do dispositivo em Authorization: Bearer.",
+            });
+          }
+          if (!deviceId) {
             return json(400, {
               ok: false,
-              erro: "Parâmetros obrigatórios ausentes: id (deviceId) e token.",
+              erro: "Parâmetro obrigatório ausente: id (deviceId).",
               dica:
                 pacoteRev11 || pacoteRev10 || pacoteRevJ
                   ? "Pacote SAM-001 reconhecido, mas sem token. Grave o token do dispositivo em " +
@@ -229,10 +262,14 @@ export const Route = createFileRoute("/api/public/telemetria")({
             .select("*")
             .eq("device_id", deviceId)
             .maybeSingle();
+          // 404 para dispositivo não provisionado e 403 para token errado, como
+          // pede o contrato da equipe da placa. Os dois já se distinguiam pela
+          // mensagem, então separar os códigos não revela nada novo e dá ao
+          // firmware um diagnóstico melhor: 404 é "provisione", 403 é "regrave".
           if (!disp || !disp.ativo)
-            return json(401, { ok: false, erro: "Dispositivo desconhecido ou inativo." });
+            return json(404, { ok: false, erro: "Dispositivo desconhecido ou inativo." });
           if ((await hashToken(token)) !== disp.token_hash) {
-            return json(401, { ok: false, erro: "Token inválido para este dispositivo." });
+            return json(403, { ok: false, erro: "Token inválido para este dispositivo." });
           }
 
           // COERÊNCIA ENTRE CABEÇALHO E CORPO. A REV11 manda a identidade duas
