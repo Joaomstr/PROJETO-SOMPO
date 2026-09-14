@@ -12,6 +12,10 @@
  */
 import { ehPacoteRevJ, normalizarRevJ, pressaoEmBar, type PacoteRevJ } from "../src/dominio/rev-j";
 import { ehPacoteRev10, normalizarRev10, type PacoteRev10 } from "../src/dominio/rev10";
+import { ehPacoteRev11, normalizarRev11, type PacoteRev11 } from "../src/dominio/rev11";
+import { readFileSync } from "node:fs";
+import { fileURLToPath } from "node:url";
+import { dirname, join } from "node:path";
 import {
   avaliar,
   calcularScoreMecanico,
@@ -366,6 +370,147 @@ ok(
 // endpoint, `speed` (nós) é o reserva para quando a CAN estiver fora.
 ok("velocidade do GPS vai em nós, separada da CAN", nFix.contrato["speed"] === "6.7");
 ok("velocidade da CAN continua em km/h", nFix.contrato["vel"] === "12.5");
+
+/* ============ SAM-001.3 REV11 · schema sam-telemetry-1.0 ============ */
+
+// Fixture REAL: o exemplo canonico que acompanha o firmware RC2, 2769 bytes,
+// exatamente o tamanho que a equipe da placa declara transmitir. Testar contra
+// um pacote inventado por mim nao provaria nada sobre o que a placa manda.
+const AQUI = dirname(fileURLToPath(import.meta.url));
+const PACOTE_11 = JSON.parse(
+  readFileSync(join(AQUI, "fixtures", "sam-telemetry-1.0.json"), "utf8"),
+) as PacoteRev11;
+
+secao("SAM-001.3 REV11 · reconhecimento do formato");
+ok("reconhece pelo schema_version", ehPacoteRev11(PACOTE_11));
+ok(
+  "recusa schema desconhecido",
+  !ehPacoteRev11({ ...PACOTE_11, schema_version: "sam-telemetry-9.9" }),
+);
+ok("recusa pacote sem schema", !ehPacoteRev11(PACOTE_10) && !ehPacoteRev11(PACOTE));
+ok("nao quebra com entrada invalida", !ehPacoteRev11(null) && !ehPacoteRev11("texto"));
+// A razao de o endpoint testar REV11 ANTES de REV10. O detector da REV10 casa com
+// este pacote (tem device_id e os blocos motor/environment/motion), e na ordem
+// errada o pacote seria ACEITO com a posicao perdida — `fix` nao existe mais,
+// virou `fix_valid`. Falha que nao aparece em log nenhum, so na cena 3D vazia.
+ok("o detector da REV10 de fato engoliria o pacote REV11", ehPacoteRev10(PACOTE_11 as never));
+ok(
+  "e, se engolisse, perderia a POSICAO",
+  normalizarRev10(PACOTE_11 as never, SEM_CAL).contrato["lat"] === undefined,
+);
+
+secao("SAM-001.3 REV11 · mapeamento de campos");
+const n11 = normalizarRev11(PACOTE_11, SEM_CAL);
+ok("device_id → id", n11.contrato["id"] === "SAM-001.3-DEMO");
+ok("motor.temperature_c → tmotor", n11.contrato["tmotor"] !== undefined);
+ok("environment.humidity_pct → umid", n11.contrato["umid"] !== undefined);
+ok("motion.tilt_deg → incl", n11.contrato["incl"] !== undefined);
+ok("network.wifi_rssi → rssi", n11.contrato["rssi"] === "-52");
+ok("firmware_version → fw", String(n11.contrato["fw"]).includes("rev11"));
+ok("boot_id extraido para a idempotencia", n11.identidade.bootId === "A1B2C3D4");
+ok("sequence extraido para a idempotencia", n11.identidade.sequencia === 1);
+ok("perfil physical conta como campo", n11.simulado === false);
+
+secao("SAM-001.3 REV11 · posicao vem de fix_valid");
+ok("com fix_valid a latitude chega", n11.contrato["lat"] !== undefined);
+ok("com fix_valid a longitude chega", n11.contrato["lon"] !== undefined);
+ok("declara fix real", n11.contrato["fix"] === "1");
+const semFix11 = normalizarRev11(
+  { ...PACOTE_11, location: { enabled: true, receiver_online: true, fix_valid: false } },
+  SEM_CAL,
+);
+ok("sem fix nao inventa coordenada", semFix11.contrato["lat"] === undefined);
+ok(
+  "sem fix o pacote continua valido, so avisa",
+  semFix11.avisos.some((a) => a.includes("sem fix")),
+);
+ok(
+  "receptor mudo tem aviso proprio",
+  normalizarRev11(
+    { ...PACOTE_11, location: { enabled: true, receiver_online: false, fix_valid: false } },
+    SEM_CAL,
+  ).avisos.some((a) => a.includes("sem comunicação")),
+);
+ok(
+  "(0,0) nao conta como posicao",
+  normalizarRev11(
+    {
+      ...PACOTE_11,
+      location: { ...PACOTE_11.location, fix_valid: true, latitude: 0, longitude: 0 },
+    },
+    SEM_CAL,
+  ).contrato["lat"] === undefined,
+);
+
+secao("SAM-001.3 REV11 · tolerancia exigida pelo contrato");
+// Sensor invalido NAO pode derrubar o pacote: o resto das medicoes continua valendo.
+const tudoNulo = normalizarRev11(
+  {
+    schema_version: "sam-telemetry-1.0",
+    device_id: "SAM-001.3-01",
+    profile: "physical",
+    boot_id: "9DB2C9A8",
+    sequence: 77,
+    timestamp_unix: null,
+    motor: { valid: false, temperature_c: null },
+    environment: { valid: false, temperature_c: null, humidity_pct: null },
+    motion: { valid: false, tilt_deg: null },
+    pressure: { valid: false, adc_voltage_v: null, sensor_voltage_v: null, bar: null },
+    location: { enabled: true, receiver_online: false, fix_valid: false, latitude: null },
+    can: { online: false, engine_rpm: null },
+    network: { wifi_rssi: null },
+  },
+  CAL,
+);
+ok("pacote com tudo nulo continua sendo pacote", tudoNulo.identidade.sequencia === 77);
+ok("null nao vira zero", tudoNulo.contrato["tmotor"] === undefined);
+ok("timestamp_unix null e aceito", tudoNulo.contrato["timestamp"] === undefined);
+// Tensao numerica com valid:false e leitura FORA DA FAIXA, nao ausencia de leitura.
+const pressaoInvalida = normalizarRev11(
+  {
+    ...PACOTE_11,
+    pressure: { valid: false, adc_voltage_v: 0.142, sensor_voltage_v: 0.312, bar: null },
+  },
+  CAL,
+);
+ok(
+  "pressao invalida com tensoes numericas nao derruba o pacote",
+  pressaoInvalida.contrato["id"] !== undefined,
+);
+ok("mas a pressao fica fora do score", pressaoInvalida.contrato["pressao"] === undefined);
+ok("e a tensao crua e preservada", pressaoInvalida.extras.pressaoGpioV === 0.142);
+// O RC2 tem erro de nomenclatura: manda MY18E20_1WIRE onde o sensor e DS18B20.
+ok(
+  "aceita MY18E20_1WIRE e DS18B20_1WIRE sem distincao",
+  normalizarRev11(
+    { ...PACOTE_11, motor: { sensor: "DS18B20_1WIRE", valid: true, temperature_c: 26.5 } },
+    SEM_CAL,
+  ).contrato["tmotor"] === "26.5",
+);
+// Campos extras de diagnostico nao podem derrubar nada.
+ok(
+  "campos adicionais sao ignorados, nao rejeitados",
+  normalizarRev11(
+    {
+      ...PACOTE_11,
+      health: { inventado: true },
+      network: { wifi_rssi: -41, coisa_nova: 1 },
+    } as never,
+    SEM_CAL,
+  ).contrato["rssi"] === "-41",
+);
+// A velocidade da ECU manda; a do GPS e reserva.
+ok(
+  "velocidade da CAN tem precedencia sobre a do GPS",
+  normalizarRev11(
+    {
+      ...PACOTE_11,
+      can: { online: true, vehicle_speed_kmh: 12.5 },
+      location: { ...PACOTE_11.location, fix_valid: true, speed_kmh: 99 },
+    },
+    SEM_CAL,
+  ).contrato["vel"] === "12.5",
+);
 
 secao("Campo 3D · terreno determinístico");
 ok("mesma coordenada devolve sempre a mesma altura", alturaEm(37, -12) === alturaEm(37, -12));

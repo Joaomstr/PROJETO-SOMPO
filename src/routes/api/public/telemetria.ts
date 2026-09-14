@@ -25,6 +25,7 @@ import { climaComCache } from "@/dominio/ambiente.functions";
 import { hashToken } from "@/lib/admin.functions";
 import { ehPacoteRevJ, normalizarRevJ, type PacoteRevJ } from "@/dominio/rev-j";
 import { ehPacoteRev10, normalizarRev10, type PacoteRev10 } from "@/dominio/rev10";
+import { ehPacoteRev11, normalizarRev11, type PacoteRev11 } from "@/dominio/rev11";
 import type { Features, FeaturesMecanicas, FonteAmbiental, Politicas } from "@/dominio/tipos";
 
 const POLITICAS_FALLBACK: Politicas = {
@@ -126,11 +127,32 @@ export const Route = createFileRoute("/api/public/telemetria")({
           const url = new URL(request.url);
           const q = url.searchParams;
           let corpo: Record<string, string> = {};
+          /** Payload no schema sam-telemetry-1.0, da SAM-001.3 REV11. */
+          let pacoteRev11: PacoteRev11 | null = null;
           /** Payload nativo da SAM-001.3 REV10, quando o corpo vier nesse formato. */
           let pacoteRev10: PacoteRev10 | null = null;
           /** Payload nativo da SAM-001 REV J, quando o corpo vier nesse formato. */
           let pacoteRevJ: PacoteRevJ | null = null;
           const ct = request.headers.get("content-type") || "";
+          // 415 só quando HÁ corpo num tipo que não sabemos ler. O contrato plano
+          // por querystring manda POST sem corpo e sem Content-Type, e continua
+          // válido: recusá-lo aqui quebraria o simulador e os testes com curl.
+          const tamanhoCorpo = Number(request.headers.get("content-length") ?? "0");
+          const tipoConhecido =
+            ct.includes("application/json") ||
+            ct.includes("x-www-form-urlencoded") ||
+            ct.includes("multipart/form-data");
+          if (tamanhoCorpo > 0 && ct && !tipoConhecido) {
+            return json(415, {
+              ok: false,
+              erro: "Content-Type não suportado.",
+              aceitos: [
+                "application/json",
+                "application/x-www-form-urlencoded",
+                "multipart/form-data",
+              ],
+            });
+          }
           if (ct.includes("application/json")) {
             try {
               const bruto: unknown = await request.json();
@@ -138,7 +160,14 @@ export const Route = createFileRoute("/api/public/telemetria")({
               // `pressure`, e o pacote REV10 tem um. Testado depois, o REV10 cairia
               // na tradução da REV J, não acharia nenhum campo e seria gravado
               // vazio — aceito e inútil. O detector mais específico vem primeiro.
-              if (ehPacoteRev10(bruto)) {
+              // REV11 primeiro: ela se declara por `schema_version`, e o detector
+              // da REV10 casaria com ela — os blocos motor/environment/motion
+              // existem nos dois. O que NÃO sobrevive a essa confusão é a
+              // posição: a REV11 diz `fix_valid` onde a REV10 dizia `fix`, então
+              // o pacote seria aceito e a máquina sumiria do gêmeo, sem erro.
+              if (ehPacoteRev11(bruto)) {
+                pacoteRev11 = bruto;
+              } else if (ehPacoteRev10(bruto)) {
                 pacoteRev10 = bruto;
               } else if (ehPacoteRevJ(bruto)) {
                 // O firmware REV J manda JSON aninhado e não tem como incluir o
@@ -174,7 +203,10 @@ export const Route = createFileRoute("/api/public/telemetria")({
 
           // O `id` pode vir da querystring ou do campo `device` do pacote REV J.
           const deviceId =
-            pega("id") ?? pacoteRev10?.device_id?.trim() ?? pacoteRevJ?.device?.trim();
+            pega("id") ??
+            pacoteRev11?.device_id?.trim() ??
+            pacoteRev10?.device_id?.trim() ??
+            pacoteRevJ?.device?.trim();
           const tokenHeader = request.headers.get("authorization")?.replace(/^Bearer\s+/i, "");
           const token = pega("token") ?? tokenHeader;
           if (!deviceId || !token) {
@@ -182,7 +214,7 @@ export const Route = createFileRoute("/api/public/telemetria")({
               ok: false,
               erro: "Parâmetros obrigatórios ausentes: id (deviceId) e token.",
               dica:
-                pacoteRev10 || pacoteRevJ
+                pacoteRev11 || pacoteRev10 || pacoteRevJ
                   ? "Pacote SAM-001 reconhecido, mas sem token. Grave o token do dispositivo em " +
                     "config.local.h: ele viaja no cabeçalho Authorization: Bearer, ou na querystring " +
                     "https://<host>/api/public/telemetria?id=<deviceId>&token=<token>"
@@ -203,6 +235,32 @@ export const Route = createFileRoute("/api/public/telemetria")({
             return json(401, { ok: false, erro: "Token inválido para este dispositivo." });
           }
 
+          // COERÊNCIA ENTRE CABEÇALHO E CORPO. A REV11 manda a identidade duas
+          // vezes: nos cabeçalhos X-Device-ID / X-SAM-Profile e dentro do JSON.
+          // Divergência aqui não é detalhe — é pacote de uma placa chegando com o
+          // cabeçalho de outra, ou firmware gravado pela metade. Só comparamos o
+          // que veio: cliente que não manda o cabeçalho não é penalizado.
+          const cabecalhoDevice = request.headers.get("x-device-id")?.trim();
+          const corpoDevice = pacoteRev11?.device_id?.trim() ?? pacoteRev10?.device_id?.trim();
+          if (cabecalhoDevice && corpoDevice && cabecalhoDevice !== corpoDevice) {
+            return json(403, {
+              ok: false,
+              erro: "X-Device-ID não confere com o device_id do corpo.",
+              cabecalho: cabecalhoDevice,
+              corpo: corpoDevice,
+            });
+          }
+          const cabecalhoPerfil = request.headers.get("x-sam-profile")?.trim();
+          const corpoPerfil = pacoteRev11?.profile?.trim() ?? pacoteRev10?.profile?.trim();
+          if (cabecalhoPerfil && corpoPerfil && cabecalhoPerfil !== corpoPerfil) {
+            return json(403, {
+              ok: false,
+              erro: "X-SAM-Profile não confere com o profile do corpo.",
+              cabecalho: cabecalhoPerfil,
+              corpo: corpoPerfil,
+            });
+          }
+
           const fazendaId = disp.fazenda_id || "";
           const equipamentoId = disp.equipamento_id || "";
 
@@ -219,12 +277,54 @@ export const Route = createFileRoute("/api/public/telemetria")({
             barMin: disp.pressao_bar_min,
             barMax: disp.pressao_bar_max,
           };
-          const sam = pacoteRev10
-            ? normalizarRev10(pacoteRev10, calibracao)
-            : pacoteRevJ
-              ? normalizarRevJ(pacoteRevJ, calibracao)
-              : null;
+          const rev11 = pacoteRev11 ? normalizarRev11(pacoteRev11, calibracao) : null;
+          const sam = rev11
+            ? rev11
+            : pacoteRev10
+              ? normalizarRev10(pacoteRev10, calibracao)
+              : pacoteRevJ
+                ? normalizarRevJ(pacoteRevJ, calibracao)
+                : null;
           if (sam) Object.assign(corpo, sam.contrato);
+
+          /* ---------------- idempotência ---------------- */
+          // O firmware só tira o pacote da fila com um 2xx, então reenvia o mesmo
+          // conteúdo depois de qualquer queda. A chave é (device_id, boot_id,
+          // sequence): `sequence` sozinho recomeça em 1 a cada boot.
+          const bootId = rev11?.identidade.bootId ?? null;
+          const sequencia = rev11?.identidade.sequencia ?? null;
+          const temChaveIdem = bootId !== null && sequencia !== null;
+          /** Resposta de duplicata: 200 e nunca 409 — 409 faria o firmware reenviar para sempre. */
+          const respostaDuplicata = () =>
+            json(200, {
+              ok: true,
+              duplicate: true,
+              device_id: deviceId,
+              boot_id: bootId,
+              received_sequence: sequencia,
+            });
+
+          // Caminho rápido: evita gastar clima, geofence e score num pacote que já
+          // entrou. NÃO é a garantia — duas requisições simultâneas passam as duas
+          // por aqui. Quem decide é o índice único, no insert.
+          let dedupeIndisponivel = false;
+          if (temChaveIdem) {
+            const { data: jaExiste, error: erroBusca } = await supabaseAdmin
+              .from("eventos_telemetria")
+              .select("id")
+              .eq("device_id", deviceId)
+              .eq("boot_id", bootId)
+              .eq("sequencia", sequencia)
+              .limit(1)
+              .maybeSingle();
+            if (erroBusca) {
+              // Migração ainda não aplicada: seguir ingerindo sem deduplicar é
+              // melhor que recusar telemetria de campo. O aviso vai na resposta.
+              dedupeIndisponivel = true;
+            } else if (jaExiste) {
+              return respostaDuplicata();
+            }
+          }
 
           /* ---------------- posição (NEO-6M) ---------------- */
           // Sem fix ainda, ou rastreador sem GPS: usamos a sede da fazenda cadastrada
@@ -467,12 +567,13 @@ export const Route = createFileRoute("/api/public/telemetria")({
           const brutoSeguro = {
             ...Object.fromEntries(q.entries()),
             ...corpo,
+            ...(pacoteRev11 ? { rev11: pacoteRev11 } : {}),
             ...(pacoteRev10 ? { rev10: pacoteRev10 } : {}),
             ...(pacoteRevJ ? { revJ: pacoteRevJ } : {}),
           } as Record<string, unknown>;
           delete brutoSeguro["token"];
 
-          await supabaseAdmin.from("eventos_telemetria").insert({
+          const linhaTelemetria = {
             device_id: deviceId,
             equipamento_id: equipamentoId,
             medido_em: medidoEm,
@@ -521,7 +622,43 @@ export const Route = createFileRoute("/api/public/telemetria")({
             pressao_entrada_v: sam?.extras.pressaoEntradaV ?? null,
             pressao_unidade: sam?.extras.pressaoUnidade ?? null,
             bruto: brutoSeguro as never,
-          });
+          };
+
+          // A GARANTIA DA IDEMPOTÊNCIA É AQUI, no índice único, não na consulta
+          // acima: duas requisições simultâneas passam as duas pelo SELECT e só
+          // uma sobrevive ao INSERT.
+          const chaveIdem =
+            temChaveIdem && !dedupeIndisponivel ? { boot_id: bootId, sequencia } : {};
+          let erroInsert = (
+            await supabaseAdmin
+              .from("eventos_telemetria")
+              .insert({ ...linhaTelemetria, ...chaveIdem })
+          ).error;
+
+          // 23505 = violação de unicidade. O pacote já estava gravado: isto é
+          // duplicata, não falha.
+          if (erroInsert?.code === "23505") return respostaDuplicata();
+
+          if (erroInsert && Object.keys(chaveIdem).length > 0) {
+            // Migração de idempotência ainda não aplicada no projeto. Recusar a
+            // telemetria por causa disso seria pior que aceitá-la sem deduplicar,
+            // então regravamos sem a chave e dizemos isso na resposta.
+            const semChave = await supabaseAdmin.from("eventos_telemetria").insert(linhaTelemetria);
+            erroInsert = semChave.error;
+            if (!erroInsert) dedupeIndisponivel = true;
+          }
+
+          if (erroInsert) {
+            // 2xx só depois de gravado. Confirmar antes faria o firmware
+            // descartar da fila um pacote que o banco nunca recebeu.
+            return json(503, {
+              ok: false,
+              erro: "Telemetria não pôde ser gravada. Reenvie.",
+              device_id: deviceId,
+              boot_id: bootId,
+              received_sequence: sequencia,
+            });
+          }
 
           await supabaseAdmin
             .from("dispositivos_campo")
@@ -629,8 +766,14 @@ export const Route = createFileRoute("/api/public/telemetria")({
             /* reenvio com o mesmo timestamp: chave de idempotência já existe, ignora */
           }
 
-          return json(200, {
+          // 202 para pacote novo; 200 e `duplicate:true` para reenvio. Nunca 409:
+          // o firmware só tira da fila com 2xx, e um 409 o faria reenviar sem fim.
+          return json(202, {
             ok: true,
+            duplicate: false,
+            device_id: deviceId,
+            boot_id: bootId,
+            received_sequence: sequencia,
             deviceId,
             equipamentoId,
             score: avaliacao.score,
@@ -643,7 +786,12 @@ export const Route = createFileRoute("/api/public/telemetria")({
             alertaAberto: alertaRisco || alertaFalha,
             perfil: sam?.extras.perfil ?? null,
             origem: origemPacote,
-            avisos: sam?.avisos ?? [],
+            avisos: [
+              ...(sam?.avisos ?? []),
+              ...(dedupeIndisponivel
+                ? ["deduplicação indisponível: migração de boot_id/sequencia ainda não aplicada"]
+                : []),
+            ],
             degradado,
             motivoDegradacao: motivo ?? null,
           });

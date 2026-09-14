@@ -1,0 +1,122 @@
+{
+  "schema_version": "sam-telemetry-1.0",
+  "device_id": "SAM-001.3-DEMO",
+  "operator_id": "Caua_Silva",
+  "equipment_type": "trator_agricola",
+  "profile": "physical",
+  "firmware_version": "2.1.0-rev11-rc2",
+  "boot_id": "A1B2C3D4",
+  "sequence": 1,
+  "uptime_ms": 15000,
+  "timestamp_unix": 1789066800,
+  "motor": {
+    "sensor": "MY18E20_1WIRE",
+    "valid": true,
+    "temperature_c": 23.4
+  },
+  "environment": {
+    "sensor": "DHT22_AM2302",
+    "valid": true,
+    "temperature_c": 22.9,
+    "humidity_pct": 54.0
+  },
+  "motion": {
+    "sensor": "MPU6050",
+    "valid": true,
+    "roll_deg": 2.1,
+    "pitch_deg": -1.3,
+    "tilt_deg": 2.1,
+    "gyro_x_deg_s": 0.12,
+    "gyro_y_deg_s": -0.08,
+    "gyro_z_deg_s": 0.04,
+    "vibration_rms_g": 0.012,
+    "impact_peak_g": 0.08,
+    "impact_detected": false
+  },
+  "pressure": {
+    "sensor": "DFROBOT_SEN0257",
+    "valid": true,
+    "adc_voltage_v": 0.227,
+    "sensor_voltage_v": 0.5,
+    "bar": 0.0,
+    "limit_alarm_enabled": false
+  },
+  "location": {
+    "sensor": "GNSS_J4_UART",
+    "enabled": true,
+    "receiver_online": true,
+    "fix_valid": true,
+    "coordinate_reference": "WGS84",
+    "backend_geofence_required": true,
+    "latitude": -23.404321,
+    "longitude": -46.753123,
+    "altitude_m": 760.2,
+    "speed_kmh": 12.4,
+    "course_deg": 91.0,
+    "satellites": 9,
+    "hdop": 1.1,
+    "fix_age_ms": 220,
+    "diagnostics": {
+      "chars_processed": 14520,
+      "checksum_failed": 0,
+      "sentences_with_fix": 124
+    }
+  },
+  "can": {
+    "protocol": "J1939_DEMO",
+    "bitrate_kbps": 250,
+    "listen_only": false,
+    "driver_ready": true,
+    "online": true,
+    "recovering": false,
+    "frames_received": 450,
+    "last_source_address": 0,
+    "engine_rpm": 1800.0,
+    "vehicle_speed_kmh": 12.5,
+    "engine_hours": 1234.0,
+    "pto_governor_state": 5,
+    "diagnostics": {
+      "rx_queue_full": 0,
+      "bus_errors": 0,
+      "error_passive": 0,
+      "bus_off": 0,
+      "bus_recovered": 0
+    }
+  },
+  "alert": {
+    "active": false,
+    "level": "normal",
+    "code": "NONE",
+    "pulse_code": 0,
+    "sensor_fault_mask": 0,
+    "sensor_fault_count": 0
+  },
+  "network": {
+    "wifi_connected": true,
+    "wifi_rssi": -52,
+    "local_api": {
+      "configured": true,
+      "last_ok": true,
+      "last_http_code": 202,
+      "queued_packets": 0,
+      "dropped_packets": 0
+    },
+    "platform": {
+      "configured": true,
+      "last_ok": true,
+      "last_http_code": 202,
+      "queued_packets": 0,
+      "dropped_packets": 0
+    }
+  },
+  "health": {
+    "j1_motor_temperature": true,
+    "j2_mpu6050": true,
+    "j3_environment": true,
+    "j4_gps_receiver": true,
+    "j4_gps_fix": true,
+    "j5_pressure": true,
+    "can_driver": true,
+    "can_online": true
+  }
+}
