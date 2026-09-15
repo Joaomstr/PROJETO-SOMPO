@@ -131,10 +131,24 @@ DevKit gera os 3,3 V. Não há USB, BOOT nem RESET externos na placa.
 
 **Condicionamento de pressão:** `J5.3 → R11 10 kΩ → PRESS_ADC`, com `R12` 10 kΩ para GND
 (divisor 2:1) e `C5` 100 nF de filtro. Um sensor de 5,0 V nominais chega ao GPIO34 como
-≈ 2,5 V. O valor vem da BOM da placa fabricada, que lista `R9-R12, 10 kohm, 4`; o pacote
-REV10 chegou declarando `10k/(12k+10k)` e foi corrigido, porque 10% de erro sistemático
-em toda leitura de pressão não é detalhe. **Medir R11 no multímetro encerra o assunto** —
-a placa é a única fonte que decide. Sensor de **4–20 mA exige condicionamento diferente** (resistor shunt) — não
+≈ 2,5 V. O valor vem da BOM da placa fabricada, que lista `R9-R12, 10 kohm, 4`.
+
+**A divergência não morreu, e hoje ela está no firmware que vai gravado.** O REV10
+chegou declarando `10k/(12k+10k)` e foi corrigido no servidor. A REV11 RC2 voltou a
+declarar 12 kΩ: `config.h` traz `PRESSURE_DIVIDER_RATIO = 10.0F / 22.0F`, e a
+auditoria do próprio pacote (`04_Testes_Logica/static_audit.py`) afirma em voz alta
+"divisor 12k/10k" como critério de aprovação. Ou seja, o firmware e a BOM discordam,
+e quem está gravado na placa é o firmware.
+
+O sinal do erro importa. Se R11 for de fato 10 kΩ, o firmware reconstrói a tensão do
+sensor 10% **para cima** — com a curva do SEN0257 (0,5–4,5 V para 0–16 bar), 8 bar
+reais seriam reportados como ≈ 9 bar. Se R11 for 12 kΩ, o firmware está certo e é a
+BOM que está errada.
+
+**Medir R11 no multímetro encerra o assunto** — a placa é a única fonte que decide.
+Até lá, nada se perde: o pacote leva `pressure.adc_voltage_v`, a tensão crua no pino
+antes de desfazer o divisor, então o servidor consegue refazer a conta sem regravar
+firmware. É exatamente para isso que o campo cru existe. Sensor de **4–20 mA exige condicionamento diferente** (resistor shunt) — não
 basta ligar em J5.
 
 **Risco declarado pelos próprios autores:** J2/J6 não têm pull-ups I²C adicionais, para
@@ -442,6 +456,36 @@ recomendacao, narrativaCondutor, alertaAberto, perfil, origem, avisos, degradado
 motivoDegradacao }`.
 
 `GET` no mesmo endereço devolve o contrato vigente, já documentado.
+
+### Verificado contra a produção, não contra o documento
+
+`scripts/testar-ingestao.sh` exercita o endpoint publicado com o pacote canônico de
+`scripts/fixtures/`. Rodou 7/7 em 14/09/2026 contra `projeto-sompo.vercel.app`:
+
+```bash
+SAM_TOKEN=agr_... ./scripts/testar-ingestao.sh
+```
+
+| Código | Significado | O que o firmware faz |
+| --- | --- | --- |
+| `202` | pacote novo, **já gravado** | tira da fila |
+| `200` + `duplicate:true` | reenvio reconhecido, nada gravado de novo | tira da fila |
+| `401` | sem token | reenviar não adianta |
+| `403` | token errado, ou cabeçalho divergindo do corpo | regravar o token |
+| `404` | dispositivo não provisionado | provisionar a placa |
+| `415` | Content-Type não suportado | corrigir o cabeçalho |
+| `503` | não foi possível gravar | **reenviar** |
+
+**O teste que não dá para fazer só pelo HTTP.** Duas requisições concorrentes com a
+mesma `(device_id, boot_id, sequence)` responderam uma `202` e uma `200`, e o banco
+ficou com **uma** linha. É a diferença entre a dedupe ser garantida pelo índice único
+e ser "garantida" pela consulta prévia — pela consulta, as duas passariam. O script
+imprime a query de conferência ao final justamente porque o código HTTP sozinho não
+distingue os dois casos.
+
+**Os pacotes de teste vão como `bancada`, de propósito.** A regra de que pacote de
+bancada não se disfarça de campo vale para quem testa também: marcados como
+`physical`, os seis testes abririam alerta na fila de quem está em operação.
 
 ---
 
