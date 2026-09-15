@@ -962,8 +962,8 @@ secao("Saúde da placa física");
     de(foraDaCurva, "j5")?.luz === "amarelo" && de(foraDaCurva, "j5")?.piscando === false,
   );
   ok(
-    "o J5 mostra o divisor que a placa aplicou (conferência do R11)",
-    (de(sa, "j5")?.detalhe ?? "").includes("divisor 0,454"),
+    "o J5 mostra o divisor que o firmware supõe — não é medida do R11",
+    (de(sa, "j5")?.detalhe ?? "").includes("divisor do firmware 0,454 (supõe R11 de 12,0 kΩ)"),
   );
 
   const fator: Fator = {

@@ -598,8 +598,10 @@ function rascunhosDoPacote(pacote: Obj, linha: LinhaPlaca): Record<IdComponente,
   const eJ5 = estadoDaLeitura(bool(pressao?.["valid"]));
   const abaixo = bar === null && tensao !== null && tensao < CURVA_SERVIDOR_SEN0257.min;
   const acima = bar === null && tensao !== null && tensao > CURVA_SERVIDOR_SEN0257.max;
-  // A razão que a placa aplicou, medida no próprio pacote: 0,455 é R11 de 12 kΩ,
-  // 0,500 é R11 de 10 kΩ. É a conferência do divisor sem abrir a placa.
+  // A razão que o FIRMWARE usa para reconstruir a tensão do sensor
+  // (PRESSURE_DIVIDER_RATIO). Sai do pacote, mas não é medida: pino ÷ sensor dá
+  // essa constante por construção. Diz qual R11 o firmware supõe (0,455 = 12 kΩ,
+  // 0,500 = 10 kΩ); qual está soldado, só o multímetro diz.
   const divisor = tensaoPino !== null && tensao !== null && tensao > 0 ? tensaoPino / tensao : null;
   const j5: Rascunho = {
     sensor: texto(pressao?.["sensor"]),
@@ -611,7 +613,7 @@ function rascunhosDoPacote(pacote: Obj, linha: LinhaPlaca): Record<IdComponente,
           : `${fmt(tensao, 2)} V · ${abaixo || acima ? "fora da curva" : "sem calibração"}`,
     detalhe:
       tensaoPino !== null
-        ? `GPIO34: ${fmt(tensaoPino, 3)} V${divisor !== null ? ` · divisor ${fmt(divisor, 3)}` : ""}${barPlaca !== null ? ` · a placa calcula ${fmt(barPlaca, 1)} bar` : ""}`
+        ? `GPIO34: ${fmt(tensaoPino, 3)} V${divisor !== null ? ` · divisor do firmware ${fmt(divisor, 3)} (supõe R11 de ${fmt(10 * (1 / divisor - 1), 1)} kΩ)` : ""}${barPlaca !== null ? ` · a placa calcula ${fmt(barPlaca, 1)} bar` : ""}`
         : null,
     estado: eJ5 === "ok" && (abaixo || acima) ? "aguardando" : eJ5,
     motivo:
