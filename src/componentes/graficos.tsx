@@ -149,19 +149,20 @@ export function GraficoComparacao({
   );
 }
 
-export function MiniLinha({ dados }: { dados: number[] }) {
+/**
+ * Tendência do score de uma máquina. A COR é a faixa de risco atual, a mesma
+ * do selo ao lado: uma linha reta em 72 é "alto e estável", não "está bem".
+ * A forma da linha é que conta a tendência. Sem faixa, cai na cor da
+ * tendência (sobe = vermelho), como antes.
+ */
+export function MiniLinha({ dados, faixa }: { dados: number[]; faixa?: FaixaRisco }) {
   const serie = dados.map((v, i) => ({ i, v }));
   const sobe = dados.length > 1 && dados[dados.length - 1]! > dados[0]!;
+  const cor = faixa ? COR[faixa] : sobe ? "var(--risco-alto)" : "var(--risco-baixo)";
   return (
     <ResponsiveContainer width="100%" height={28}>
       <LineChart data={serie}>
-        <Line
-          type="monotone"
-          dataKey="v"
-          stroke={sobe ? "var(--risco-alto)" : "var(--risco-baixo)"}
-          strokeWidth={1.6}
-          dot={false}
-        />
+        <Line type="monotone" dataKey="v" stroke={cor} strokeWidth={1.6} dot={false} />
       </LineChart>
     </ResponsiveContainer>
   );

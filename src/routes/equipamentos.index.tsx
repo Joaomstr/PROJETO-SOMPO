@@ -181,7 +181,10 @@ function Equipamentos() {
                     <td>{catalogo.FAZENDAS.find((x) => x.id === eq.fazendaId)?.nome}</td>
                     <td className="w-24">
                       {est && (
-                        <MiniLinha dados={est.historicoScore.slice(-14).map((h) => h.score)} />
+                        <MiniLinha
+                          dados={est.historicoScore.slice(-14).map((h) => h.score)}
+                          faixa={est.avaliacao.faixa}
+                        />
                       )}
                     </td>
                     <td className="whitespace-nowrap text-muted-foreground">
