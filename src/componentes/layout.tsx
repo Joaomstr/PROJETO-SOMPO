@@ -164,6 +164,19 @@ export function Shell({ children }: { children: ReactNode }) {
     return () => document.removeEventListener("mousedown", aoClicar);
   }, []);
 
+  /**
+   * Sem sessão, sem portal: quem chega a uma tela do app sem estar logado vai
+   * para a entrada. A checagem espera um tick porque a sessão salva é
+   * restaurada no efeito do provedor, que roda DEPOIS dos efeitos dos filhos —
+   * sem a espera, quem está logado seria expulso a cada recarga.
+   */
+  useEffect(() => {
+    const t = setTimeout(() => {
+      if (!motor?.estado.sessao) void navigate({ to: "/" });
+    }, 0);
+    return () => clearTimeout(t);
+  }, [motor, navigate, estado.sessao]);
+
   const perfil = estado.sessao?.perfil ?? "gestor";
   const real = estado.sessao?.real ?? false;
   const local = estado.sessao?.origem === "local";
@@ -185,9 +198,6 @@ export function Shell({ children }: { children: ReactNode }) {
           <img src="/marca/sompo-logo.svg" alt="Sompo" className="h-5 w-auto" />
           <span className="hidden h-4 w-px bg-linha sm:block" aria-hidden />
           <span className="text-sm font-semibold tracking-tight">Agro Risco</span>
-          <span className="hidden text-[10px] font-medium uppercase tracking-widest text-muted-foreground md:inline">
-            prevenção de perdas
-          </span>
         </Link>
 
         <div className="mx-2 hidden h-5 w-px bg-linha md:block" aria-hidden />
