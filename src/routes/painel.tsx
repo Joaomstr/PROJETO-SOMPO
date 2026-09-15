@@ -281,7 +281,10 @@ function Painel_() {
                         <p className="truncate text-[11px] text-muted-foreground">{p.motivo}</p>
                       </div>
                       <div className="w-16 shrink-0">
-                        <MiniLinha dados={est.historicoScore.slice(-12).map((h) => h.score)} />
+                        <MiniLinha
+                          dados={est.historicoScore.slice(-12).map((h) => h.score)}
+                          faixa={est.avaliacao.faixa}
+                        />
                       </div>
                       <SeloRisco faixa={est.avaliacao.faixa} score={est.avaliacao.score} />
                     </Link>
