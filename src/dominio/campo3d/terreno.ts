@@ -34,6 +34,15 @@
  * grade real.
  */
 
+/**
+ * O recorte urbano, quando há um carregado, manda no chão sob a roda.
+ *
+ * `urbano.ts` não importa nada de propósito — é o que permite este import aqui
+ * sem fechar ciclo de módulo. As três consultas devolvem `null` sempre que não
+ * há via mapeada sob o ponto, e aí o terreno responde como sempre respondeu.
+ */
+import { atritoUrbanoEm, emViaUrbana, rugosidadeUrbanaEm } from "./urbano";
+
 export type Fonte = "procedural" | "mde";
 
 /**
@@ -754,7 +763,15 @@ function rugosidadeMde(x: number, z: number): number {
 
 /** Aspereza local (0..1) — o que sacode o chassi sem inclinar a máquina. */
 export function rugosidadeEm(x: number, z: number): number {
-  if (fonteAtiva === "mde") return rugosidadeMde(x, z);
+  if (fonteAtiva === "mde") {
+    // Aqui mora a razão de o pavimento entrar na física e não só no desenho:
+    // paralelepípedo segura o pneu tão bem quanto asfalto e sacode o chassi seis
+    // vezes mais. Como é a sacudida que o MPU6050 mede, igualar os dois apagaria
+    // da simulação justamente o sinal que o rastreador existe para capturar.
+    const asp = rugosidadeUrbanaEm(x, z);
+    if (asp !== null) return asp;
+    return rugosidadeMde(x, z);
+  }
   const xr = x / escalaGeo;
   const zr = z / escalaGeo;
   if (distEstradaRef(xr, zr) < ESTRADA_REF.largura * 0.8) return 0.05; // estrada é lisa
@@ -802,6 +819,13 @@ export function encharcamentoEm(x: number, z: number): number {
  */
 export function atritoEm(x: number, z: number): number {
   if (fonteAtiva === "mde") {
+    // Pavimento mapeado ganha do chão: numa rua, o que segura o pneu é a
+    // superfície da via, não o solo que existiria embaixo dela. O fator de
+    // molhado é bem menor que o do solo (0,25 contra 0,82) porque via drena —
+    // asfalto molhado perde parte do atrito, não quase todo, e é essa diferença
+    // que separa "escorregou na curva" de "atolou".
+    const urbano = atritoUrbanoEm(x, z);
+    if (urbano !== null) return Math.max(0.16, urbano * (1 - encharcamentoMde(x, z) * 0.25));
     const molhadoReal = encharcamentoMde(x, z);
     // Mesma lei do procedural, só que a "pedra" vem do micro-relevo medido.
     const baseReal = 0.92 + rugosidadeMde(x, z) * 0.22;
@@ -823,7 +847,15 @@ export function atritoEm(x: number, z: number): number {
  * derrapar. Lama e areia solta cobram torque só para atravessar.
  */
 export function rolamentoEm(x: number, z: number): number {
-  if (fonteAtiva === "mde") return 0.055 + encharcamentoMde(x, z) * 0.22;
+  if (fonteAtiva === "mde") {
+    // Via pavimentada quase não cobra torque só para atravessar — o mesmo 0,018
+    // do trecho de estrada do terreno procedural. Sem superfície conhecida a
+    // via ainda é mais firme que talhão, mas não tanto quanto asfalto.
+    const asp = rugosidadeUrbanaEm(x, z);
+    if (asp !== null) return 0.018 + asp * 0.06;
+    if (emViaUrbana(x, z)) return 0.04;
+    return 0.055 + encharcamentoMde(x, z) * 0.22;
+  }
   const xr = x / escalaGeo;
   const zr = z / escalaGeo;
   if (distEstradaRef(xr, zr) < ESTRADA_REF.largura * 0.8) return 0.018;
@@ -834,6 +866,10 @@ export function rolamentoEm(x: number, z: number): number {
 export function zonaEm(x: number, z: number): Zona {
   if (alturaEm(x, z) <= NIVEL_AGUA && distanciaAguaM(x, z) <= 0.5) return "agua";
   if (fonteAtiva === "mde") {
+    // Via mapeada é estrada, ponto — antes de qualquer leitura do relevo. Uma
+    // avenida em rampa continua sendo avenida, e chamá-la de "declive" mandaria
+    // para a tela um aviso de tombamento onde há só ladeira asfaltada.
+    if (emViaUrbana(x, z)) return "estrada";
     if (dist(x, z, SEDE.x, SEDE.z) < SEDE.raio) return "sede";
     if (encharcamentoMde(x, z) > 0.45) return "varzea";
     if (rugosidadeMde(x, z) > 0.6) return "pedregulho";

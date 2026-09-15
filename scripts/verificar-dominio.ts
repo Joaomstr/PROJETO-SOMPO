@@ -40,6 +40,7 @@ import {
 import {
   alturaDaTag,
   atritoDaSuperficie,
+  rugosidadeDaSuperficie,
   atritoUrbanoEm,
   definirQuarteirao,
   dentroDePredio,
@@ -64,6 +65,7 @@ import {
   SENSORES_INICIAIS,
   avancarSensores,
   diagnosticar,
+  latLonParaLocal,
   montarPacoteRevJ,
   PERFIL_SIMULADOR,
   type EstadoSensores,
@@ -78,6 +80,10 @@ import {
   distanciaAguaM,
   inclinacaoGrausEm,
   zonaEm,
+  atritoEm,
+  rugosidadeEm,
+  definirGradeReal,
+  voltarAoProcedural,
 } from "../src/dominio/campo3d/terreno";
 
 let falhas = 0;
@@ -1282,6 +1288,7 @@ const q = montarQuarteirao(
   },
   CENTRO,
   600,
+  latLonParaLocal,
 );
 
 ok("predio sem 3 pontos e descartado", q.predios.length === 3);
@@ -1334,6 +1341,107 @@ ok(
   "limpar o recorte devolve o controle ao terreno",
   viaEm(0, -44.5) === null && !dentroDePredio(2, 5),
 );
+
+secao("Recorte urbano · pavimento manda na fisica");
+
+/**
+ * Grade MDE plana de 400 m. Precisa ser MDE e nao procedural: e no ramo do
+ * relevo real que o recorte urbano entra — no procedural a estrada continua
+ * sendo a faixa desenhada de sempre.
+ */
+definirGradeReal({
+  fonte: "mde",
+  lado: 400,
+  res: 64,
+  alturas: new Float32Array(64 * 64),
+  rotulo: "plano para teste urbano",
+});
+
+/**
+ * Atrito dos mesmos pontos ANTES de qualquer recorte urbano.
+ *
+ * Comparar ponto contra ponto nao serve: a grade "plana" nao e perfeitamente
+ * plana (o MDE aplica feicoes ao carregar), entao (0, 50) e (0, -100) tem
+ * atrito de solo ligeiramente diferente por direito. A pergunta certa e se o
+ * MESMO ponto muda — e so muda quando ha pavimento conhecido nele.
+ */
+const SOLO_EM = { z0: atritoEm(0, 0), zMenos100: atritoEm(0, -100) };
+
+/** Duas vias paralelas e afastadas: asfalto em z=0, paralelepipedo em z=100. */
+const EIXO_ASFALTO: Array<[number, number]> = [
+  [-150, 0],
+  [150, 0],
+];
+const EIXO_PEDRA: Array<[number, number]> = [
+  [-150, 100],
+  [150, 100],
+];
+definirQuarteirao({
+  predios: [],
+  vias: [
+    {
+      eixo: EIXO_ASFALTO,
+      larguraM: 8,
+      larguraMedida: true,
+      tipo: "local",
+      superficie: "asphalt",
+      atrito: atritoDaSuperficie("asphalt"),
+      nome: "Asfalto",
+    },
+    {
+      eixo: EIXO_PEDRA,
+      larguraM: 8,
+      larguraMedida: true,
+      tipo: "local",
+      superficie: "cobblestone",
+      atrito: atritoDaSuperficie("cobblestone"),
+      nome: "Paralelepipedo",
+    },
+    {
+      eixo: [
+        [-150, -100],
+        [150, -100],
+      ],
+      larguraM: 8,
+      larguraMedida: true,
+      tipo: "local",
+      superficie: null,
+      atrito: null,
+      nome: "Sem superficie mapeada",
+    },
+  ],
+  centro: { lat: 0, lon: 0 },
+  ladoM: 400,
+  fonte: "teste",
+  coletadoEm: new Date().toISOString(),
+});
+
+ok("via mapeada vira zona estrada, nao declive", zonaEm(0, 0) === "estrada");
+ok("fora da via a zona volta a ser do relevo", zonaEm(0, 50) !== "estrada");
+ok("asfalto entrega o atrito da tabela", Math.abs(atritoEm(0, 0) - 1.05) < 0.01);
+// O ponto do teste: os dois pavimentos seguram parecido e sacodem MUITO
+// diferente. E a sacudida que o MPU6050 mede.
+ok("paralelepipedo segura quase tanto quanto asfalto", atritoEm(0, 100) > 0.7);
+ok(
+  "e sacode varias vezes mais — o sinal que o rastreador existe para ver",
+  rugosidadeEm(0, 100) > rugosidadeEm(0, 0) * 5,
+);
+ok("asfalto e liso", Math.abs(rugosidadeEm(0, 0) - rugosidadeDaSuperficie("asphalt")!) < 1e-6);
+// A via sem `surface` e via para todos os efeitos (a zona vira estrada), mas o
+// atrito dela continua sendo o do solo: pavimento desconhecido nao vira asfalto
+// por conveniencia.
+ok("via sem surface mapeada continua sendo via", zonaEm(0, -100) === "estrada");
+ok(
+  "e ainda assim NAO vira asfalto: o atrito do ponto nao mudou",
+  Math.abs(atritoEm(0, -100) - SOLO_EM.zMenos100) < 1e-9,
+);
+
+definirQuarteirao(null);
+ok(
+  "limpar o recorte devolve o ponto ao atrito de solo que ele tinha",
+  Math.abs(atritoEm(0, 0) - SOLO_EM.z0) < 1e-9 && zonaEm(0, 0) !== "estrada",
+);
+voltarAoProcedural();
 
 console.log(
   falhas === 0

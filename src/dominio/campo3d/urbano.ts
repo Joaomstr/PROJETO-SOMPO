@@ -35,8 +35,24 @@
  * Puro: recebe dados, devolve dados. Sem rede e sem `window` — quem busca é
  * `urbano.functions.ts`, e é isso que permite conferir tudo em
  * `bun run verificar`.
+ *
+ * SEM NENHUM IMPORT, E ISSO É DELIBERADO
+ * `terreno.ts` precisa perguntar a este módulo qual o atrito sob a roda. Se
+ * daqui saísse um import de `sensores.ts` — que é onde mora a projeção —
+ * fecharia o ciclo terreno → urbano → sensores → terreno. Ciclo de módulo
+ * costuma sobreviver em ESM e morrer no empacotador, num erro que aparece só
+ * em produção. Por isso `montarQuarteirao` RECEBE a projeção em vez de
+ * importá-la: quem chama passa a `latLonParaLocal` de sensores.ts, que
+ * continua sendo a única projeção do projeto.
  */
-import { latLonParaLocal } from "./sensores";
+
+/** A projeção do projeto: `latLonParaLocal` de sensores.ts. Não há outra. */
+export type Projecao = (
+  lat: number,
+  lon: number,
+  latCentro: number,
+  lonCentro: number,
+) => { x: number; z: number };
 
 /* ------------------------------------------------------------------ */
 /* O que a Overpass devolve                                            */
@@ -173,6 +189,42 @@ export function atritoDaSuperficie(superficie: string | undefined | null): numbe
 }
 
 /**
+ * Aspereza por pavimento (0..1), na escala de `rugosidadeEm()` do terreno.
+ *
+ * Existe separada do atrito porque as duas NÃO andam juntas, e é justamente aí
+ * que está o interesse do projeto: paralelepípedo segura bem o pneu e mesmo
+ * assim sacode o chassi inteiro. Como é a sacudida que o MPU6050 mede, tratar
+ * paralelepípedo como asfalto apagaria da simulação exatamente o sinal que o
+ * rastreador existe para capturar.
+ */
+const RUGOSIDADE_POR_SUPERFICIE: Record<string, number> = {
+  asphalt: 0.04,
+  concrete: 0.06,
+  "concrete:plates": 0.14,
+  paved: 0.06,
+  paving_stones: 0.3,
+  sett: 0.52,
+  cobblestone: 0.62,
+  unhewn_cobblestone: 0.72,
+  compacted: 0.28,
+  fine_gravel: 0.38,
+  gravel: 0.5,
+  pebblestone: 0.55,
+  unpaved: 0.45,
+  ground: 0.4,
+  dirt: 0.4,
+  earth: 0.4,
+  sand: 0.3,
+  grass: 0.35,
+  mud: 0.2,
+};
+
+export function rugosidadeDaSuperficie(superficie: string | undefined | null): number | null {
+  if (!superficie) return null;
+  return RUGOSIDADE_POR_SUPERFICIE[superficie.trim().toLowerCase()] ?? null;
+}
+
+/**
  * Largura padrão por classe de via, quando não há `width` nem `lanes`.
  *
  * Números de rua brasileira, não de rodovia americana: faixa urbana de ~3,2 m,
@@ -231,10 +283,11 @@ export function montarQuarteirao(
   bruto: RecorteBruto,
   centro: { lat: number; lon: number },
   ladoM: number,
+  projetar: Projecao,
   fonte = "Overpass API / OpenStreetMap",
 ): Quarteirao {
   const paraLocal = (p: { lat: number; lon: number }): [number, number] => {
-    const l = latLonParaLocal(p.lat, p.lon, centro.lat, centro.lon);
+    const l = projetar(p.lat, p.lon, centro.lat, centro.lon);
     return [l.x, l.z];
   };
 
@@ -410,6 +463,16 @@ export function dentroDePredio(x: number, z: number): boolean {
  */
 export function atritoUrbanoEm(x: number, z: number): number | null {
   return viaEm(x, z)?.atrito ?? null;
+}
+
+/** Aspereza da via sob o ponto, ou `null` para o terreno decidir. Mesma regra. */
+export function rugosidadeUrbanaEm(x: number, z: number): number | null {
+  return rugosidadeDaSuperficie(viaEm(x, z)?.superficie);
+}
+
+/** Há via mapeada sob o ponto — independente de a superfície ser conhecida. */
+export function emViaUrbana(x: number, z: number): boolean {
+  return viaEm(x, z) !== null;
 }
 
 /* ------------------------------------------------------------------ */
