@@ -348,12 +348,15 @@ function GemeoDigital() {
     for (const m of frota.comPosicao) if (!melhor || m.medidoEm > melhor.medidoEm) melhor = m;
     return melhor;
   }, [frota.comPosicao]);
-  const horaCena = useMemo(() => {
+  // Só no cliente: no servidor não há pacote nem relógio do operador, e um
+  // "HH:MM" calculado lá não bateria com o do navegador na hidratação.
+  const [horaCena, setHoraCena] = useState({ valor: 12, texto: "--:--" });
+  useEffect(() => {
     const d = ultimoPacote ? new Date(ultimoPacote.medidoEm) : new Date();
-    return {
+    setHoraCena({
       valor: d.getHours() + d.getMinutes() / 60,
       texto: `${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")}`,
-    };
+    });
   }, [ultimoPacote]);
   const hora = horaCena.valor;
 
