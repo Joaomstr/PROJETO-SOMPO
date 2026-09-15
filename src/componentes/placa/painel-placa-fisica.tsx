@@ -14,6 +14,7 @@ import { tempoRelativo } from "@/componentes/comuns";
 import {
   quadrosDoCodigo,
   type ComponentePlaca,
+  type RegrasFirmware,
   type IdComponente,
   type Luz,
   type RitmoLed,
@@ -231,7 +232,17 @@ function padXY(nome: string): { x: number; y: number } | null {
  * Animação discreta no ritmo exato do firmware: liga e desliga, sem fade, como
  * um `digitalWrite`. Sem contato com a placa não há ritmo a mostrar.
  */
-function Ritmo({ ritmo, bipes, vivo }: { ritmo: RitmoLed; bipes: number; vivo: boolean }) {
+function Ritmo({
+  ritmo,
+  bipes,
+  cicloMs,
+  vivo,
+}: {
+  ritmo: RitmoLed;
+  bipes: number;
+  cicloMs: number;
+  vivo: boolean;
+}) {
   if (!vivo) return null;
   switch (ritmo) {
     case "pisca_1s":
@@ -269,14 +280,14 @@ function Ritmo({ ritmo, bipes, vivo }: { ritmo: RitmoLed; bipes: number; vivo: b
         />
       );
     case "codigo": {
-      const q = quadrosDoCodigo(bipes);
+      const q = quadrosDoCodigo(bipes, cicloMs);
       return q ? (
         <animate
           attributeName="opacity"
           calcMode="discrete"
           values={q.values}
           keyTimes={q.keyTimes}
-          dur="6s"
+          dur={`${cicloMs / 1000}s`}
           repeatCount="indefinite"
         />
       ) : null;
@@ -300,7 +311,19 @@ function Piscar({ luz, ativo }: { luz: Luz; ativo: boolean }) {
 }
 
 /** Anéis de som. Com o código de bipes, aparecem só nos pulsos, como o buzzer. */
-function Som({ cx, cy, raio, bipes }: { cx: number; cy: number; raio: number; bipes: number }) {
+function Som({
+  cx,
+  cy,
+  raio,
+  bipes,
+  cicloMs,
+}: {
+  cx: number;
+  cy: number;
+  raio: number;
+  bipes: number;
+  cicloMs: number;
+}) {
   const aneis = [1, 2, 3].map((i) => (
     <circle
       key={i}
@@ -328,7 +351,7 @@ function Som({ cx, cy, raio, bipes }: { cx: number; cy: number; raio: number; bi
       />
     </circle>
   ));
-  const q = quadrosDoCodigo(bipes);
+  const q = quadrosDoCodigo(bipes, cicloMs);
   if (!q) return <>{aneis}</>;
   return (
     <g>
@@ -337,7 +360,7 @@ function Som({ cx, cy, raio, bipes }: { cx: number; cy: number; raio: number; bi
         calcMode="discrete"
         values={q.values}
         keyTimes={q.keyTimes}
-        dur="6s"
+        dur={`${cicloMs / 1000}s`}
         repeatCount="indefinite"
       />
       {aneis}
@@ -449,7 +472,13 @@ function Desenho({ placa, vivo }: { placa: SaudePlaca; vivo: boolean }) {
                 <Piscar luz={c.luz} ativo={vivo && c.piscando} />
               </rect>
               {vivo && c.apitando && (
-                <Som cx={x + 15} cy={m.y + 16} raio={6} bipes={buzzer.bipes} />
+                <Som
+                  cx={x + 15}
+                  cy={m.y + 16}
+                  raio={6}
+                  bipes={buzzer.bipes}
+                  cicloMs={placa.regras.cicloCodigoMs}
+                />
               )}
               <circle cx={x + 15} cy={m.y + 16} r={5.5} fill={cor}>
                 <Piscar luz={c.luz} ativo={vivo && c.piscando} />
@@ -478,7 +507,15 @@ function Desenho({ placa, vivo }: { placa: SaudePlaca; vivo: boolean }) {
           />
           <circle cx={20} cy={24} r={11} fill="#1b1f24" stroke="#39424b" />
           <circle cx={20} cy={24} r={3} fill="#0b0e11" />
-          {vivo && buzzer.apitando && <Som cx={20} cy={24} raio={11} bipes={buzzer.bipes} />}
+          {vivo && buzzer.apitando && (
+            <Som
+              cx={20}
+              cy={24}
+              raio={11}
+              bipes={buzzer.bipes}
+              cicloMs={placa.regras.cicloCodigoMs}
+            />
+          )}
           <text x={38} y={22} fontSize={10.5} fill="#dbe6f0" fontWeight="600">
             BUZZER{buzzer.apitando && buzzer.bipes > 0 ? ` ${buzzer.bipes}×` : ""}
           </text>
@@ -577,7 +614,14 @@ function Desenho({ placa, vivo }: { placa: SaudePlaca; vivo: boolean }) {
                 r={3.2}
                 fill={aceso ? "#ef4444" : "#3b1618"}
               >
-                {aceso && <Ritmo ritmo={ritmo} bipes={buzzer.bipes} vivo={vivo} />}
+                {aceso && (
+                  <Ritmo
+                    ritmo={ritmo}
+                    bipes={buzzer.bipes}
+                    cicloMs={placa.regras.cicloCodigoMs}
+                    vivo={vivo}
+                  />
+                )}
               </circle>
               <text
                 x={PLACA.x + 22 + i * 19}
@@ -622,6 +666,18 @@ const TEXTO_RITMO: Record<RitmoLed, string> = {
   pulso_duplo: "pulso duplo",
   codigo: "repetindo o código",
 };
+
+/**
+ * Os números desta revisão, ditos na tela. Sem eles, "2 bipes a cada 3 s" é
+ * folclore: quem olha não tem como saber se o firmware gravado avisa a 24 °C
+ * (RC2, de bancada) ou a 40 °C (RC3 em diante). São limiares de demonstração,
+ * não limites certificados de segurança de máquina.
+ */
+function textoDasRegras(r: RegrasFirmware): string | null {
+  if (r.rotulo === null) return null;
+  const envio = r.envioMs > 1000 ? `, 1 envio a cada ${r.envioMs / 1000} s` : "";
+  return `${r.rotulo}: motor avisa a ${r.motorLigaC} °C, ar a ${r.ambienteLigaC} °C, bipes a cada ${r.cicloCodigoMs / 1000} s${envio}`;
+}
 
 function Linha({ modulo, c, vivo }: { modulo: Modulo; c: ComponentePlaca; vivo: boolean }) {
   const Icone = modulo.icone;
@@ -697,6 +753,7 @@ export function PainelPlacaFisica({
   medidoEm: string;
 }) {
   const { buzzer, leds } = placa;
+  const regras = textoDasRegras(placa.regras);
   const comProblema = placa.componentes.some((c) => c.luz === "vermelho");
   const selo = !online
     ? { classe: "selo-neutro", texto: "sem contato" }
@@ -722,6 +779,7 @@ export function PainelPlacaFisica({
         <p className="mt-0.5 text-[10px] text-muted-foreground">
           medido {tempoRelativo(medidoEm)} · recebido {tempoRelativo(ultimoContato)}
         </p>
+        {regras && <p className="mt-0.5 text-[10px] text-muted-foreground">{regras}</p>}
       </div>
 
       <div className="border-b border-linha bg-[#0b1118] px-2 py-2">

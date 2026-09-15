@@ -9,14 +9,14 @@
  * luz por componente e no ritmo dos LEDs da própria placa.
  *
  * ESPELHO DO FIRMWARE, NÃO INTERPRETAÇÃO
- * Cada regra aqui tem par no firmware REV11 RC2, e o comentário diz onde. Quando
- * a placa e a tela discordam, a tela está errada. Foi comparando as duas, em
- * 15/09/2026, que apareceram o limite de falha do J5 (0,30 V na REV11, não os
+ * Cada regra aqui tem par no firmware REV11 (RC2 a RC4), e o comentário diz onde.
+ * Quando a placa e a tela discordam, a tela está errada. Foi comparando as duas,
+ * em 15/09/2026, que apareceram o limite de falha do J5 (0,30 V na REV11, não os
  * 0,25 V da REV J) e o RSSI 0 que a placa manda quando está sem Wi-Fi.
  *
  * DUAS FONTES, SEPARADAS DE PROPÓSITO
- * - a PLACA: o que o firmware julga e sinaliza, com limiares locais e de bancada
- *   (a REV11 apita pelo motor a 24 °C);
+ * - a PLACA: o que o firmware julga e sinaliza, com limiares de demonstração que
+ *   mudam de revisão (o motor avisa a 24 °C na RC2 e a 40 °C da RC3 em diante);
  * - a PLATAFORMA: o risco que o modelo do servidor atribui à leitura.
  * O alarme de pressão da placa vem desligado: o J5 pode estar em risco crítico
  * para a plataforma com o buzzer mudo. Uma luz só esconderia essa diferença.
@@ -67,7 +67,7 @@ export interface SaudePlaca {
   fonte: "pacote" | "colunas";
   buzzer: {
     apitando: boolean;
-    /** Bipes por ciclo de 6 s — o código do firmware: 1 J3, 2 J1, 3 J2, 4 J5, 5 J4, 6 vários. */
+    /** Bipes por ciclo — o código do firmware: 1 J3, 2 J1, 3 J2, 4 J5, 5 J4, 6 vários. */
     bipes: number;
     nivel: "normal" | "atencao" | "critico";
     codigo: string | null;
@@ -77,6 +77,8 @@ export interface SaudePlaca {
   /** LED2 a LED5 da PCB, no ritmo em que o firmware os acende. */
   leds: { sistema: RitmoLed; sensor: RitmoLed; comunicacao: RitmoLed; alerta: RitmoLed };
   componentes: ComponentePlaca[];
+  /** Os limiares da revisão que ESTE pacote declarou — é com eles que a tela fala. */
+  regras: RegrasFirmware;
   /** O pacote REV11 como a placa mandou, para conferir a tela contra ele. */
   pacote: Record<string, unknown> | null;
 }
@@ -114,7 +116,7 @@ export const NOME_COMPONENTE: Record<IdComponente, string> = {
 };
 
 /* ------------------------------------------------------------------ */
-/* Constantes espelhadas do firmware REV11 RC2                         */
+/* Constantes espelhadas do firmware REV11                             */
 /* ------------------------------------------------------------------ */
 
 /** `API_QUEUE_SIZE` (config.h). */
@@ -130,10 +132,75 @@ const FAIXA_FIRMWARE_SEN0257 = { min: 0.3, max: 4.7 };
  */
 const CURVA_SERVIDOR_SEN0257 = { min: 0.42, max: 4.58 };
 
-/** `ALERT_CODE_CYCLE_MS`, `ALERT_PULSE_ON_MS` e `ALERT_PULSE_OFF_MS` (config.h). */
-export const CICLO_CODIGO_MS = 6000;
+/** `ALERT_PULSE_ON_MS` e `ALERT_PULSE_OFF_MS` (config.h), iguais em toda a REV11. */
 export const PULSO_LIGADO_MS = 150;
 export const PULSO_DESLIGADO_MS = 180;
+
+/** `TELEMETRY_INTERVAL_MS`: a placa mede uma amostra por segundo em toda a REV11. */
+const INTERVALO_DE_MEDIDA_MS = 1000;
+
+/**
+ * Os números do firmware que a tela repete, por revisão.
+ *
+ * A RC3 mexeu nos dois que aparecem no painel: o motor passou a avisar em 40 °C
+ * (eram 24 °C, de bancada) e os grupos de bipes passaram a repetir a cada 3 s
+ * (eram 6 s). A RC4 manteve esses e passou a mandar 1 amostra a cada 5 s, em vez
+ * de todas. Fixar uma revisão aqui faria a tela descrever o buzzer errado assim
+ * que a placa fosse regravada, sem nenhum sinal de que mudou — por isso os
+ * números vêm de `firmware_version`, que o próprio pacote declara.
+ *
+ * Nenhum destes limiares é de segurança de máquina: são de demonstração.
+ */
+export interface RegrasFirmware {
+  /** Como chamar a revisão na tela ("RC4"), ou `null` quando o pacote não diz. */
+  rotulo: string | null;
+  /** `ALERT_CODE_CYCLE_MS`: de quanto em quanto tempo o grupo de bipes repete. */
+  cicloCodigoMs: number;
+  /** `API_UPLOAD_INTERVAL_MS`, ou o intervalo de medida quando a revisão envia tudo. */
+  envioMs: number;
+  motorLigaC: number;
+  motorDesligaC: number;
+  ambienteLigaC: number;
+  ambienteDesligaC: number;
+}
+
+type Limiares = Omit<RegrasFirmware, "rotulo">;
+
+/** `config.h` da RC2, a que está gravada na placa da bancada. */
+const LIMIARES_RC2: Limiares = {
+  cicloCodigoMs: 6000,
+  envioMs: INTERVALO_DE_MEDIDA_MS,
+  motorLigaC: 24,
+  motorDesligaC: 23,
+  ambienteLigaC: 24,
+  ambienteDesligaC: 23,
+};
+
+/** `config.h` da RC3: limiares de demonstração mais altos e ciclo de bipes mais curto. */
+const LIMIARES_RC3: Limiares = {
+  cicloCodigoMs: 3000,
+  envioMs: INTERVALO_DE_MEDIDA_MS,
+  motorLigaC: 40,
+  motorDesligaC: 37,
+  ambienteLigaC: 35,
+  ambienteDesligaC: 33,
+};
+
+/** `config.h` da RC4: os limiares da RC3, com upload a cada 5 s. */
+const LIMIARES_RC4: Limiares = { ...LIMIARES_RC3, envioMs: 5000 };
+
+/**
+ * `2.1.0-rev11-rc4-api-fix` → RC4. Sem `rcN` no nome a tela não inventa limiar:
+ * fica com os números da revisão mais nova conhecida e devolve `rotulo: null`,
+ * e é isso que faz os textos omitirem o valor em vez de afirmar um que talvez
+ * não seja o que está gravado.
+ */
+export function regrasDoFirmware(versao: string | null): RegrasFirmware {
+  const achado = /rc(\d+)/i.exec(versao ?? "");
+  if (!achado) return { rotulo: null, ...LIMIARES_RC4 };
+  const n = Number(achado[1] ?? 0);
+  return { rotulo: `RC${n}`, ...(n >= 4 ? LIMIARES_RC4 : n === 3 ? LIMIARES_RC3 : LIMIARES_RC2) };
+}
 
 /** Códigos negativos que a camada de rede da placa grava em `last_http_code`. */
 const CODIGO_HTTP_DA_PLACA: Record<number, string> = {
@@ -160,10 +227,14 @@ const SEM_LEITURA = "sem leitura";
 
 /**
  * Quadros de uma animação SVG discreta que repete o `codedPulse` do firmware:
- * N pulsos de 150 ms separados por 180 ms, e silêncio até completar 6 s. É o
- * ritmo do buzzer e do LED3 — na tela, igual ao que se ouve na bancada.
+ * N pulsos de 150 ms separados por 180 ms, e silêncio até fechar o ciclo da
+ * revisão (6 s na RC2, 3 s da RC3 em diante). É o ritmo do buzzer e do LED3 —
+ * na tela, igual ao que se ouve na bancada.
  */
-export function quadrosDoCodigo(bipes: number): { keyTimes: string; values: string } | null {
+export function quadrosDoCodigo(
+  bipes: number,
+  cicloMs: number,
+): { keyTimes: string; values: string } | null {
   if (!Number.isInteger(bipes) || bipes <= 0) return null;
   const passo = PULSO_LIGADO_MS + PULSO_DESLIGADO_MS;
   const tempos: number[] = [];
@@ -173,7 +244,7 @@ export function quadrosDoCodigo(bipes: number): { keyTimes: string; values: stri
     valores.push("1", "0");
   }
   return {
-    keyTimes: tempos.map((t) => (t / CICLO_CODIGO_MS).toFixed(4)).join(";"),
+    keyTimes: tempos.map((t) => (t / cicloMs).toFixed(4)).join(";"),
     values: valores.join(";"),
   };
 }
@@ -182,17 +253,28 @@ export function quadrosDoCodigo(bipes: number): { keyTimes: string; values: stri
 /* Alarme: código, bipes e máscara (alerts.cpp)                        */
 /* ------------------------------------------------------------------ */
 
+interface EntradaDoCodigo {
+  id: IdComponente;
+  estado: EstadoNaPlaca;
+  motivo: string;
+  /** Qual par liga/desliga de `regras` completa o motivo, quando há um. */
+  limiar?: "motor" | "ambiente";
+}
+
 /** `alert.code` → componente e julgamento da placa (`chooseAlert`). */
-const COMPONENTE_DO_CODIGO: Record<
-  string,
-  { id: IdComponente; estado: EstadoNaPlaca; motivo: string }
-> = {
+const COMPONENTE_DO_CODIGO: Record<string, EntradaDoCodigo> = {
   MOTOR_TEMP_HIGH: {
     id: "j1",
     estado: "atencao",
     motivo: "acima do limiar de temperatura do firmware",
+    limiar: "motor",
   },
-  AMBIENT_TEMP_HIGH: { id: "j3", estado: "atencao", motivo: "ar acima do limiar do firmware" },
+  AMBIENT_TEMP_HIGH: {
+    id: "j3",
+    estado: "atencao",
+    motivo: "ar acima do limiar do firmware",
+    limiar: "ambiente",
+  },
   EXCESSIVE_TILT: {
     id: "j2",
     estado: "critico",
@@ -210,6 +292,19 @@ const COMPONENTE_DO_CODIGO: Record<
   PRESSURE_SENSOR_FAULT: { id: "j5", estado: "falha", motivo: "" },
   GPS_RECEIVER_FAULT: { id: "j4", estado: "falha", motivo: "" },
 };
+
+/**
+ * O aviso de temperatura dá os dois números da revisão: o firmware liga o alarme
+ * num valor e só desliga noutro, mais baixo (`updateAlerts`). Sem revisão
+ * declarada no pacote, o texto não cita número nenhum — um limiar errado na tela
+ * mandaria procurar defeito onde não há.
+ */
+function motivoDoCodigo(entrada: EntradaDoCodigo, regras: RegrasFirmware): string {
+  if (!entrada.limiar || regras.rotulo === null) return entrada.motivo;
+  const liga = entrada.limiar === "motor" ? regras.motorLigaC : regras.ambienteLigaC;
+  const desliga = entrada.limiar === "motor" ? regras.motorDesligaC : regras.ambienteDesligaC;
+  return `${entrada.motivo}: a ${regras.rotulo} liga em ${fmt(liga, 0)} °C e só desliga abaixo de ${fmt(desliga, 0)} °C`;
+}
 
 /** Bits de `alert.sensor_fault_mask` — o enum SensorFaultBit do telemetry.h. */
 const BITS_DE_FALHA: ReadonlyArray<readonly [number, IdComponente]> = [
@@ -402,6 +497,7 @@ function doPacote(
   drivers: readonly Driver[],
   politicas: Politicas,
 ): SaudePlaca {
+  const regras = regrasDoFirmware(texto(pacote["firmware_version"]));
   const alerta = obj(pacote["alert"]);
   const ativo = bool(alerta?.["active"]) === true;
   const codigo = texto(alerta?.["code"]);
@@ -423,7 +519,7 @@ function doPacote(
   if (ativo && codigo === "MULTIPLE_SENSOR_FAULT") confirmados.forEach((id) => apitando.add(id));
   else if (ativo && doCodigo) apitando.add(doCodigo.id);
 
-  const rascunhos = rascunhosDoPacote(pacote, linha);
+  const rascunhos = rascunhosDoPacote(pacote, linha, regras);
   for (const id of confirmados) {
     const r = rascunhos[id];
     r.estado = maisGrave(r.estado, "falha");
@@ -438,14 +534,14 @@ function doPacote(
   if (ativo && doCodigo && doCodigo.estado !== "falha") {
     const r = rascunhos[doCodigo.id];
     r.estado = maisGrave(r.estado, doCodigo.estado);
-    r.motivo = doCodigo.motivo;
+    r.motivo = motivoDoCodigo(doCodigo, regras);
   }
 
   const nomes = [...apitando].map((id) => NOME_COMPONENTE[id]);
   const explicacao = !ativo
     ? "em silêncio"
     : nomes.length
-      ? `${bipes} ${bipes === 1 ? "bipe" : "bipes"} a cada 6 s: ${nomes.join(", ")}`
+      ? `${bipes} ${bipes === 1 ? "bipe" : "bipes"} a cada ${regras.cicloCodigoMs / 1000} s: ${nomes.join(", ")}`
       : `tocando (${codigo ?? "código não informado"})`;
 
   const rede = obj(pacote["network"]);
@@ -485,11 +581,16 @@ function doPacote(
       alerta: nivel === "critico" ? "pisca_300ms" : nivel === "atencao" ? "pisca_1s" : "apagado",
     },
     componentes: montarComponentes(rascunhos, drivers, politicas, apitando),
+    regras,
     pacote,
   };
 }
 
-function rascunhosDoPacote(pacote: Obj, linha: LinhaPlaca): Record<IdComponente, Rascunho> {
+function rascunhosDoPacote(
+  pacote: Obj,
+  linha: LinhaPlaca,
+  regras: RegrasFirmware,
+): Record<IdComponente, Rascunho> {
   const motor = obj(pacote["motor"]);
   const ambiente = obj(pacote["environment"]);
   const movimento = obj(pacote["motion"]);
@@ -734,16 +835,24 @@ function rascunhosDoPacote(pacote: Obj, linha: LinhaPlaca): Record<IdComponente,
   const filaCheia = fila !== null && fila >= FILA_DA_PLACA - 5;
   const sinalFraco = rssi !== null && rssi <= -80;
   const nomeCodigo = codigoHttp !== null ? CODIGO_HTTP_DA_PLACA[codigoHttp] : undefined;
+  // A RC4 mede a cada 1 s e envia 1 amostra a cada 5 s. A sequência salta no
+  // banco sem nada ter sido descartado, e sem esta linha o salto se parece com
+  // perda de pacote — o problema que a RC4 justamente foi corrigir.
+  const cadencia =
+    regras.envioMs > INTERVALO_DE_MEDIDA_MS
+      ? `${regras.rotulo ?? "este firmware"} envia 1 amostra a cada ${regras.envioMs / 1000} s (mede a cada ${INTERVALO_DE_MEDIDA_MS / 1000} s)`
+      : null;
+  const envio =
+    ultimoOk !== null || codigoHttp !== null
+      ? `último envio ${ultimoOk ? "confirmado" : "sem confirmação"}${codigoHttp !== null ? ` (HTTP ${codigoHttp}${nomeCodigo ? `: ${nomeCodigo}` : ""})` : ""}${descartados !== null ? ` · ${fmt(descartados, 0)} descartados desde que ligou` : ""}`
+      : null;
   const wifi: Rascunho = {
     sensor: null,
     leitura:
       conectado === false
         ? "sem Wi-Fi ao medir"
         : `conectado${rssi !== null ? ` · ${fmt(rssi, 0)} dBm` : ""}${filaTexto !== null ? ` · fila ${filaTexto}` : ""}`,
-    detalhe:
-      ultimoOk !== null || codigoHttp !== null
-        ? `último envio ${ultimoOk ? "confirmado" : "sem confirmação"}${codigoHttp !== null ? ` (HTTP ${codigoHttp}${nomeCodigo ? `: ${nomeCodigo}` : ""})` : ""}${descartados !== null ? ` · ${fmt(descartados, 0)} descartados desde que ligou` : ""}`
-        : null,
+    detalhe: [envio, cadencia].filter((p) => p !== null).join(" · ") || null,
     estado: conectado === false || filaCheia || sinalFraco ? "atencao" : "ok",
     motivo:
       conectado === false
@@ -870,6 +979,8 @@ function dasColunas(
       alerta: ativo ? "pisca_1s" : "apagado",
     },
     componentes: montarComponentes(rascunhos, drivers, politicas, new Set()),
+    // Sem pacote não há `firmware_version`: os textos ficam sem citar limiar.
+    regras: regrasDoFirmware(null),
     pacote: null,
   };
 }

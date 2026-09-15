@@ -11,6 +11,24 @@ primeiro.
 
 > **O firmware da placa física hoje é o REV11 RC2** (`2.1.0-rev11-rc2`, schema
 > `sam-telemetry-1.0`), que **não é versionado aqui** — ele vive no ZIP de entrega.
+> Existem RC3 (`2.1.0-rev11-rc3-bench`) e RC4 (`2.1.0-rev11-rc4-api-fix`) prontas,
+> ainda não gravadas. Três números mudam entre elas, e o painel da placa os lê de
+> `firmware_version` em vez de fixar uma revisão (`regrasDoFirmware`, em
+> `src/dominio/saude-placa.ts`):
+>
+> | | RC2 | RC3 | RC4 |
+> |---|---|---|---|
+> | Aviso de temperatura do motor (J1) | liga a 24 °C, desliga a 23 °C | 40 °C / 37 °C | 40 °C / 37 °C |
+> | Aviso de temperatura do ar (J3) | 24 °C / 23 °C | 35 °C / 33 °C | 35 °C / 33 °C |
+> | Ciclo do grupo de bipes | 6 s | 3 s | 3 s |
+> | Envio para a plataforma | toda amostra (1 s) | toda amostra (1 s) | 1 amostra a cada 5 s |
+>
+> São limiares de demonstração, não limites certificados de segurança de máquina.
+> O resto do alarme não mudou: tombamento crítico a 80°, com histerese em 70°;
+> impacto a 2,5 g retido por 5 s; falha de sensor confirmada em 3 s, com tolerância
+> na inicialização; alarme de pressão desligado até o J5 ser calibrado. A RC4
+> envia menos pacotes de propósito, então **salto de `sequence` no banco não é
+> descarte** — o painel diz isso na linha do Wi-Fi.
 > O que este repositório guarda da REV11 é o tradutor (`src/dominio/rev11.ts`), o
 > pacote canônico de teste (`scripts/fixtures/sam-telemetry-1.0.json`) e a âncora
 > TLS (`firmware/ca-raiz-plataforma.pem`). O REV10 segue em
