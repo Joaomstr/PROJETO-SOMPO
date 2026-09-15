@@ -15,6 +15,7 @@ import {
 import { SeloRisco, SeloDegradado, SeloOnline } from "@/componentes/selos";
 import { EstadoInicial } from "@/componentes/estado-inicial";
 import { MapaOperacional } from "@/componentes/mapa";
+import { BotaoWhatsAppAlerta } from "@/componentes/whatsapp";
 import { MiniLinha } from "@/componentes/graficos";
 import {
   MapaBrasil,
@@ -302,34 +303,52 @@ function Painel_() {
                   descricao="Nenhuma condição ultrapassou os limiares configurados."
                 />
               ) : (
-                alertas.slice(0, 8).map((a) => (
-                  <Link
-                    key={a.id}
-                    to="/alertas/$id"
-                    params={{ id: a.id }}
-                    className="block border-b border-linha/60 px-3 py-2 transition-colors hover:bg-superficie-alta"
-                  >
-                    <div className="flex items-center justify-between gap-2">
-                      <p className="truncate text-sm">{a.titulo}</p>
-                      <span className="shrink-0 text-[11px] text-muted-foreground">
-                        {tempoRelativo(a.criadoEm)}
-                      </span>
-                    </div>
-                    <div className="mt-1 flex flex-wrap items-center gap-1.5">
-                      <SeloRisco
-                        faixa={
-                          a.severidade === "critico"
-                            ? "critico"
-                            : a.severidade === "alto"
-                              ? "alto"
-                              : "moderado"
-                        }
+                alertas.slice(0, 8).map((a) => {
+                  // O gestor a avisar é o cliente dono da fazenda do alerta.
+                  const fazenda = catalogo.FAZENDAS.find((f) => f.id === a.fazendaId);
+                  const cliente = catalogo.CLIENTES.find((c) => c.id === fazenda?.clienteId);
+                  const equipamento = catalogo.EQUIPAMENTOS.find((e) => e.id === a.equipamentoId);
+                  return (
+                    <div
+                      key={a.id}
+                      className="flex items-center gap-2 border-b border-linha/60 pr-2 transition-colors hover:bg-superficie-alta"
+                    >
+                      <Link
+                        to="/alertas/$id"
+                        params={{ id: a.id }}
+                        className="block min-w-0 flex-1 px-3 py-2"
+                      >
+                        <div className="flex items-center justify-between gap-2">
+                          <p className="truncate text-sm">{a.titulo}</p>
+                          <span className="shrink-0 text-[11px] text-muted-foreground">
+                            {tempoRelativo(a.criadoEm)}
+                          </span>
+                        </div>
+                        <div className="mt-1 flex flex-wrap items-center gap-1.5">
+                          <SeloRisco
+                            faixa={
+                              a.severidade === "critico"
+                                ? "critico"
+                                : a.severidade === "alto"
+                                  ? "alto"
+                                  : "moderado"
+                            }
+                          />
+                          {a.degradado && <SeloDegradado />}
+                          {a.estado !== "novo" && (
+                            <span className="selo selo-neutro">{a.estado}</span>
+                          )}
+                        </div>
+                      </Link>
+                      <BotaoWhatsAppAlerta
+                        alerta={a}
+                        cliente={cliente}
+                        equipamento={equipamento}
+                        fazenda={fazenda}
                       />
-                      {a.degradado && <SeloDegradado />}
-                      {a.estado !== "novo" && <span className="selo selo-neutro">{a.estado}</span>}
                     </div>
-                  </Link>
-                ))
+                  );
+                })
               )}
             </div>
           </PainelComum>
