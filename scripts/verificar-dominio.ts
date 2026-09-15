@@ -37,6 +37,18 @@ import {
   ultimoPacoteFisico,
   type LinhaPlaca,
 } from "../src/dominio/saude-placa";
+import {
+  alturaDaTag,
+  atritoDaSuperficie,
+  atritoUrbanoEm,
+  definirQuarteirao,
+  dentroDePredio,
+  montarQuarteirao,
+  resumirQuarteirao,
+  viaEm,
+  ALTURA_POR_NIVEL_M,
+  ALTURA_REFERENCIA_M,
+} from "../src/dominio/campo3d/urbano";
 import { POLITICAS_PADRAO } from "../src/dominio/constantes";
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
@@ -1199,6 +1211,129 @@ ok(
   ultimoPacoteFisico([P("perfil-que-alguem-inventar-amanha", "y")]) === null,
 );
 ok("sem nenhuma linha, nao ha placa", ultimoPacoteFisico([]) === null);
+
+secao("Recorte urbano · OSM vira quarteirao");
+
+ok("altura em metros simples", alturaDaTag("12") === 12);
+ok("altura com unidade", alturaDaTag("12 m") === 12);
+ok("altura com virgula decimal brasileira", alturaDaTag("12,5") === 12.5);
+// Converter pes errado poe o predio na altura errada e ninguem percebe: melhor
+// admitir que nao sabe ler e cair no caminho de "altura nao medida".
+ok("altura em pes e recusada, nao convertida torto", alturaDaTag("40'") === null);
+ok("lixo nao vira altura", alturaDaTag("mais ou menos alto") === null);
+ok("altura ausente e null", alturaDaTag(undefined) === null);
+
+ok(
+  "asfalto segura mais que paralelepipedo",
+  atritoDaSuperficie("asphalt")! > atritoDaSuperficie("cobblestone")!,
+);
+ok(
+  "paralelepipedo segura mais que terra",
+  atritoDaSuperficie("cobblestone")! > atritoDaSuperficie("ground")!,
+);
+ok("terra segura mais que lama", atritoDaSuperficie("ground")! > atritoDaSuperficie("mud")!);
+ok("superficie desconhecida NAO vira numero", atritoDaSuperficie("pavimento_lunar") === null);
+ok("sem tag surface tambem nao", atritoDaSuperficie(undefined) === null);
+
+/** Centro ficticio; a projecao e a mesma do resto do projeto. */
+const CENTRO = { lat: -23.5614, lon: -46.656 };
+/** ~0,00009 grau de latitude = ~10 m. Quadrado de 10 m de lado ao norte do centro. */
+const ANEL = [
+  { lat: -23.5614, lon: -46.656 },
+  { lat: -23.5614, lon: -46.65591 },
+  { lat: -23.56131, lon: -46.65591 },
+  { lat: -23.56131, lon: -46.656 },
+];
+
+const q = montarQuarteirao(
+  {
+    predios: [
+      { tags: { building: "yes", height: "42", name: "Com altura medida" }, geometry: ANEL },
+      { tags: { building: "yes", "building:levels": "5" }, geometry: ANEL },
+      { tags: { building: "yes" }, geometry: ANEL },
+      // Menos de 3 pontos nao vira poligono: dado incompleto se declarando.
+      { tags: { building: "yes" }, geometry: ANEL.slice(0, 2) },
+    ],
+    vias: [
+      {
+        tags: { highway: "primary", lanes: "4", surface: "asphalt", name: "Avenida" },
+        geometry: [
+          { lat: -23.5618, lon: -46.657 },
+          { lat: -23.5618, lon: -46.655 },
+        ],
+      },
+      {
+        tags: { highway: "footway", surface: "paving_stones", name: "Calcada" },
+        geometry: [
+          { lat: -23.5618, lon: -46.657 },
+          { lat: -23.5618, lon: -46.655 },
+        ],
+      },
+      { tags: { highway: "residential" }, geometry: [{ lat: -23.5618, lon: -46.657 }] },
+      // Sem classe conhecida nao entra: inventar tipo daria largura inventada.
+      {
+        tags: { highway: "proposed" },
+        geometry: [
+          { lat: -23.562, lon: -46.657 },
+          { lat: -23.562, lon: -46.655 },
+        ],
+      },
+    ],
+  },
+  CENTRO,
+  600,
+);
+
+ok("predio sem 3 pontos e descartado", q.predios.length === 3);
+ok("via sem 2 pontos e descartada, e classe desconhecida tambem", q.vias.length === 2);
+ok("height vira altura medida", q.predios[0]!.alturaMedida && q.predios[0]!.alturaM === 42);
+ok(
+  "building:levels vira altura derivada, marcada como nao medida",
+  !q.predios[1]!.alturaMedida &&
+    q.predios[1]!.origemAltura === "building:levels" &&
+    q.predios[1]!.alturaM === 5 * ALTURA_POR_NIVEL_M,
+);
+ok(
+  "sem nenhuma das duas, entra na referencia e se declara",
+  q.predios[2]!.origemAltura === "referencia" &&
+    q.predios[2]!.alturaM === ALTURA_REFERENCIA_M &&
+    !q.predios[2]!.alturaMedida,
+);
+ok(
+  "lanes vira largura, marcada como nao medida",
+  !q.vias[0]!.larguraMedida && q.vias[0]!.larguraM === 4 * 3.2,
+);
+
+const r = resumirQuarteirao(q);
+ok(
+  "resumo separa medido de derivado",
+  r.predios === 3 && r.prediosComAlturaMedida === 1 && r.maisAltoM === 42,
+);
+ok("resumo conta so via dirigivel", r.viasDirigiveis === 1 && r.vias === 2);
+
+definirQuarteirao(q);
+// A calcada (2,5 m) e a avenida (12,8 m) correm sobre o MESMO eixo no fixture.
+// Sobre o eixo os dois cobrem o ponto, e quem manda no atrito e a mais estreita:
+// e nela que o pneu esta pisando.
+ok("no cruzamento, a via mais estreita manda", viaEm(0, -44.5)?.nome === "Calcada");
+// Afastar em x nao sai da via: o eixo dela corre em x. Quem separa as duas e a
+// distancia PERPENDICULAR ao eixo — a 3 m dele a calcada (meia largura 1,25 m)
+// ja acabou e a avenida (6,4 m) ainda cobre o ponto.
+ok("fora da calcada, a avenida volta a mandar", viaEm(0, -41.5)?.nome === "Avenida");
+ok("longe de tudo nao ha via", viaEm(300, 300) === null);
+ok(
+  "atrito urbano sai da superficie mapeada",
+  atritoUrbanoEm(0, -41.5) === atritoDaSuperficie("asphalt"),
+);
+ok("fora de via o terreno decide, nao este modulo", atritoUrbanoEm(300, 300) === null);
+ok("ponto dentro da projecao do predio", dentroDePredio(2, 5));
+ok("ponto fora de qualquer predio", !dentroDePredio(300, 300));
+
+definirQuarteirao(null);
+ok(
+  "limpar o recorte devolve o controle ao terreno",
+  viaEm(0, -44.5) === null && !dentroDePredio(2, 5),
+);
 
 console.log(
   falhas === 0
