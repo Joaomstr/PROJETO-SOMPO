@@ -1,11 +1,20 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { lazy, Suspense, useEffect, useMemo, useRef, useState } from "react";
-import { Boxes, CloudRain, Crosshair, RefreshCw, Route as RotaIcone, Sun } from "lucide-react";
+import {
+  Boxes,
+  CloudRain,
+  Crosshair,
+  Radar,
+  RefreshCw,
+  Route as RotaIcone,
+  Sun,
+} from "lucide-react";
 import { useCatalogo, useEscopo, useEstado } from "@/app/estado";
 import { Shell, Cabecalho } from "@/componentes/layout";
 import { Painel, Vazio, Botao, ErroBloco, tempoRelativo } from "@/componentes/comuns";
 import { ListaFrota } from "@/componentes/simulador/gemeo/lista-frota";
 import { montarFrotaGemeo, type MaquinaRemota } from "@/simulador/gemeo/frota";
+import type { ModoCamera } from "@/simulador/gemeo/camera-gemeo";
 import { LADO, aoTrocarGrade } from "@/dominio/campo3d/terreno";
 import {
   aoMudarClima,
@@ -48,6 +57,7 @@ function GemeoDigital() {
   const [fazendaId, setFazendaId] = useState("");
   const [seguindo, setSeguindo] = useState<string | null>(null);
   const [enquadrarEm, setEnquadrarEm] = useState(0);
+  const [modoCamera, setModoCamera] = useState<ModoCamera>("orbita");
   /** "Relevo ajustado por N medições da máquina" — o selo do gêmeo fiel. */
   const [ajusteRelevo, setAjusteRelevo] = useState<string | null>(null);
   const [refinoIA, setRefinoIA] = useState<string | null>(null);
@@ -388,6 +398,15 @@ function GemeoDigital() {
               </span>
             )}
             {simulados > 0 && <span className="selo selo-simulado">{simulados} simulado(s)</span>}
+            <Botao
+              tamanho="sm"
+              variante={modoCamera === "drone" ? "primario" : "secundario"}
+              onClick={() => setModoCamera((m) => (m === "drone" ? "orbita" : "drone"))}
+              titulo="Câmera livre como um drone com gimbal: WASD anda, Space/Q sobe e desce, Shift acelera, setas ou o mouse giram (tecla V)"
+            >
+              <Radar className="size-3.5" aria-hidden />{" "}
+              {modoCamera === "drone" ? "Modo drone ligado" : "Modo drone"}
+            </Botao>
             <Botao tamanho="sm" onClick={() => setEnquadrarEm(Date.now())}>
               <Crosshair className="size-3.5" aria-hidden /> Enquadrar frota
             </Botao>
@@ -428,10 +447,14 @@ function GemeoDigital() {
                 hora={hora}
                 enquadrarEm={enquadrarEm}
                 aoRota={setRota}
+                modoCamera={modoCamera}
+                aoMudarModoCamera={setModoCamera}
               >
                 <div className="pointer-events-none absolute bottom-3 left-1/2 hidden -translate-x-1/2 rounded bg-painel/80 px-2 py-1 text-[10px] text-muted-foreground md:block">
-                  arrastar gira · roda aproxima · botão direito desloca · a baliza verde é
-                  telemetria de campo, a roxa é do simulador
+                  {modoCamera === "drone"
+                    ? "drone: WASD anda · Space/Q sobe e desce · Shift acelera · setas ou arrastar giram · V volta à órbita"
+                    : "arrastar gira · roda aproxima · botão direito desloca · setas/WASD deslocam · V liga o drone"}{" "}
+                  · a baliza verde é telemetria de campo, a roxa é do simulador
                 </div>
                 {seguindo && rota && (
                   <div className="pointer-events-none absolute left-3 top-3 rounded bg-painel/85 px-2.5 py-1.5 text-[11px] text-foreground">

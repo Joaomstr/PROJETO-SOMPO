@@ -442,15 +442,28 @@ export async function montarGradeDeElevacao(dados: {
   }
 
   /* ---- 4. reamostrar para a grade do simulador ---- */
-  // Amostragem bilinear no espaço de PIXEL do mosaico. Cada amostra da grade
-  // é convertida de metros locais para lat/lon (projeção de `sensores.ts`) e
-  // de lat/lon para pixel global (Mercator) — as duas projeções coexistem
-  // sem se misturar: uma posiciona no campo, a outra endereça o tile.
+  // Amostragem BICÚBICA (Catmull-Rom) no espaço de PIXEL do mosaico. A grade
+  // do simulador tem célula de poucos metros e o dado, de ~30 m: com bilinear
+  // cada posto do MDE virava um vinco de sombra no relevo, visível de perto.
+  // A cúbica é contínua na inclinação e o morro fica morro, não pirâmide.
+  // Cada amostra da grade é convertida de metros locais para lat/lon
+  // (projeção de `sensores.ts`) e de lat/lon para pixel global (Mercator) —
+  // as duas projeções coexistem sem se misturar.
   const passo = ladoM / (RES - 1);
   const alturas = new Float32Array(RES * RES);
   let min = Infinity;
   let max = -Infinity;
   let soma = 0;
+  const amostra = (x: number, y: number) =>
+    mosaico[
+      Math.max(0, Math.min(altura - 1, y)) * largura + Math.max(0, Math.min(largura - 1, x))
+    ]!;
+  const cubica = (p0: number, p1: number, p2: number, p3: number, t: number) =>
+    0.5 *
+    (2 * p1 +
+      (-p0 + p2) * t +
+      (2 * p0 - 5 * p1 + 4 * p2 - p3) * t * t +
+      (-p0 + 3 * p1 - 3 * p2 + p3) * t * t * t);
   for (let iz = 0; iz < RES; iz++) {
     const zLocal = -metade + iz * passo;
     for (let ix = 0; ix < RES; ix++) {
@@ -462,11 +475,35 @@ export async function montarGradeDeElevacao(dados: {
       const cy = Math.max(0, Math.min(altura - 2, Math.floor(py)));
       const tx = Math.max(0, Math.min(1, px - cx));
       const ty = Math.max(0, Math.min(1, py - cy));
-      const h00 = mosaico[cy * largura + cx]!;
-      const h10 = mosaico[cy * largura + cx + 1]!;
-      const h01 = mosaico[(cy + 1) * largura + cx]!;
-      const h11 = mosaico[(cy + 1) * largura + cx + 1]!;
-      const h = (h00 * (1 - tx) + h10 * tx) * (1 - ty) + (h01 * (1 - tx) + h11 * tx) * ty;
+      const l0 = cubica(
+        amostra(cx - 1, cy - 1),
+        amostra(cx, cy - 1),
+        amostra(cx + 1, cy - 1),
+        amostra(cx + 2, cy - 1),
+        tx,
+      );
+      const l1 = cubica(
+        amostra(cx - 1, cy),
+        amostra(cx, cy),
+        amostra(cx + 1, cy),
+        amostra(cx + 2, cy),
+        tx,
+      );
+      const l2 = cubica(
+        amostra(cx - 1, cy + 1),
+        amostra(cx, cy + 1),
+        amostra(cx + 1, cy + 1),
+        amostra(cx + 2, cy + 1),
+        tx,
+      );
+      const l3 = cubica(
+        amostra(cx - 1, cy + 2),
+        amostra(cx, cy + 2),
+        amostra(cx + 1, cy + 2),
+        amostra(cx + 2, cy + 2),
+        tx,
+      );
+      const h = cubica(l0, l1, l2, l3, ty);
       if (!Number.isFinite(h)) {
         return { grade: null, erro: "O mosaico ficou com buraco — recorte fora da cobertura." };
       }

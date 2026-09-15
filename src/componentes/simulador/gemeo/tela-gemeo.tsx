@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { Loader2 } from "lucide-react";
 import { montarGemeo, type CenaGemeo } from "@/simulador/gemeo/cena";
+import type { ModoCamera } from "@/simulador/gemeo/camera-gemeo";
 import type { MaquinaRemota } from "@/simulador/gemeo/frota";
 import { aoTrocarGrade } from "@/dominio/campo3d/terreno";
 import type { RotaSegura } from "@/dominio/campo3d/solo";
@@ -29,6 +30,9 @@ export interface PropsTelaGemeo {
   enquadrarEm: number;
   /** Rota segura até a sede da máquina seguida — `null` quando não há máquina seguida. */
   aoRota?: (rota: RotaSegura | null) => void;
+  /** Órbita (mouse + D-pad) ou drone (WASD + gimbal). A tecla V também troca. */
+  modoCamera?: ModoCamera;
+  aoMudarModoCamera?: (modo: ModoCamera) => void;
   /** Sobreposições desenhadas por cima do canvas. */
   children?: ReactNode;
 }
@@ -39,6 +43,8 @@ export function TelaGemeo({
   hora,
   enquadrarEm,
   aoRota,
+  modoCamera = "orbita",
+  aoMudarModoCamera,
   children,
 }: PropsTelaGemeo) {
   const hospedeiro = useRef<HTMLDivElement>(null);
@@ -54,6 +60,8 @@ export function TelaGemeo({
   // a primeira versão da função.
   const rotaCb = useRef(aoRota);
   rotaCb.current = aoRota;
+  const modoCb = useRef(aoMudarModoCamera);
+  modoCb.current = aoMudarModoCamera;
 
   useEffect(() => {
     const alvo = hospedeiro.current;
@@ -61,7 +69,12 @@ export function TelaGemeo({
     let vivo = true;
     let instancia: CenaGemeo | null = null;
 
-    void montarGemeo({ container: alvo, hora, aoRota: (r) => rotaCb.current?.(r) })
+    void montarGemeo({
+      container: alvo,
+      hora,
+      aoRota: (r) => rotaCb.current?.(r),
+      aoMudarModoCamera: (m) => modoCb.current?.(m),
+    })
       .then((c) => {
         if (!vivo) {
           c.destruir();
@@ -118,6 +131,10 @@ export function TelaGemeo({
   useEffect(() => {
     if (enquadrarEm) cena.current?.enquadrar();
   }, [enquadrarEm]);
+
+  useEffect(() => {
+    cena.current?.definirModoCamera(modoCamera);
+  }, [modoCamera]);
 
   return (
     <div className="relative h-full w-full">

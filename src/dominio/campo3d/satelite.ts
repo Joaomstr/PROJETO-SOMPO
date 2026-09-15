@@ -34,8 +34,9 @@ export const ATRIBUICAO_IMAGEM =
 const TAM_TILE = 256;
 /** Teto de tiles: 16×16 cobre 4 km em z18. ~15 KB cada — cabe com folga. */
 const TILES_MAXIMO = 256;
-/** Alvo de resolução: ~2 px/m — dirigindo rente ao chão, 1 px/m borra. */
-const CANVAS_MAXIMO = 4096;
+/** Teto do canvas: 6144² (~150 MB na placa com mipmaps) — o máximo que uma
+ * GPU integrada aguenta com folga; acima disso o gêmeo travava em notebook. */
+const CANVAS_MAXIMO = 6144;
 const TEMPO_MAXIMO_MS = 20000;
 
 /** Abaixo disto a Esri tem foto no mundo inteiro; não vale descer mais. */
@@ -165,7 +166,7 @@ export async function montarTexturaSatelite(dados: {
     const y1 = Math.floor(tileDeLat(cantoSO.lat, zoom));
     const quantos = (x1 - x0 + 1) * (y1 - y0 + 1);
     const pxPorM = 1 / resolucaoM(lat, zoom);
-    if ((quantos <= TILES_MAXIMO && pxPorM <= 2.1) || zoom <= ZOOM_MINIMO) break;
+    if ((quantos <= TILES_MAXIMO && pxPorM <= 3.8) || zoom <= ZOOM_MINIMO) break;
     zoom--;
   }
 

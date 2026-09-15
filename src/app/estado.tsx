@@ -1,3 +1,4 @@
+import { fazendasNoEscopo } from "@/dominio/escopo";
 import {
   createContext,
   useContext,
@@ -114,8 +115,10 @@ export function ProvedorEstado({ children }: { children: ReactNode }) {
   useEffect(() => {
     if (!motor || !sessaoReal) return;
     const cancelar = motor.aoNovoAlerta((alerta) => {
-      const permitidas = motor.estado.sessao?.usuario.fazendasPermitidas ?? [];
-      if (permitidas.length && !permitidas.includes(alerta.fazendaId)) return;
+      const s = motor.estado.sessao;
+      if (!s) return;
+      const permitidas = fazendasNoEscopo(s.usuario, motor.estado.catalogo.fazendas, s.origem);
+      if (alerta.fazendaId && !permitidas.includes(alerta.fazendaId)) return;
       const disparar =
         alerta.severidade === "critico"
           ? toast.error
@@ -196,10 +199,11 @@ export function useCatalogo() {
 export function useEscopo() {
   const e = useEstado();
   return useMemo(() => {
-    const todas = e.catalogo.fazendas.map((f) => f.id);
-    const restritas = e.sessao?.usuario.fazendasPermitidas ?? [];
-    // Lista vazia = acesso a todas (admin/analista) — restrição só quando declarada.
-    const permitidas = restritas.length ? restritas : todas;
+    // A regra do IAM (src/dominio/escopo.ts): papel, cliente e lista explícita.
+    // Sem sessão não há o que restringir — o Shell já manda para a entrada.
+    const permitidas = e.sessao
+      ? fazendasNoEscopo(e.sessao.usuario, e.catalogo.fazendas, e.sessao.origem)
+      : e.catalogo.fazendas.map((f) => f.id);
     const fazendaId = e.sessao?.fazendaId || permitidas[0] || "";
     const equipamentos = e.catalogo.equipamentos.filter((x) => permitidas.includes(x.fazendaId));
     return { permitidas, fazendaId, equipamentos, sessao: e.sessao };

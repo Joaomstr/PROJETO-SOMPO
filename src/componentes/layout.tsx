@@ -1,3 +1,4 @@
+import { lentesDe } from "@/dominio/escopo";
 import { Link, useNavigate, useRouterState } from "@tanstack/react-router";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import {
@@ -202,6 +203,12 @@ export function Shell({ children }: { children: ReactNode }) {
   }, [motor, estado.sessao]);
 
   const perfil = estado.sessao?.perfil ?? "gestor";
+  // Só as lentes que o PAPEL permite: usuário de cliente não vira "Administrador" no menu.
+  const lentes = estado.sessao
+    ? PERFIS_VISUALIZACAO.filter((p) =>
+        lentesDe(estado.sessao!.usuario, estado.sessao!.origem).includes(p.id),
+      )
+    : [];
   const real = estado.sessao?.real ?? false;
   const local = estado.sessao?.origem === "local";
   const autenticado = real || local;
@@ -265,7 +272,7 @@ export function Shell({ children }: { children: ReactNode }) {
               {rotuloTempoReal(estado.tempoReal.status)}
             </span>
           )}
-          {autenticado && (
+          {autenticado && lentes.length > 1 && (
             <div className="relative">
               <button
                 onClick={() => setTrocaAberta((v) => !v)}
@@ -279,7 +286,7 @@ export function Shell({ children }: { children: ReactNode }) {
               </button>
               {trocaAberta && (
                 <div className="menu-lista right-0">
-                  {PERFIS_VISUALIZACAO.map((p) => (
+                  {lentes.map((p) => (
                     <button
                       key={p.id}
                       onClick={() => {

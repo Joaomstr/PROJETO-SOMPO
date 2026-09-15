@@ -6,7 +6,7 @@ import { meuPerfil } from "@/lib/admin.functions";
 import { supabase } from "@/integrations/supabase/client";
 import { autenticarLocalmente } from "@/dominio/acesso-local";
 import { Botao } from "@/componentes/comuns";
-import type { Perfil, Usuario } from "@/dominio/tipos";
+import type { PapelReal, Perfil, Usuario } from "@/dominio/tipos";
 
 export const Route = createFileRoute("/")({
   head: () => ({
@@ -59,7 +59,7 @@ function Login() {
       nome: "Superadministrador (acesso local)",
       email: email.trim().toLowerCase(),
       perfil: "admin",
-      // Lista vazia = acesso a todas as fazendas (o catálogo real ainda nem carregou aqui).
+      papel: "superadmin",
       fazendasPermitidas: [],
       ativo: true,
     };
@@ -85,20 +85,29 @@ function Login() {
       // administrador — derrubar a sessão aqui era o que devolvia o operador
       // ao limbo do acesso local, sem catálogo nenhum.
       const meu = await meuPerfil().catch(() => null);
-      const papelPrincipal = meu?.papeis.includes("superadmin")
-        ? "superadmin"
-        : meu?.papeis.includes("admin")
-          ? "admin"
-          : (meu?.papeis[0] ?? "admin");
+      // Com perfil na mão, quem não tem papel nenhum é gestor — nunca admin.
+      const papelPrincipal = (
+        meu?.papeis.includes("superadmin")
+          ? "superadmin"
+          : meu?.papeis.includes("admin")
+            ? "admin"
+            : meu
+              ? (meu.papeis[0] ?? "gestor")
+              : "admin"
+      ) as PapelReal;
       const perfilView = ROLE_PARA_PERFIL[papelPrincipal] ?? "gestor";
-      // Lista vazia = acesso a todas as fazendas; restrição só quando declarada em /usuarios.
+      // O escopo real sai do PAPEL, do cliente e da lista explícita
+      // (src/dominio/escopo.ts) — lista vazia não é mais "tudo".
       const fazendasPermitidas = meu?.perfil?.fazendas_permitidas ?? [];
+      const clienteId = (meu?.perfil as { cliente_id?: string | null } | null)?.cliente_id;
 
       const usuario: Usuario = {
         id: data.session.user.id,
         nome: meu?.perfil?.nome ?? data.session.user.email ?? "Usuário",
         email: data.session.user.email ?? emailArg,
         perfil: perfilView,
+        papel: papelPrincipal,
+        ...(clienteId ? { clienteId } : {}),
         fazendasPermitidas,
         ativo: meu?.perfil?.ativo ?? true,
       };

@@ -52,9 +52,7 @@ function Alertas() {
   const lista = estado.alertas
     // Alerta de dispositivo ainda sem equipamento cadastrado não pode sumir da fila.
     .filter((a) => !a.equipamentoId || idsEscopo.has(a.equipamentoId) || !a.fazendaId)
-    .filter(
-      (a) => !a.fazendaId || fazendasPermitidas.size === 0 || fazendasPermitidas.has(a.fazendaId),
-    )
+    .filter((a) => !a.fazendaId || fazendasPermitidas.has(a.fazendaId))
     .filter((a) => !filtros.severidade || a.severidade === filtros.severidade)
     .filter((a) => !filtros.estado || a.estado === filtros.estado)
     .filter((a) => !filtros.fazenda || a.fazendaId === filtros.fazenda)

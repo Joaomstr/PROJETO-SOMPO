@@ -143,7 +143,7 @@ function malhaTerreno(): THREE.Mesh {
     const tex = new THREE.TextureLoader().load(foto.dataUrl);
     tex.flipY = false;
     tex.colorSpace = THREE.SRGBColorSpace;
-    tex.anisotropy = 8;
+    tex.anisotropy = 16;
     material = new THREE.MeshStandardMaterial({ map: tex, roughness: 0.95, metalness: 0 });
     // A fazenda "cortadinha": fora do contorno do CAR o chão escurece — o
     // entorno vira contexto apagado e o imóvel salta. Cor por vértice
