@@ -668,15 +668,18 @@ const TEXTO_RITMO: Record<RitmoLed, string> = {
 };
 
 /**
- * Os números desta revisão, ditos na tela. Sem eles, "2 bipes a cada 3 s" é
- * folclore: quem olha não tem como saber se o firmware gravado avisa a 24 °C
- * (RC2, de bancada) ou a 40 °C (RC3 em diante). São limiares de demonstração,
- * não limites certificados de segurança de máquina.
+ * Os números em que a tela fala, com a revisão nomeada. Sem isso, "2 bipes a cada
+ * 3 s" é folclore, e "40 °C" pode ser lido como limite da máquina — é limiar de
+ * demonstração da RC4, não limite certificado de segurança.
+ *
+ * Quando o pacote declara outra revisão, a linha diz isso: a bancada gravada na
+ * RC2 apita a 24 °C e a cada 6 s, e esconder a diferença faria a tela descrever
+ * uma placa que não é a que está na mesa.
  */
-function textoDasRegras(r: RegrasFirmware): string | null {
-  if (r.rotulo === null) return null;
+function textoDasRegras(r: RegrasFirmware): string {
   const envio = r.envioMs > 1000 ? `, 1 envio a cada ${r.envioMs / 1000} s` : "";
-  return `${r.rotulo}: motor avisa a ${r.motorLigaC} °C, ar a ${r.ambienteLigaC} °C, bipes a cada ${r.cicloCodigoMs / 1000} s${envio}`;
+  const gravada = r.gravada ? ` · a placa declarou ${r.gravada}` : "";
+  return `${r.rotulo}: motor avisa a ${r.motorLigaC} °C, ar a ${r.ambienteLigaC} °C, bipes a cada ${r.cicloCodigoMs / 1000} s${envio}${gravada}`;
 }
 
 function Linha({ modulo, c, vivo }: { modulo: Modulo; c: ComponentePlaca; vivo: boolean }) {
@@ -779,7 +782,7 @@ export function PainelPlacaFisica({
         <p className="mt-0.5 text-[10px] text-muted-foreground">
           medido {tempoRelativo(medidoEm)} · recebido {tempoRelativo(ultimoContato)}
         </p>
-        {regras && <p className="mt-0.5 text-[10px] text-muted-foreground">{regras}</p>}
+        <p className="mt-0.5 text-[10px] text-muted-foreground">{regras}</p>
       </div>
 
       <div className="border-b border-linha bg-[#0b1118] px-2 py-2">

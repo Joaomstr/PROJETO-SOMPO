@@ -847,9 +847,9 @@ secao("Saúde da placa física");
     P,
   );
   ok(
-    "MOTOR_TEMP_HIGH aponta o J1, com 2 bipes a cada 6 s",
+    "MOTOR_TEMP_HIGH aponta o J1, com 2 bipes a cada 3 s",
     de(quente, "j1")?.apitando === true &&
-      quente.buzzer.explicacao.startsWith("2 bipes a cada 6 s"),
+      quente.buzzer.explicacao.startsWith("2 bipes a cada 3 s"),
   );
   ok(
     "o J1 pisca amarelo: atenção da placa, não falha",
@@ -866,68 +866,58 @@ secao("Saúde da placa física");
   );
 
   ok(
-    "o motivo cita o limiar da RC2, que é a revisão declarada na fixture",
+    "o motivo cita os 40 °C da RC4, com a revisão nomeada junto do número",
     (de(quente, "j1")?.placa.motivo ?? "").includes(
-      "a RC2 liga em 24 °C e só desliga abaixo de 23 °C",
-    ),
-  );
-
-  /* ---- a revisão do firmware manda nos números ---- */
-  const rc4 = (blocos: Record<string, Record<string, unknown>>) => ({
-    ...com(blocos),
-    firmware_version: "2.1.0-rev11-rc4-api-fix",
-  });
-  const quenteRc4 = diagnosticarPlaca(
-    linha(
-      rc4({ alert: { active: true, level: "warning", code: "MOTOR_TEMP_HIGH", pulse_code: 2 } }),
-    ),
-    [],
-    P,
-  );
-  ok(
-    "com a RC4 gravada, o mesmo alarme vira 2 bipes a cada 3 s",
-    quenteRc4.buzzer.explicacao.startsWith("2 bipes a cada 3 s") &&
-      quenteRc4.regras.cicloCodigoMs === 3000,
-  );
-  ok(
-    "e o motivo passa a citar 40 °C, o limiar da RC4",
-    (de(quenteRc4, "j1")?.placa.motivo ?? "").includes(
       "a RC4 liga em 40 °C e só desliga abaixo de 37 °C",
     ),
   );
   ok(
-    "a RC4 avisa que manda 1 amostra a cada 5 s: salto de sequência não é descarte",
-    (de(quenteRc4, "wifi")?.detalhe ?? "").includes("1 amostra a cada 5 s"),
-  );
-  const semRevisao = diagnosticarPlaca(
-    linha({
-      ...com({ alert: { active: true, level: "warning", code: "MOTOR_TEMP_HIGH", pulse_code: 2 } }),
-      firmware_version: "2.1.0-rev11",
-    }),
-    [],
-    P,
+    "a fixture declara RC2: a tela fala em RC4 e diz que a placa está em outra",
+    quente.regras.rotulo === "RC4" && quente.regras.gravada === "RC2",
   );
   ok(
-    "firmware que não declara revisão não recebe limiar inventado",
-    !(de(semRevisao, "j1")?.placa.motivo ?? "").includes("°C") && semRevisao.regras.rotulo === null,
+    "a linha do Wi-Fi avisa o envio a cada 5 s: salto de sequência não é descarte",
+    (de(quente, "wifi")?.detalhe ?? "").includes("1 amostra a cada 5 s"),
+  );
+
+  /* ---- a revisão declarada no pacote ---- */
+  const comVersao = (versao: string) =>
+    diagnosticarPlaca(
+      linha({
+        ...com({
+          alert: { active: true, level: "warning", code: "MOTOR_TEMP_HIGH", pulse_code: 2 },
+        }),
+        firmware_version: versao,
+      }),
+      [],
+      P,
+    );
+  ok(
+    "pacote da própria RC4 não tem o que declarar",
+    comVersao("2.1.0-rev11-rc4-api-fix").regras.gravada === null,
   );
   ok(
-    "RC2 e RC3: o par de limiares e o ciclo de bipes de cada config.h",
-    regrasDoFirmware("2.1.0-rev11-rc2").motorLigaC === 24 &&
-      regrasDoFirmware("2.1.0-rev11-rc2").cicloCodigoMs === 6000 &&
-      regrasDoFirmware("2.1.0-rev11-rc2").envioMs === 1000 &&
-      regrasDoFirmware("2.1.0-rev11-rc3-bench").ambienteLigaC === 35 &&
-      regrasDoFirmware("2.1.0-rev11-rc3-bench").cicloCodigoMs === 3000 &&
-      regrasDoFirmware("2.1.0-rev11-rc3-bench").envioMs === 1000,
+    "pacote da RC3 diz RC3, sem mudar os números da tela",
+    comVersao("2.1.0-rev11-rc3-bench").regras.gravada === "RC3" &&
+      comVersao("2.1.0-rev11-rc3-bench").regras.cicloCodigoMs === 3000,
   );
   ok(
-    "a RC4 mantém os limiares da RC3 e envia a cada 5 s",
-    regrasDoFirmware("2.1.0-rev11-rc4-api-fix").motorDesligaC === 37 &&
+    "firmware que não declara revisão não recebe rótulo inventado",
+    comVersao("2.1.0-rev11").regras.gravada === null,
+  );
+  ok(
+    "os limiares de referência são os do config.h da RC4",
+    regrasDoFirmware("2.1.0-rev11-rc4-api-fix").motorLigaC === 40 &&
+      regrasDoFirmware("2.1.0-rev11-rc4-api-fix").motorDesligaC === 37 &&
+      regrasDoFirmware("2.1.0-rev11-rc4-api-fix").ambienteLigaC === 35 &&
+      regrasDoFirmware("2.1.0-rev11-rc4-api-fix").ambienteDesligaC === 33 &&
+      regrasDoFirmware("2.1.0-rev11-rc4-api-fix").cicloCodigoMs === 3000 &&
       regrasDoFirmware("2.1.0-rev11-rc4-api-fix").envioMs === 5000,
   );
   ok(
-    "firmware anterior à REV11 cai nas colunas sem citar limiar nenhum",
-    diagnosticarPlaca(linha(null), [], P).regras.rotulo === null,
+    "sem pacote REV11, os limiares continuam valendo e nada é afirmado da placa",
+    diagnosticarPlaca(linha(null), [], P).regras.gravada === null &&
+      diagnosticarPlaca(linha(null), [], P).regras.motorLigaC === 40,
   );
 
   /* ---- falha: leitura inválida x falha confirmada ---- */
@@ -1168,15 +1158,15 @@ secao("Saúde da placa física");
     "firmware sem alarme por sensor cai nas colunas e ainda acusa o sensor",
     antigo.fonte === "colunas" && de(antigo, "j1")?.luz === "vermelho",
   );
-  const q = quadrosDoCodigo(2, 6000);
+  const q = quadrosDoCodigo(2, 3000);
   ok(
-    "2 bipes: pulsos de 150 ms separados por 180 ms, dentro de um ciclo de 6 s",
-    q?.keyTimes === "0.0000;0.0250;0.0550;0.0800" && q.values === "1;0;1;0",
+    "2 bipes: pulsos de 150 ms separados por 180 ms, no ciclo de 3 s da RC4",
+    q?.keyTimes === "0.0000;0.0500;0.1100;0.1600" && q.values === "1;0;1;0",
   );
-  const q3 = quadrosDoCodigo(2, 3000);
+  const q6 = quadrosDoCodigo(2, 6000);
   ok(
-    "no ciclo de 3 s da RC4 os mesmos pulsos ocupam o dobro da volta",
-    q3?.keyTimes === "0.0000;0.0500;0.1100;0.1600" && q3.values === "1;0;1;0",
+    "no ciclo de 6 s da RC2 os mesmos pulsos ocupam metade da volta",
+    q6?.keyTimes === "0.0000;0.0250;0.0550;0.0800" && q6.values === "1;0;1;0",
   );
   ok("sem código, sem quadros", quadrosDoCodigo(0, 3000) === null);
   ok(

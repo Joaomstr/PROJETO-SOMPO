@@ -15,8 +15,9 @@
  * 0,25 V da REV J) e o RSSI 0 que a placa manda quando está sem Wi-Fi.
  *
  * DUAS FONTES, SEPARADAS DE PROPÓSITO
- * - a PLACA: o que o firmware julga e sinaliza, com limiares de demonstração que
- *   mudam de revisão (o motor avisa a 24 °C na RC2 e a 40 °C da RC3 em diante);
+ * - a PLACA: o que o firmware julga e sinaliza, com limiares de demonstração — a
+ *   tela fala nos da RC4, a revisão de referência, e diz quando a placa declarou
+ *   outra (`regrasDoFirmware`);
  * - a PLATAFORMA: o risco que o modelo do servidor atribui à leitura.
  * O alarme de pressão da placa vem desligado: o J5 pode estar em risco crítico
  * para a plataforma com o buzzer mudo. Uma luz só esconderia essa diferença.
@@ -140,20 +141,26 @@ export const PULSO_DESLIGADO_MS = 180;
 const INTERVALO_DE_MEDIDA_MS = 1000;
 
 /**
- * Os números do firmware que a tela repete, por revisão.
+ * Os números do firmware que a tela repete.
  *
- * A RC3 mexeu nos dois que aparecem no painel: o motor passou a avisar em 40 °C
- * (eram 24 °C, de bancada) e os grupos de bipes passaram a repetir a cada 3 s
- * (eram 6 s). A RC4 manteve esses e passou a mandar 1 amostra a cada 5 s, em vez
- * de todas. Fixar uma revisão aqui faria a tela descrever o buzzer errado assim
- * que a placa fosse regravada, sem nenhum sinal de que mudou — por isso os
- * números vêm de `firmware_version`, que o próprio pacote declara.
+ * A REFERÊNCIA É A RC4, por decisão do dono do projeto em 15/09/2026: é a revisão
+ * conferida, e é nos números dela que o painel fala. A RC3 mudou dois que
+ * aparecem aqui — o motor passou a avisar em 40 °C (eram 24 °C, de bancada) e os
+ * grupos de bipes passaram a repetir a cada 3 s (eram 6 s) — e a RC4 manteve
+ * esses e passou a mandar 1 amostra a cada 5 s, em vez de todas.
+ *
+ * A bancada ainda está gravada com a RC2, que apita a 24 °C e a cada 6 s. Quando
+ * o pacote declara uma revisão diferente da referência, `gravada` diz qual, e a
+ * tela mostra isso ao lado dos limiares: dizer os dois é honesto, calar a
+ * diferença faria a tela afirmar um comportamento que a placa na mesa não tem.
  *
  * Nenhum destes limiares é de segurança de máquina: são de demonstração.
  */
 export interface RegrasFirmware {
-  /** Como chamar a revisão na tela ("RC4"), ou `null` quando o pacote não diz. */
-  rotulo: string | null;
+  /** A revisão de referência, sempre "RC4". */
+  rotulo: string;
+  /** A revisão que ESTE pacote declarou, quando não é a de referência. */
+  gravada: string | null;
   /** `ALERT_CODE_CYCLE_MS`: de quanto em quanto tempo o grupo de bipes repete. */
   cicloCodigoMs: number;
   /** `API_UPLOAD_INTERVAL_MS`, ou o intervalo de medida quando a revisão envia tudo. */
@@ -164,42 +171,35 @@ export interface RegrasFirmware {
   ambienteDesligaC: number;
 }
 
-type Limiares = Omit<RegrasFirmware, "rotulo">;
+/** A revisão em cujos números o painel fala. */
+const REFERENCIA = 4;
 
-/** `config.h` da RC2, a que está gravada na placa da bancada. */
-const LIMIARES_RC2: Limiares = {
-  cicloCodigoMs: 6000,
-  envioMs: INTERVALO_DE_MEDIDA_MS,
-  motorLigaC: 24,
-  motorDesligaC: 23,
-  ambienteLigaC: 24,
-  ambienteDesligaC: 23,
-};
-
-/** `config.h` da RC3: limiares de demonstração mais altos e ciclo de bipes mais curto. */
-const LIMIARES_RC3: Limiares = {
+/**
+ * `config.h` da RC4: motor 40/37 °C, ar 35/33 °C, grupo de bipes a cada 3 s e 1
+ * amostra enviada a cada 5 s (a placa mede 1 por segundo em toda a REV11).
+ */
+const LIMIARES_RC4: Omit<RegrasFirmware, "rotulo" | "gravada"> = {
   cicloCodigoMs: 3000,
-  envioMs: INTERVALO_DE_MEDIDA_MS,
+  envioMs: 5000,
   motorLigaC: 40,
   motorDesligaC: 37,
   ambienteLigaC: 35,
   ambienteDesligaC: 33,
 };
 
-/** `config.h` da RC4: os limiares da RC3, com upload a cada 5 s. */
-const LIMIARES_RC4: Limiares = { ...LIMIARES_RC3, envioMs: 5000 };
-
 /**
- * `2.1.0-rev11-rc4-api-fix` → RC4. Sem `rcN` no nome a tela não inventa limiar:
- * fica com os números da revisão mais nova conhecida e devolve `rotulo: null`,
- * e é isso que faz os textos omitirem o valor em vez de afirmar um que talvez
- * não seja o que está gravado.
+ * `2.1.0-rev11-rc2` → limiares da RC4 (a referência) com `gravada: "RC2"`.
+ * Pacote que não declara revisão nenhuma não recebe rótulo de gravada: a tela
+ * não tem como saber o que está na placa, e não inventa.
  */
 export function regrasDoFirmware(versao: string | null): RegrasFirmware {
   const achado = /rc(\d+)/i.exec(versao ?? "");
-  if (!achado) return { rotulo: null, ...LIMIARES_RC4 };
-  const n = Number(achado[1] ?? 0);
-  return { rotulo: `RC${n}`, ...(n >= 4 ? LIMIARES_RC4 : n === 3 ? LIMIARES_RC3 : LIMIARES_RC2) };
+  const n = achado ? Number(achado[1] ?? 0) : null;
+  return {
+    rotulo: `RC${REFERENCIA}`,
+    gravada: n !== null && n !== REFERENCIA ? `RC${n}` : null,
+    ...LIMIARES_RC4,
+  };
 }
 
 /** Códigos negativos que a camada de rede da placa grava em `last_http_code`. */
@@ -294,13 +294,13 @@ const COMPONENTE_DO_CODIGO: Record<string, EntradaDoCodigo> = {
 };
 
 /**
- * O aviso de temperatura dá os dois números da revisão: o firmware liga o alarme
- * num valor e só desliga noutro, mais baixo (`updateAlerts`). Sem revisão
- * declarada no pacote, o texto não cita número nenhum — um limiar errado na tela
- * mandaria procurar defeito onde não há.
+ * O aviso de temperatura dá os dois números da revisão de referência: o firmware
+ * liga o alarme num valor e só desliga noutro, mais baixo (`updateAlerts`). O
+ * texto nomeia a revisão junto com o número, para ninguém ler "40 °C" como um
+ * limite da máquina.
  */
 function motivoDoCodigo(entrada: EntradaDoCodigo, regras: RegrasFirmware): string {
-  if (!entrada.limiar || regras.rotulo === null) return entrada.motivo;
+  if (!entrada.limiar) return entrada.motivo;
   const liga = entrada.limiar === "motor" ? regras.motorLigaC : regras.ambienteLigaC;
   const desliga = entrada.limiar === "motor" ? regras.motorDesligaC : regras.ambienteDesligaC;
   return `${entrada.motivo}: a ${regras.rotulo} liga em ${fmt(liga, 0)} °C e só desliga abaixo de ${fmt(desliga, 0)} °C`;
@@ -840,7 +840,7 @@ function rascunhosDoPacote(
   // perda de pacote — o problema que a RC4 justamente foi corrigir.
   const cadencia =
     regras.envioMs > INTERVALO_DE_MEDIDA_MS
-      ? `${regras.rotulo ?? "este firmware"} envia 1 amostra a cada ${regras.envioMs / 1000} s (mede a cada ${INTERVALO_DE_MEDIDA_MS / 1000} s)`
+      ? `a ${regras.rotulo} envia 1 amostra a cada ${regras.envioMs / 1000} s (mede a cada ${INTERVALO_DE_MEDIDA_MS / 1000} s)`
       : null;
   const envio =
     ultimoOk !== null || codigoHttp !== null
@@ -979,7 +979,8 @@ function dasColunas(
       alerta: ativo ? "pisca_1s" : "apagado",
     },
     componentes: montarComponentes(rascunhos, drivers, politicas, new Set()),
-    // Sem pacote não há `firmware_version`: os textos ficam sem citar limiar.
+    // Sem pacote não há `firmware_version`: valem os limiares de referência, e a
+    // tela não afirma qual revisão está gravada, porque não tem como saber.
     regras: regrasDoFirmware(null),
     pacote: null,
   };

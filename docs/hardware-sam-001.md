@@ -12,16 +12,18 @@ primeiro.
 > **O firmware da placa física hoje é o REV11 RC2** (`2.1.0-rev11-rc2`, schema
 > `sam-telemetry-1.0`), que **não é versionado aqui** — ele vive no ZIP de entrega.
 > Existem RC3 (`2.1.0-rev11-rc3-bench`) e RC4 (`2.1.0-rev11-rc4-api-fix`) prontas,
-> ainda não gravadas. Três números mudam entre elas, e o painel da placa os lê de
-> `firmware_version` em vez de fixar uma revisão (`regrasDoFirmware`, em
-> `src/dominio/saude-placa.ts`):
+> ainda não gravadas. **A RC4 é a revisão de referência do painel** (decisão do dono
+> do projeto em 15/09/2026): é nos números dela que a tela fala, e quando o pacote
+> declara outra revisão o painel diz qual, em vez de calar a diferença
+> (`regrasDoFirmware`, em `src/dominio/saude-placa.ts`). Três números mudam entre
+> as revisões:
 >
-> | | RC2 | RC3 | RC4 |
-> |---|---|---|---|
-> | Aviso de temperatura do motor (J1) | liga a 24 °C, desliga a 23 °C | 40 °C / 37 °C | 40 °C / 37 °C |
-> | Aviso de temperatura do ar (J3) | 24 °C / 23 °C | 35 °C / 33 °C | 35 °C / 33 °C |
-> | Ciclo do grupo de bipes | 6 s | 3 s | 3 s |
-> | Envio para a plataforma | toda amostra (1 s) | toda amostra (1 s) | 1 amostra a cada 5 s |
+> |                                    | RC2                           | RC3                | RC4                  |
+> | ---------------------------------- | ----------------------------- | ------------------ | -------------------- |
+> | Aviso de temperatura do motor (J1) | liga a 24 °C, desliga a 23 °C | 40 °C / 37 °C      | 40 °C / 37 °C        |
+> | Aviso de temperatura do ar (J3)    | 24 °C / 23 °C                 | 35 °C / 33 °C      | 35 °C / 33 °C        |
+> | Ciclo do grupo de bipes            | 6 s                           | 3 s                | 3 s                  |
+> | Envio para a plataforma            | toda amostra (1 s)            | toda amostra (1 s) | 1 amostra a cada 5 s |
 >
 > São limiares de demonstração, não limites certificados de segurança de máquina.
 > O resto do alarme não mudou: tombamento crítico a 80°, com histerese em 70°;
@@ -29,6 +31,9 @@ primeiro.
 > na inicialização; alarme de pressão desligado até o J5 ser calibrado. A RC4
 > envia menos pacotes de propósito, então **salto de `sequence` no banco não é
 > descarte** — o painel diz isso na linha do Wi-Fi.
+>
+> Enquanto a bancada continuar na RC2, o buzzer dela apita a 24 °C e a cada 6 s,
+> e o painel mostra "a placa declarou RC2" ao lado dos limiares da RC4.
 > O que este repositório guarda da REV11 é o tradutor (`src/dominio/rev11.ts`), o
 > pacote canônico de teste (`scripts/fixtures/sam-telemetry-1.0.json`) e a âncora
 > TLS (`firmware/ca-raiz-plataforma.pem`). O REV10 segue em
@@ -88,15 +93,15 @@ módulo ESP32-DEVKITM-1 oficial de 34 pinos.
 
 ### Conectores J1–J7
 
-| Conector    | Pino 1 | Pino 2            | Pino 3       | Pino 4       | Função                   |
-| ----------- | ------ | ----------------- | ------------ | ------------ | ------------------------ |
-| J1 TEMP     | 3V3    | GPIO4 / TEMP_DATA | GND          | NC           | DS18B20; pull-up 4,7 kΩ  |
-| J2 IMU      | 3V3    | GND               | GPIO21 / SDA | GPIO22 / SCL | MPU6050 externo          |
-| J3 AMBIENTE | 3V3    | GPIO23 / DHT_DATA | GND          | NC           | DHT22; pull-up 10 kΩ     |
+| Conector    | Pino 1 | Pino 2            | Pino 3       | Pino 4       | Função                         |
+| ----------- | ------ | ----------------- | ------------ | ------------ | ------------------------------ |
+| J1 TEMP     | 3V3    | GPIO4 / TEMP_DATA | GND          | NC           | DS18B20; pull-up 4,7 kΩ        |
+| J2 IMU      | 3V3    | GND               | GPIO21 / SDA | GPIO22 / SCL | MPU6050 externo                |
+| J3 AMBIENTE | 3V3    | GPIO23 / DHT_DATA | GND          | NC           | DHT22; pull-up 10 kΩ           |
 | J4 UART EXP | +5V    | GND               | GPIO32 / TX  | GPIO27 / RX  | **GPS NMEA** (lido pela REV10) |
-| J5 PRESSÃO  | +5V    | GND               | PRESS_RAW    | NC           | Divisor 10k/10k + 100 nF |
-| J6 I2C EXP  | 3V3    | GND               | GPIO21 / SDA | GPIO22 / SCL | Expansão I²C             |
-| J7 CAN      | CANH   | CANL              | GND          | —            | Borne 3 vias             |
+| J5 PRESSÃO  | +5V    | GND               | PRESS_RAW    | NC           | Divisor 10k/10k + 100 nF       |
+| J6 I2C EXP  | 3V3    | GND               | GPIO21 / SDA | GPIO22 / SCL | Expansão I²C                   |
+| J7 CAN      | CANH   | CANL              | GND          | —            | Borne 3 vias                   |
 
 ## 2.1 Custo (BOM REV J, consulta de 14/08/2026 · câmbio 5,23 BRL/USD)
 
@@ -223,15 +228,15 @@ só aparece em bancada. Então o servidor aprendeu a falar o formato do disposit
 O tradutor vive em `src/dominio/rev-j.ts` e é reconhecido automaticamente pelo
 formato do corpo, sem flag nem cabeçalho extra.
 
-| #   | Assunto      | Como ficou                                                                                                                                                             |
-| --- | ------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| 1   | Formato      | O endpoint detecta o JSON aninhado e o traduz para o contrato interno. Zero mudança no firmware.                                                                       |
+| #   | Assunto      | Como ficou                                                                                                                                                                                                             |
+| --- | ------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 1   | Formato      | O endpoint detecta o JSON aninhado e o traduz para o contrato interno. Zero mudança no firmware.                                                                                                                       |
 | 2   | Autenticação | O firmware manda o token em `Authorization: Bearer`, fora da URL, para não deixá-lo no log de acesso. O endpoint também aceita `token=` na querystring, então a URL pronta da tela de provisionamento continua válida. |
-| 3   | GPS          | Sem `lat`/`lon`, a posição usa a sede da fazenda do dispositivo, com `posicao_fallback` e avaliação degradada, com motivo explícito.                                   |
-| 4   | Pressão      | Gravada como veio (ADC, tensão no GPIO, tensão estimada no sensor). Vira bar **só** com a calibração cadastrada no dispositivo; sem ela, fica fora do score.           |
-| 5   | CAN          | Sem RPM/carga/DTC: essas features usam o neutro documentado. Provisionar com `tem_can = false` deixa isso explícito na tela.                                           |
-| 6   | Identidade   | `device` do corpo serve como `id` quando a query não traz.                                                                                                             |
-| 7   | TLS          | **Ponto aberto** — ver abaixo.                                                                                                                                         |
+| 3   | GPS          | Sem `lat`/`lon`, a posição usa a sede da fazenda do dispositivo, com `posicao_fallback` e avaliação degradada, com motivo explícito.                                                                                   |
+| 4   | Pressão      | Gravada como veio (ADC, tensão no GPIO, tensão estimada no sensor). Vira bar **só** com a calibração cadastrada no dispositivo; sem ela, fica fora do score.                                                           |
+| 5   | CAN          | Sem RPM/carga/DTC: essas features usam o neutro documentado. Provisionar com `tem_can = false` deixa isso explícito na tela.                                                                                           |
+| 6   | Identidade   | `device` do corpo serve como `id` quando a query não traz.                                                                                                                                                             |
+| 7   | TLS          | **Ponto aberto** — ver abaixo.                                                                                                                                                                                         |
 
 ### Mapeamento de campos
 
@@ -295,10 +300,10 @@ no Serial ao subir. É o comportamento certo para um clone recém-baixado.
 Ele deixou de significar "Wi-Fi conectado", que era a pergunta errada: rede de pé
 com ingestão recusando parecia sucesso.
 
-| LED COMMS  | Significado                                                    |
-| ---------- | -------------------------------------------------------------- |
-| Apagado    | Sem Wi-Fi.                                                      |
-| Piscando   | O servidor aceitou o último pacote.                             |
+| LED COMMS  | Significado                                                                |
+| ---------- | -------------------------------------------------------------------------- |
+| Apagado    | Sem Wi-Fi.                                                                 |
+| Piscando   | O servidor aceitou o último pacote.                                        |
 | Aceso fixo | Rede de pé e ingestão recusando. Abra o Serial: o corpo da recusa está lá. |
 
 ### TLS: resolvido no firmware
@@ -341,12 +346,12 @@ identificar. Enquanto faltou o certificado, foi isso que travou a placa.
 A raiz está em `firmware/ca-raiz-plataforma.pem` e vai para
 `SAM_PLATFORM_ROOT_CA` no `config.local.h`:
 
-| | |
-| --- | --- |
-| Autoridade | GTS Root R1 — Google Trust Services LLC |
-| SHA-256 | `D9:47:43:2A:BD:E7:B7:FA:90:FC:2E:6B:59:10:1B:12:80:E0:E1:C7:E4:E4:0F:A3:C6:88:7F:FF:57:A7:F4:CF` |
-| Validade | 22/06/2016 a **22/06/2036** |
-| Cadeia | `*.vercel.app` ← `GTS WR1` ← `GTS Root R1` |
+|            |                                                                                                   |
+| ---------- | ------------------------------------------------------------------------------------------------- |
+| Autoridade | GTS Root R1 — Google Trust Services LLC                                                           |
+| SHA-256    | `D9:47:43:2A:BD:E7:B7:FA:90:FC:2E:6B:59:10:1B:12:80:E0:E1:C7:E4:E4:0F:A3:C6:88:7F:FF:57:A7:F4:CF` |
+| Validade   | 22/06/2016 a **22/06/2036**                                                                       |
+| Cadeia     | `*.vercel.app` ← `GTS WR1` ← `GTS Root R1`                                                        |
 
 **Por que não a que o servidor manda.** A Vercel envia três certificados, e o
 terceiro é a GTS Root R1 **cross-assinada pela GlobalSign**, que expira em
@@ -372,10 +377,10 @@ numa rede sem interceptação e confira a impressão digital acima.
 e `config.h` não batem mais com ele. É deliberado: a assinatura atesta o que foi
 validado em agosto, não o que está gravado na placa hoje.
 
-| Arquivo      | SHA-256 no manifesto | SHA-256 atual |
-| ------------ | -------------------- | ------------- |
-| `sketch.ino` | `7712a0b9…43a2244`   | `439111e9…3eb9033b` |
-| `config.h`   | `e7328370…5fee8d90af` | `f2ab45a4…2db9ebb` |
+| Arquivo      | SHA-256 no manifesto  | SHA-256 atual       |
+| ------------ | --------------------- | ------------------- |
+| `sketch.ino` | `7712a0b9…43a2244`    | `439111e9…3eb9033b` |
+| `config.h`   | `e7328370…5fee8d90af` | `f2ab45a4…2db9ebb`  |
 
 `telemetry_core.hpp` **não foi tocado** e segue idêntico ao manifesto
 (`7e87102e…cd88fe11`) — as contas de tensão, inclinação e vibração são exatamente as
@@ -408,19 +413,19 @@ pacote novo.
 
 ### Mapeamento
 
-| REV10 | contrato | observação |
-| --- | --- | --- |
-| `device_id` | `id` | mesma chave do provisionamento |
-| `motor.temperature_c` | `tmotor` | |
-| `environment.temperature_c` / `humidity_pct` | `tamb` / `umid` | |
-| `motion.tilt_deg` / `vibration_rms_g` | `incl` / `vibg` | mesma convenção do modelo |
-| `motion.impact_peak_g` | `impacto` | pico separado do RMS, o que a REV J não distinguia |
-| `can.engine_rpm` / `engine_hours` | `rpm` / `hmotor` | |
-| `can.vehicle_speed_kmh` | `vel` | km/h direto, **não** passa pela conversão de nós do GPS |
-| `pressure.sensor_voltage_v` | `pressao` | só depois da curva cadastrada no dispositivo |
-| `health.wifi_rssi` | `rssi` | |
-| `firmware_version` | `fw` | |
-| `alert.level` | `classe` | |
+| REV10                                        | contrato         | observação                                              |
+| -------------------------------------------- | ---------------- | ------------------------------------------------------- |
+| `device_id`                                  | `id`             | mesma chave do provisionamento                          |
+| `motor.temperature_c`                        | `tmotor`         |                                                         |
+| `environment.temperature_c` / `humidity_pct` | `tamb` / `umid`  |                                                         |
+| `motion.tilt_deg` / `vibration_rms_g`        | `incl` / `vibg`  | mesma convenção do modelo                               |
+| `motion.impact_peak_g`                       | `impacto`        | pico separado do RMS, o que a REV J não distinguia      |
+| `can.engine_rpm` / `engine_hours`            | `rpm` / `hmotor` |                                                         |
+| `can.vehicle_speed_kmh`                      | `vel`            | km/h direto, **não** passa pela conversão de nós do GPS |
+| `pressure.sensor_voltage_v`                  | `pressao`        | só depois da curva cadastrada no dispositivo            |
+| `health.wifi_rssi`                           | `rssi`           |                                                         |
+| `firmware_version`                           | `fw`             |                                                         |
+| `alert.level`                                | `classe`         |                                                         |
 
 Roll, pitch, estado do PTO e os diagnósticos do barramento não têm coluna própria
 e **não se perdem**: o endpoint guarda o pacote inteiro em `bruto`, sob a chave
@@ -484,15 +489,15 @@ motivoDegradacao }`.
 SAM_TOKEN=agr_... ./scripts/testar-ingestao.sh
 ```
 
-| Código | Significado | O que o firmware faz |
-| --- | --- | --- |
-| `202` | pacote novo, **já gravado** | tira da fila |
-| `200` + `duplicate:true` | reenvio reconhecido, nada gravado de novo | tira da fila |
-| `401` | sem token | reenviar não adianta |
-| `403` | token errado, ou cabeçalho divergindo do corpo | regravar o token |
-| `404` | dispositivo não provisionado | provisionar a placa |
-| `415` | Content-Type não suportado | corrigir o cabeçalho |
-| `503` | não foi possível gravar | **reenviar** |
+| Código                   | Significado                                    | O que o firmware faz |
+| ------------------------ | ---------------------------------------------- | -------------------- |
+| `202`                    | pacote novo, **já gravado**                    | tira da fila         |
+| `200` + `duplicate:true` | reenvio reconhecido, nada gravado de novo      | tira da fila         |
+| `401`                    | sem token                                      | reenviar não adianta |
+| `403`                    | token errado, ou cabeçalho divergindo do corpo | regravar o token     |
+| `404`                    | dispositivo não provisionado                   | provisionar a placa  |
+| `415`                    | Content-Type não suportado                     | corrigir o cabeçalho |
+| `503`                    | não foi possível gravar                        | **reenviar**         |
 
 **O teste que não dá para fazer só pelo HTTP.** Duas requisições concorrentes com a
 mesma `(device_id, boot_id, sequence)` responderam uma `202` e uma `200`, e o banco
