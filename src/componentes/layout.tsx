@@ -172,13 +172,20 @@ export function Shell({ children }: { children: ReactNode }) {
    * a restaura no efeito do provedor, que roda depois dos efeitos dos filhos; e
    * a checagem espera um tick, para o motor já ter emitido. Ao sair, o motor
    * persiste `sessao: null` e a checagem passa a mandar para a entrada.
+   *
+   * É navegação COMPLETA (`location.replace`), não a do roteador: numa carga
+   * direta de tela pesada (gêmeo, simulador) o chunk 3D ainda está chegando e
+   * a fronteira Suspense ainda hidratando quando esta checagem roda — trocar de
+   * rota nesse instante fazia o React acusar hidratação divergente (#418). A
+   * página inteira ir embora não tem esse problema, e visitante sem sessão é o
+   * único caso em que isso acontece.
    */
   useEffect(() => {
     const t = setTimeout(() => {
-      if (!motor?.estado.sessao && !temSessaoSalva()) void navigate({ to: "/" });
+      if (!motor?.estado.sessao && !temSessaoSalva()) window.location.replace("/");
     }, 0);
     return () => clearTimeout(t);
-  }, [motor, navigate, estado.sessao]);
+  }, [motor, estado.sessao]);
 
   const perfil = estado.sessao?.perfil ?? "gestor";
   const real = estado.sessao?.real ?? false;
