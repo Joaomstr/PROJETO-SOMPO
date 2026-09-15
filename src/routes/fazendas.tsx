@@ -70,24 +70,21 @@ type GeofenceReal = Awaited<ReturnType<typeof listarGeofences>>[number];
  * unidade. Um caminho só de propósito: quando o teto de lado ou a fonte de
  * elevação melhoram, o cadastro novo e a unidade antiga melhoram juntos.
  */
-async function gerarTerrenoDoCar(dados: {
-  imovel: ImovelCar;
+async function gerarTerrenoReal(dados: {
+  lat: number;
+  lon: number;
+  ladoM: number;
+  origem: string;
   fazendaId: string;
   arquivoNome: string;
+  crs: string;
+  ladoEstimado: boolean;
   aoEtapa: (etapa: string | null) => void;
 }): Promise<{ ladoM: number; desnivelM: number }> {
-  const { imovel, fazendaId, arquivoNome, aoEtapa } = dados;
+  const { lat, lon, ladoM, origem, fazendaId, arquivoNome, crs, ladoEstimado, aoEtapa } = dados;
   aoEtapa("Gerando o terreno 3D real da unidade…");
   const { buscarElevacaoReal } = await import("@/dominio/campo3d/elevacao.functions");
-  const elevacao = await buscarElevacaoReal({
-    data: {
-      lat: imovel.centro.lat,
-      lon: imovel.centro.lon,
-      ladoM: imovel.ladoM,
-      origem: imovel.codigo ? `CAR ${imovel.codigo.slice(0, 18)}…` : "CAR",
-      fazendaId,
-    },
-  });
+  const elevacao = await buscarElevacaoReal({ data: { lat, lon, ladoM, origem, fazendaId } });
   if (elevacao.degradado) throw new Error(elevacao.detalhe ?? "fonte de elevação indisponível");
   aoEtapa("Gravando o terreno para a unidade…");
   const { salvarGradeTerreno } = await import("@/dominio/campo3d/terreno.functions");
@@ -104,12 +101,56 @@ async function gerarTerrenoDoCar(dados: {
       alturasB64: elevacao.alturasB64,
       arquivoNome,
       arquivoBytes: 0,
-      crs: "SIRGAS 2000 (EPSG:4674)",
-      ladoEstimado: false,
+      crs,
+      ladoEstimado,
     },
   });
   if (grava.degradado) throw new Error(grava.detalhe ?? "o banco não gravou a grade");
   return { ladoM: elevacao.ladoM, desnivelM: elevacao.desnivelM };
+}
+
+/** O caminho do CAR: centro e lado vêm do polígono do imóvel. */
+function gerarTerrenoDoCar(dados: {
+  imovel: ImovelCar;
+  fazendaId: string;
+  arquivoNome: string;
+  aoEtapa: (etapa: string | null) => void;
+}) {
+  const { imovel } = dados;
+  return gerarTerrenoReal({
+    lat: imovel.centro.lat,
+    lon: imovel.centro.lon,
+    ladoM: imovel.ladoM,
+    origem: imovel.codigo ? `CAR ${imovel.codigo.slice(0, 18)}…` : "CAR",
+    fazendaId: dados.fazendaId,
+    arquivoNome: dados.arquivoNome,
+    crs: "SIRGAS 2000 (EPSG:4674)",
+    ladoEstimado: false,
+    aoEtapa: dados.aoEtapa,
+  });
+}
+
+/**
+ * O caminho SEM CAR: um bairro, um pátio, um teste na cidade. O centro é a
+ * sede cadastrada e o lado sai da área. Relevo e foto de satélite cobrem
+ * qualquer ponto do país — só não existem divisa, APP nem reserva legal.
+ */
+async function gerarTerrenoPorCoordenadas(dados: {
+  fazenda: Pick<Fazenda, "id" | "lat" | "lon" | "areaHa">;
+  aoEtapa: (etapa: string | null) => void;
+}) {
+  const { ladoDaArea } = await import("@/dominio/campo3d/terreno");
+  return gerarTerrenoReal({
+    lat: dados.fazenda.lat,
+    lon: dados.fazenda.lon,
+    ladoM: ladoDaArea(dados.fazenda.areaHa),
+    origem: "coordenadas da sede",
+    fazendaId: dados.fazenda.id,
+    arquivoNome: "",
+    crs: "WGS 84 (EPSG:4326)",
+    ladoEstimado: true,
+    aoEtapa: dados.aoEtapa,
+  });
 }
 
 function pontoComoPoligono(lat: number, lon: number, meiosM = 70): Array<[number, number]> {
@@ -890,6 +931,24 @@ function CartaoFazenda({ fazenda, podeEditar }: { fazenda: Fazenda; podeEditar: 
     }
   };
 
+  const gerarPelasCoordenadas = async () => {
+    setGerandoTerreno("Buscando o relevo pelas coordenadas…");
+    setErro(null);
+    setTerrenoInfo(null);
+    try {
+      const g = await gerarTerrenoPorCoordenadas({ fazenda, aoEtapa: setGerandoTerreno });
+      setTerrenoInfo(
+        `Terreno 3D gerado pelas coordenadas: ${Math.round(g.ladoM)} m de lado · desnível ${g.desnivelM.toFixed(1)} m. ` +
+          "Sem CAR não há divisa, APP nem reserva legal: o gêmeo mostra o relevo e a foto de satélite do entorno.",
+      );
+      await motor?.carregarTudo();
+    } catch (e) {
+      setErro(e instanceof Error ? e.message : "Falha ao gerar o terreno 3D.");
+    } finally {
+      setGerandoTerreno(null);
+    }
+  };
+
   const excluirUnidade = async () => {
     if (!confirm(`Excluir a unidade "${fazenda.nome}" e toda a frota vinculada?`)) return;
     try {
@@ -975,6 +1034,17 @@ function CartaoFazenda({ fazenda, podeEditar }: { fazenda: Fazenda; podeEditar: 
           >
             <RefreshCw className={`size-3 ${gerandoTerreno ? "animate-spin" : ""}`} aria-hidden />{" "}
             {gerandoTerreno ?? "Regerar terreno 3D"}
+          </button>
+        )}
+        {!fazenda.carArquivoNome && podeEditar && (
+          <button
+            onClick={() => void gerarPelasCoordenadas()}
+            disabled={gerandoTerreno !== null}
+            className="ml-2 inline-flex items-center gap-1 text-primary underline underline-offset-2 disabled:opacity-60"
+            title="Sem ZIP do CAR: gera o relevo real e a foto de satélite a partir da latitude, longitude e área cadastradas — serve para um bairro, um pátio ou um teste na cidade"
+          >
+            <RefreshCw className={`size-3 ${gerandoTerreno ? "animate-spin" : ""}`} aria-hidden />{" "}
+            {gerandoTerreno ?? "Gerar terreno 3D pelas coordenadas"}
           </button>
         )}
       </p>
