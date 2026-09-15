@@ -1,6 +1,18 @@
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useCatalogo } from "@/app/estado";
 import type { EstadoEquipamento, Equipamento, Fazenda, FaixaRisco } from "@/dominio/tipos";
+
+/** Retângulo de enquadramento em graus. */
+interface Vista {
+  minLat: number;
+  maxLat: number;
+  minLon: number;
+  maxLon: number;
+}
+
+/** Limites do zoom, em graus de longitude no vão do mapa: ~200 m a meio continente. */
+const VAO_MINIMO = 0.002;
+const VAO_MAXIMO = 60;
 
 const COR: Record<FaixaRisco, string> = {
   baixo: "var(--risco-baixo)",
@@ -68,8 +80,13 @@ export function MapaOperacional({
   const [foco, setFoco] = useState<string | null>(null);
   const [tilesComFalha, setTilesComFalha] = useState(false);
   const { GEOFENCES } = useCatalogo();
-  const idsFazenda = new Set(fazendas.map((f) => f.id));
-  const geos = GEOFENCES.filter((g) => idsFazenda.has(g.fazendaId));
+  // Memoizado: um array novo a cada render mudaria a identidade dos pontos e
+  // faria o enquadramento base "mudar" sem mudar — e o arrasto do operador
+  // seria desfeito a cada quadro.
+  const geos = useMemo(() => {
+    const idsFazenda = new Set(fazendas.map((f) => f.id));
+    return GEOFENCES.filter((g) => idsFazenda.has(g.fazendaId));
+  }, [GEOFENCES, fazendas]);
 
   const pontos = useMemo(() => {
     // Com foco, o enquadramento é SÓ o ponto focado — é o "voar até o trator".
@@ -84,15 +101,127 @@ export function MapaOperacional({
 
   // Todo hook abaixo precisa rodar incondicionalmente (Rules of Hooks) — o early
   // return "sem posições" só acontece depois, na hora de decidir o que renderizar.
-  const margem = 0.006;
-  const lats = pontos.length ? pontos.map((p) => p[0]) : [0];
-  const lons = pontos.length ? pontos.map((p) => p[1]) : [0];
-  const minLat = Math.min(...lats) - margem,
-    maxLat = Math.max(...lats) + margem;
-  const minLon = Math.min(...lons) - margem,
-    maxLon = Math.max(...lons) + margem;
+  // Enquadramento BASE: o retângulo dos pontos, com margem proporcional ao vão
+  // — 600 m numa fazenda, dezenas de km quando SP e RS cabem no mesmo mapa —
+  // para nenhum marcador ficar grudado na borda.
+  const base = useMemo<Vista>(() => {
+    const lats = pontos.length ? pontos.map((p) => p[0]) : [0];
+    const lons = pontos.length ? pontos.map((p) => p[1]) : [0];
+    const vao = Math.max(
+      Math.max(...lats) - Math.min(...lats),
+      Math.max(...lons) - Math.min(...lons),
+    );
+    const margem = Math.max(0.006, 0.08 * vao);
+    return {
+      minLat: Math.min(...lats) - margem,
+      maxLat: Math.max(...lats) + margem,
+      minLon: Math.min(...lons) - margem,
+      maxLon: Math.max(...lons) + margem,
+    };
+  }, [pontos]);
+
+  // Enquadramento VIVO: o que o operador arrastou e aproximou. Volta ao base
+  // quando o base muda de VALOR (troca de unidade, "voar até o trator") — não
+  // a cada pacote que chega, que só refaz o array sem mudar o retângulo.
+  const [vista, setVista] = useState<Vista | null>(null);
+  const chaveBase = `${base.minLat},${base.maxLat},${base.minLon},${base.maxLon}`;
+  useEffect(() => setVista(null), [chaveBase]);
+  const { minLat, maxLat, minLon, maxLon } = vista ?? base;
   const L = 1000;
   const A = Math.round((L * (maxLat - minLat)) / Math.max(0.0001, maxLon - minLon)) || 600;
+
+  /* ---------- arrastar, roda e botões ---------- */
+  const svgRef = useRef<SVGSVGElement>(null);
+  const arrasto = useRef<{ x: number; y: number; vista: Vista; moveu: boolean } | null>(null);
+  const [arrastando, setArrastando] = useState(false);
+
+  /** Ponto do ponteiro em coordenadas do viewBox — respeita o letterbox do `meet`. */
+  const paraViewBox = (clientX: number, clientY: number) => {
+    const svg = svgRef.current;
+    const ctm = svg?.getScreenCTM();
+    if (!svg || !ctm) return null;
+    const p = svg.createSVGPoint();
+    p.x = clientX;
+    p.y = clientY;
+    const q = p.matrixTransform(ctm.inverse());
+    return { x: q.x, y: q.y };
+  };
+
+  /** Aproxima (fator < 1) ou afasta (fator > 1) mantendo parado o ponto `em`, ou o centro. */
+  const aproximar = (fator: number, em?: { x: number; y: number } | null) => {
+    const v = vista ?? base;
+    const vaoLon = v.maxLon - v.minLon;
+    const vaoLat = v.maxLat - v.minLat;
+    const novoLon = Math.min(VAO_MAXIMO, Math.max(VAO_MINIMO, vaoLon * fator));
+    if (novoLon === vaoLon) return;
+    const novoLat = vaoLat * (novoLon / vaoLon);
+    const fx = em ? em.x / L : 0.5;
+    const fy = em ? em.y / A : 0.5;
+    const lonAncora = v.minLon + fx * vaoLon;
+    const latAncora = v.maxLat - fy * vaoLat;
+    setVista({
+      minLon: lonAncora - fx * novoLon,
+      maxLon: lonAncora + (1 - fx) * novoLon,
+      maxLat: latAncora + fy * novoLat,
+      minLat: latAncora - (1 - fy) * novoLat,
+    });
+  };
+
+  const aoPonteiroBaixo = (e: React.PointerEvent<SVGSVGElement>) => {
+    if (e.button !== 0) return;
+    const p = paraViewBox(e.clientX, e.clientY);
+    if (!p) return;
+    arrasto.current = { x: p.x, y: p.y, vista: vista ?? base, moveu: false };
+  };
+  const aoPonteiroMove = (e: React.PointerEvent<SVGSVGElement>) => {
+    const a = arrasto.current;
+    if (!a) return;
+    const p = paraViewBox(e.clientX, e.clientY);
+    if (!p) return;
+    const dx = p.x - a.x;
+    const dy = p.y - a.y;
+    // Só vira arrasto depois de andar de verdade: um clique no marcador não
+    // pode ser engolido por um tremor de 2 px. A captura entra só aqui, para
+    // o clique simples continuar chegando ao marcador.
+    if (!a.moveu) {
+      if (Math.hypot(dx, dy) < 4) return;
+      a.moveu = true;
+      setArrastando(true);
+      e.currentTarget.setPointerCapture(e.pointerId);
+    }
+    const vaoLon = a.vista.maxLon - a.vista.minLon;
+    const vaoLat = a.vista.maxLat - a.vista.minLat;
+    const dLon = -(dx / L) * vaoLon;
+    const dLat = (dy / A) * vaoLat;
+    setVista({
+      minLon: a.vista.minLon + dLon,
+      maxLon: a.vista.maxLon + dLon,
+      minLat: a.vista.minLat + dLat,
+      maxLat: a.vista.maxLat + dLat,
+    });
+  };
+  const aoPonteiroCima = (e: React.PointerEvent<SVGSVGElement>) => {
+    if (arrasto.current?.moveu) e.currentTarget.releasePointerCapture(e.pointerId);
+    setArrastando(false);
+    // O `click` do marcador dispara logo depois deste evento; `moveu` precisa
+    // sobreviver até lá para o clique de fim de arrasto não selecionar nada.
+    setTimeout(() => {
+      arrasto.current = null;
+    }, 0);
+  };
+
+  // A roda é registrada à mão porque o React a anexa como listener passivo, e
+  // passivo não pode chamar preventDefault — sem isso a página rola junto.
+  useEffect(() => {
+    const svg = svgRef.current;
+    if (!svg) return;
+    const aoRoda = (e: WheelEvent) => {
+      e.preventDefault();
+      aproximar(e.deltaY > 0 ? 1.25 : 0.8, paraViewBox(e.clientX, e.clientY));
+    };
+    svg.addEventListener("wheel", aoRoda, { passive: false });
+    return () => svg.removeEventListener("wheel", aoRoda);
+  });
 
   const px = (lon: number) => ((lon - minLon) / (maxLon - minLon)) * L;
   const py = (lat: number) => A - ((lat - minLat) / (maxLat - minLat)) * A;
@@ -146,10 +275,16 @@ export function MapaOperacional({
       style={{ height: altura }}
     >
       <svg
+        ref={svgRef}
         viewBox={`0 0 ${L} ${A}`}
-        className="h-full w-full"
+        className={`h-full w-full ${arrastando ? "cursor-grabbing" : "cursor-grab"}`}
+        style={{ touchAction: "none" }}
         role="img"
-        aria-label="Mapa operacional da frota com corpos d'água e risco por equipamento"
+        aria-label="Mapa operacional da frota com corpos d'água e risco por equipamento — arraste para mover, roda para aproximar"
+        onPointerDown={aoPonteiroBaixo}
+        onPointerMove={aoPonteiroMove}
+        onPointerUp={aoPonteiroCima}
+        onPointerCancel={aoPonteiroCima}
       >
         <defs>
           <pattern id="grade" width="50" height="50" patternUnits="userSpaceOnUse">
@@ -244,7 +379,10 @@ export function MapaOperacional({
               key={e.equipamentoId}
               onMouseEnter={() => setFoco(e.equipamentoId)}
               onMouseLeave={() => setFoco(null)}
-              onClick={() => aoSelecionar?.(e.equipamentoId)}
+              onClick={() => {
+                if (arrasto.current?.moveu) return; // fim de arrasto não é seleção
+                aoSelecionar?.(e.equipamentoId);
+              }}
               style={{ cursor: aoSelecionar ? "pointer" : "default" }}
             >
               {e.avaliacao.faixa === "critico" && (
@@ -299,6 +437,37 @@ export function MapaOperacional({
         })}
       </svg>
 
+      <div className="absolute right-2 top-2 flex flex-col overflow-hidden rounded-md border border-linha bg-painel/90 text-sm shadow-sm">
+        <button
+          type="button"
+          onClick={() => aproximar(0.8)}
+          className="size-8 border-b border-linha hover:bg-superficie-alta"
+          title="Aproximar"
+          aria-label="Aproximar"
+        >
+          +
+        </button>
+        <button
+          type="button"
+          onClick={() => aproximar(1.25)}
+          className="size-8 border-b border-linha hover:bg-superficie-alta"
+          title="Afastar"
+          aria-label="Afastar"
+        >
+          −
+        </button>
+        <button
+          type="button"
+          onClick={() => setVista(null)}
+          disabled={!vista}
+          className="size-8 text-[11px] hover:bg-superficie-alta disabled:opacity-40"
+          title="Enquadrar tudo de novo"
+          aria-label="Enquadrar tudo de novo"
+        >
+          ⤢
+        </button>
+      </div>
+
       <div className="pointer-events-none absolute bottom-2 left-2 flex flex-wrap gap-2 rounded-md border border-linha bg-painel/90 px-2 py-1.5 text-[11px]">
         {(["baixo", "moderado", "alto", "critico"] as FaixaRisco[]).map((f) => (
           <span key={f} className="flex items-center gap-1 text-muted-foreground">
@@ -313,6 +482,7 @@ export function MapaOperacional({
         <span className="text-muted-foreground">
           ■ quadrado interno = sem contato · ╲ = posição em fallback
         </span>
+        <span className="text-muted-foreground">arraste para mover · roda para aproximar</span>
       </div>
       <div className="pointer-events-none absolute bottom-2 right-2 rounded bg-painel/80 px-1.5 py-0.5 text-[10px] text-muted-foreground">
         {tilesComFalha

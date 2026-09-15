@@ -38,6 +38,27 @@ function Selecionar() {
         ficam visíveis para o seu perfil.
       </p>
 
+      {/* O caminho de volta: sem isto, sair de uma unidade exigia sair da sessão. */}
+      <button
+        onClick={() => {
+          motor?.trocarFazenda("");
+          void navigate({ to: "/painel" });
+        }}
+        className={`mt-6 flex w-full items-center justify-between gap-3 rounded-lg border p-3 text-left transition-colors hover:bg-superficie-alta ${
+          !estado.sessao?.fazendaId ? "border-primary bg-primary/5" : "border-linha bg-superficie"
+        }`}
+      >
+        <span>
+          <span className="block text-sm font-medium">Todos os clientes · sem unidade</span>
+          <span className="mt-0.5 block text-xs text-muted-foreground">
+            Visão consolidada da carteira: todas as fazendas e máquinas que o seu perfil enxerga.
+          </span>
+        </span>
+        {!estado.sessao?.fazendaId && (
+          <span className="selo selo-neutro shrink-0">selecionado</span>
+        )}
+      </button>
+
       <div className="mt-6 space-y-6">
         {catalogo.CLIENTES.map((c) => {
           const fazendas = catalogo.FAZENDAS.filter((f) => f.clienteId === c.id);
@@ -65,7 +86,11 @@ function Selecionar() {
                         motor?.trocarFazenda(f.id);
                         void navigate({ to: "/painel" });
                       }}
-                      className="rounded-lg border border-linha bg-superficie p-3 text-left transition-colors enabled:hover:bg-superficie-alta disabled:opacity-40"
+                      className={`rounded-lg border p-3 text-left transition-colors enabled:hover:bg-superficie-alta disabled:opacity-40 ${
+                        f.id === estado.sessao?.fazendaId
+                          ? "border-primary bg-primary/5"
+                          : "border-linha bg-superficie"
+                      }`}
                     >
                       <p className="text-sm font-medium">{f.nome}</p>
                       <p className="mt-0.5 flex items-center gap-1 text-xs text-muted-foreground">
