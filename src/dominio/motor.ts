@@ -113,6 +113,24 @@ export interface EstadoApp {
 }
 
 const CHAVE_PERSIST = "sompo.risco.sessao.v2";
+
+/**
+ * Há uma sessão salva neste navegador? Lê o storage direto, sem depender de o
+ * motor já tê-la restaurado — é o que permite ao portal decidir "sem sessão,
+ * volta para a entrada" antes do primeiro efeito do provedor rodar, sem
+ * expulsar quem está logado. `sair()` persiste `sessao: null`, então depois
+ * de sair a resposta volta a ser `false`.
+ */
+export function temSessaoSalva(): boolean {
+  if (typeof localStorage === "undefined") return false;
+  try {
+    const raw = localStorage.getItem(CHAVE_PERSIST);
+    if (!raw) return false;
+    return Boolean((JSON.parse(raw) as { sessao?: unknown }).sessao);
+  } catch {
+    return false;
+  }
+}
 let contadorId = 0;
 const novoId = (p: string) => `${p}-${Date.now().toString(36)}${(contadorId++).toString(36)}`;
 

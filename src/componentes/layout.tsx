@@ -19,6 +19,7 @@ import {
   Wrench,
 } from "lucide-react";
 import { useCatalogo, useEstado, useMotor } from "@/app/estado";
+import { temSessaoSalva } from "@/dominio/motor";
 import { supabase } from "@/integrations/supabase/client";
 import { Botao } from "./comuns";
 import type { Perfil } from "@/dominio/tipos";
@@ -166,13 +167,15 @@ export function Shell({ children }: { children: ReactNode }) {
 
   /**
    * Sem sessão, sem portal: quem chega a uma tela do app sem estar logado vai
-   * para a entrada. A checagem espera um tick porque a sessão salva é
-   * restaurada no efeito do provedor, que roda DEPOIS dos efeitos dos filhos —
-   * sem a espera, quem está logado seria expulso a cada recarga.
+   * para a entrada. Dois cuidados para não expulsar quem ESTÁ logado: a
+   * sessão salva é lida direto do storage (`temSessaoSalva`), porque o motor só
+   * a restaura no efeito do provedor, que roda depois dos efeitos dos filhos; e
+   * a checagem espera um tick, para o motor já ter emitido. Ao sair, o motor
+   * persiste `sessao: null` e a checagem passa a mandar para a entrada.
    */
   useEffect(() => {
     const t = setTimeout(() => {
-      if (!motor?.estado.sessao) void navigate({ to: "/" });
+      if (!motor?.estado.sessao && !temSessaoSalva()) void navigate({ to: "/" });
     }, 0);
     return () => clearTimeout(t);
   }, [motor, navigate, estado.sessao]);
