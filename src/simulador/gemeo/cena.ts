@@ -19,8 +19,8 @@
  * pronta caso algum dia esta cena passe a precisar de corpos.
  */
 import * as THREE from "three";
-import { OrbitControls } from "three/examples/jsm/controls/OrbitControls.js";
 import { alturaEm, LADO, SEDE } from "@/dominio/campo3d/terreno";
+import { criarCameraGemeo, type ModoCamera } from "./camera-gemeo";
 import { aoMudarClima, rotaSegura, type RotaSegura } from "@/dominio/campo3d/solo";
 import { construirCampoVisual, type CampoVisual } from "./terreno-visual";
 import { MaquinaVisual } from "./maquina-visual";
@@ -36,6 +36,8 @@ export interface OpcoesGemeo {
    * existe ainda.
    */
   aoRota?: (rota: RotaSegura | null) => void;
+  /** A câmera trocou de modo (tecla V ou botão) — para a tela refletir. */
+  aoMudarModoCamera?: (modo: ModoCamera) => void;
 }
 
 export interface CenaGemeo {
@@ -43,6 +45,9 @@ export interface CenaGemeo {
   sincronizar(maquinas: MaquinaRemota[]): void;
   /** Trava a câmera numa máquina (ou solta, com `null`). */
   seguir(equipamentoId: string | null): void;
+  /** Órbita (mouse + D-pad) ou drone (WASD + gimbal). */
+  definirModoCamera(modo: ModoCamera): void;
+  modoCamera(): ModoCamera;
   definirHora(hora: number): void;
   /** Enquadra a frota inteira — ou o campo, se não houver máquina posicionada. */
   enquadrar(): void;
@@ -110,13 +115,11 @@ export async function montarGemeo(opcoes: OpcoesGemeo): Promise<CenaGemeo> {
   const camera = new THREE.PerspectiveCamera(52, 16 / 9, 0.5, LADO * 4);
   camera.position.set(SEDE.x + 90, alturaEm(SEDE.x, SEDE.z) + 110, SEDE.z + 150);
 
-  const controles = new OrbitControls(camera, renderer.domElement);
-  controles.enableDamping = true;
-  controles.dampingFactor = 0.08;
-  controles.maxPolarAngle = Math.PI / 2 - 0.05;
-  controles.minDistance = 12;
-  controles.maxDistance = LADO * 1.2;
+  // Órbita com D-pad, modo drone e a barreira do chão (camera-gemeo.ts).
+  const camara = criarCameraGemeo(camera, renderer.domElement, container);
+  const controles = camara.controles;
   controles.target.set(SEDE.x, alturaEm(SEDE.x, SEDE.z), SEDE.z);
+  const cancelarModo = camara.aoMudarModo((m) => opcoes.aoMudarModoCamera?.(m));
 
   scene.add(new THREE.HemisphereLight("#bcd8f0", "#4a4a34", 1.15));
   const sol = new THREE.DirectionalLight("#fff2d8", 2.1);
@@ -273,10 +276,13 @@ export async function montarGemeo(opcoes: OpcoesGemeo): Promise<CenaGemeo> {
 
   function seguir(id: string | null): void {
     seguindo = id;
+    // Seguir é orbitar em volta da máquina; o drone não segue ninguém.
+    if (id) camara.definirModo("orbita");
     tracarRota(id ? maquinas.get(id) : undefined);
   }
 
   function enquadrar(): void {
+    camara.definirModo("orbita");
     const alvos = [...maquinas.values()];
     if (!alvos.length) {
       controles.target.set(SEDE.x, alturaEm(SEDE.x, SEDE.z), SEDE.z);
@@ -295,6 +301,7 @@ export async function montarGemeo(opcoes: OpcoesGemeo): Promise<CenaGemeo> {
   /* ---------------- laço ---------------- */
   const projetado = new THREE.Vector3();
   const alvoSeguir = new THREE.Vector3();
+  const pontoInteresse = new THREE.Vector3();
   let ultimo = performance.now();
   let largura = 1;
   let altura = 1;
@@ -329,11 +336,12 @@ export async function montarGemeo(opcoes: OpcoesGemeo): Promise<CenaGemeo> {
         seguindo = null;
       }
     }
-    controles.update();
+    camara.atualizar(dt);
 
-    // O sol acompanha o alvo para a caixa de sombra ficar sempre onde se olha.
-    sol.target.position.copy(controles.target);
-    sol.position.copy(controles.target).addScaledVector(direcaoSol, 320);
+    // O sol acompanha o ponto olhado para a caixa de sombra ficar sempre onde se olha.
+    camara.pontoDeInteresse(pontoInteresse);
+    sol.target.position.copy(pontoInteresse);
+    sol.position.copy(pontoInteresse).addScaledVector(direcaoSol, 320);
     sol.target.updateMatrixWorld();
 
     // Rótulos: projeção do ponto acima da máquina para pixels do container.
@@ -365,6 +373,8 @@ export async function montarGemeo(opcoes: OpcoesGemeo): Promise<CenaGemeo> {
     sincronizar,
     seguir,
     enquadrar,
+    definirModoCamera: (m) => camara.definirModo(m),
+    modoCamera: () => camara.modo(),
     reconstruirCampo() {
       if (campo) {
         scene.remove(campo.grupo);
@@ -385,7 +395,8 @@ export async function montarGemeo(opcoes: OpcoesGemeo): Promise<CenaGemeo> {
     destruir() {
       renderer.setAnimationLoop(null);
       observador.disconnect();
-      controles.dispose();
+      cancelarModo();
+      camara.destruir();
       cancelarClima();
       limparRota(false);
       for (const m of maquinas.values()) m.descartar();

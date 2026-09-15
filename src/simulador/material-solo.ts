@@ -66,7 +66,7 @@ function textura(url: string, cor: boolean): THREE.Texture {
   t = new THREE.TextureLoader().load(url);
   t.wrapS = THREE.RepeatWrapping;
   t.wrapT = THREE.RepeatWrapping;
-  t.anisotropy = 8;
+  t.anisotropy = 16;
   if (cor) t.colorSpace = THREE.SRGBColorSpace;
   cacheTexturas.set(url, t);
   return t;
@@ -312,7 +312,7 @@ export function criarMaterialSolo(opcoes: OpcoesMaterialSolo): MaterialSolo | nu
     const tex = new THREE.TextureLoader().load(opcoes.foto.dataUrl);
     tex.flipY = false;
     tex.colorSpace = THREE.SRGBColorSpace;
-    tex.anisotropy = 8;
+    tex.anisotropy = 16;
     material.map = tex;
   }
 

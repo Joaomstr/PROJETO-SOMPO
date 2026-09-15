@@ -106,7 +106,7 @@ function malhaTerreno(): THREE.Mesh {
     const tex = new THREE.TextureLoader().load(foto.dataUrl);
     tex.flipY = false;
     tex.colorSpace = THREE.SRGBColorSpace;
-    tex.anisotropy = 8;
+    tex.anisotropy = 16;
     material = new THREE.MeshStandardMaterial({ map: tex, roughness: 0.96, metalness: 0 });
     // Fora do contorno do imóvel o chão escurece — a fazenda "cortadinha".
     if (temContornoConhecido()) {
