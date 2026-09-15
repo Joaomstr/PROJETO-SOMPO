@@ -9,7 +9,12 @@ primeiro.
 > da REV J existir. Ela foi removida por estar errada em três pontos (DHT22, GPS e
 > CAN) e não pode ser usada como referência. O que vale é o que está aqui.
 
-> **O firmware da placa física hoje é o REV10**, em `firmware/sam-001.3-rev10/`.
+> **O firmware da placa física hoje é o REV11 RC2** (`2.1.0-rev11-rc2`, schema
+> `sam-telemetry-1.0`), que **não é versionado aqui** — ele vive no ZIP de entrega.
+> O que este repositório guarda da REV11 é o tradutor (`src/dominio/rev11.ts`), o
+> pacote canônico de teste (`scripts/fixtures/sam-telemetry-1.0.json`) e a âncora
+> TLS (`firmware/ca-raiz-plataforma.pem`). O REV10 segue em
+> `firmware/sam-001.3-rev10/`.
 > A REV J segue versionada como o registro validado de agosto, e a pinagem,
 > a alimentação e os conectores descritos aqui valem para as duas: a PCB é a
 > mesma. O que mudou foi o software de bordo — o REV10 é modular, lê J1939 de
@@ -293,6 +298,42 @@ passa a importar, porque validar certificado é comparar datas e o ESP32 acorda 
 1970: o firmware sincroniza por NTP e **se recusa a transmitir** enquanto a hora não
 fechar, em vez de deixar o erro parecer defeito do servidor.
 
+### TLS na REV11: a âncora existe, e é uma só
+
+A REV J subiu com `SAM_TLS_INSECURE 1`. A REV11 inverteu isso:
+`SAM_TLS_ALLOW_INSECURE_FOR_TEST` vem `0` e a placa **se recusa a transmitir sem
+âncora**, devolvendo `HTTP=-1001` (`HTTP_TLS_CA_MISSING`) no Serial. Não é defeito:
+é o firmware dizendo que não vai mandar o token para um servidor que não conseguiu
+identificar. Enquanto faltou o certificado, foi isso que travou a placa.
+
+A raiz está em `firmware/ca-raiz-plataforma.pem` e vai para
+`SAM_PLATFORM_ROOT_CA` no `config.local.h`:
+
+| | |
+| --- | --- |
+| Autoridade | GTS Root R1 — Google Trust Services LLC |
+| SHA-256 | `D9:47:43:2A:BD:E7:B7:FA:90:FC:2E:6B:59:10:1B:12:80:E0:E1:C7:E4:E4:0F:A3:C6:88:7F:FF:57:A7:F4:CF` |
+| Validade | 22/06/2016 a **22/06/2036** |
+| Cadeia | `*.vercel.app` ← `GTS WR1` ← `GTS Root R1` |
+
+**Por que não a que o servidor manda.** A Vercel envia três certificados, e o
+terceiro é a GTS Root R1 **cross-assinada pela GlobalSign**, que expira em
+**28/01/2028**. Ela valida hoje e pararia de validar em menos de dois anos, numa
+placa embarcada num trator, com um sintoma idêntico ao de rede caída. A raiz
+self-signed tem a mesma chave pública e dura até 2036 — é a mesma âncora, com oito
+anos a mais de vida.
+
+**Extrair não é verificar.** A âncora acima foi conferida refazendo o handshake
+contra `projeto-sompo.vercel.app` confiando **somente** nela, com validação de
+hostname, em TLS 1.2 e TLS 1.3 — os dois, porque o mbedTLS do ESP32 costuma
+negociar 1.2 enquanto o `openssl` de mesa negocia 1.3, e um teste só em 1.3 não
+diria nada sobre a placa.
+
+**Reextrair exige rede limpa.** `scripts/extrair-ca-raiz.sh` existe porque um
+ambiente atrás de proxy que intercepta TLS devolve o certificado do proxy, não o
+da Vercel — e colar aquele PEM faria a placa recusar o servidor de verdade. Rode
+numa rede sem interceptação e confira a impressão digital acima.
+
 ### Divergência declarada com o manifesto SHA-256
 
 `validacao/MANIFEST_SHA256.txt` foi assinado sobre a REV J validada, e `sketch.ino`
@@ -502,6 +543,10 @@ estiver nessa faixa.
 ---
 
 ## 10. Onde estão os arquivos
+
+Âncora TLS da plataforma, em `firmware/ca-raiz-plataforma.pem` — a raiz que o
+`SAM_PLATFORM_ROOT_CA` do `config.local.h` carrega. Serve a qualquer revisão do
+firmware que fale com `projeto-sompo.vercel.app`.
 
 Versionado neste repositório, em `firmware/sam-001-rev-j/`:
 
