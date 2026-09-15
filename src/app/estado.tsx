@@ -10,6 +10,7 @@ import {
 import { useNavigate } from "@tanstack/react-router";
 import { toast } from "sonner";
 import { Motor, type CatalogoReal, type EstadoApp } from "@/dominio/motor";
+import { TEMPO_REAL_INICIAL } from "@/dominio/tempo-real";
 import { lerPoliticas } from "@/lib/admin.functions";
 import { obterConfigMapa } from "@/dominio/mapa.functions";
 import { supabase } from "@/integrations/supabase/client";
@@ -31,6 +32,7 @@ const CATALOGO_SSR: CatalogoReal = {
 };
 
 const ESTADO_SSR: EstadoApp = {
+  tempoReal: TEMPO_REAL_INICIAL,
   pronto: false,
   carregando: false,
   erroCarga: null,
@@ -106,39 +108,27 @@ export function ProvedorEstado({ children }: { children: ReactNode }) {
     }
   }, [motor]);
 
-  // Notificação em tempo real de alertas para quem estiver logado, filtrada
-  // pelas fazendas permitidas da sessão — o dado em si entra pelo canal do motor.
+  // Aviso de alerta para quem estiver logado, filtrado pelas fazendas permitidas
+  // da sessão. Vem do motor, e não de um canal próprio: com canal próprio, o
+  // aviso sumia junto quando o Realtime caía, e é exatamente aí que ele importa.
   useEffect(() => {
     if (!motor || !sessaoReal) return;
-    const canal = supabase
-      .channel("alertas-campo-toast")
-      .on(
-        "postgres_changes",
-        { event: "INSERT", schema: "public", table: "alertas_campo" },
-        (payload) => {
-          const linha = payload.new as {
-            titulo: string;
-            severidade: string;
-            fazenda_id: string;
-            contexto: string;
-          };
-          const permitidas = motor.estado.sessao?.usuario.fazendasPermitidas ?? [];
-          if (permitidas.length && !permitidas.includes(linha.fazenda_id)) return;
-          const disparar =
-            linha.severidade === "critico"
-              ? toast.error
-              : linha.severidade === "alto"
-                ? toast.warning
-                : toast;
-          disparar(linha.titulo, {
-            description: linha.contexto,
-            action: { label: "Ver alertas", onClick: () => void navigate({ to: "/alertas" }) },
-          });
-        },
-      )
-      .subscribe();
+    const cancelar = motor.aoNovoAlerta((alerta) => {
+      const permitidas = motor.estado.sessao?.usuario.fazendasPermitidas ?? [];
+      if (permitidas.length && !permitidas.includes(alerta.fazendaId)) return;
+      const disparar =
+        alerta.severidade === "critico"
+          ? toast.error
+          : alerta.severidade === "alto"
+            ? toast.warning
+            : toast;
+      disparar(alerta.titulo, {
+        description: alerta.contexto,
+        action: { label: "Ver alertas", onClick: () => void navigate({ to: "/alertas" }) },
+      });
+    });
     return () => {
-      void supabase.removeChannel(canal);
+      cancelar();
     };
   }, [motor, sessaoReal, navigate]);
 

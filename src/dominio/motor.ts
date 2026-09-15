@@ -18,6 +18,20 @@ import { obterClima } from "./ambiente.functions";
 import { POLITICAS_PADRAO, VERSAO_MODELO } from "./constantes";
 import { avaliar, distanciaPoligono, MECANICAS_NEUTRAS } from "./risco";
 import { gerarAcoesProativas, resumirOperacao, tendenciaDe, type ResumoIA } from "./ia";
+import {
+  FOLGA_CONSULTA_MS,
+  TEMPO_REAL_INICIAL,
+  canalFicouMudo,
+  combinarStatus,
+  descreverStatus,
+  esperaReassinatura,
+  intervaloConsulta,
+  marcoDeConsulta,
+  mesclarPorId,
+  statusDoCanal,
+  type EstadoTempoReal,
+  type StatusTempoReal,
+} from "./tempo-real";
 import type {
   AcaoIA,
   Alerta,
@@ -85,6 +99,11 @@ export interface EstadoApp {
   carregando: boolean;
   /** Falha da última carga — a interface mostra em vez de fingir frota vazia. */
   erroCarga: string | null;
+  /**
+   * Se a tela está recebendo o banco ao vivo. Sem isto, canal Realtime caído
+   * deixava a carga inicial passar por presente — ver `tempo-real.ts`.
+   */
+  tempoReal: EstadoTempoReal;
   sessao: Sessao | null;
   politicas: Politicas;
   ambientes: Record<string, Ambiente>;
@@ -141,6 +160,11 @@ type LinhaAlerta = Tables<"alertas_campo">;
 const HISTORICO_POR_DISPOSITIVO = 48;
 /** Total de linhas de telemetria buscadas na carga (todas as máquinas somadas). */
 const LIMITE_TELEMETRIA = 600;
+/** Linhas por consulta de reserva: sobra para a folga de 15 s com a frota inteira mandando. */
+const LIMITE_CONSULTA = 200;
+
+type NomeCanal = "telemetria" | "alertas";
+const NOMES_CANAIS: readonly NomeCanal[] = ["telemetria", "alertas"];
 
 function paraTelemetria(l: LinhaTelemetria): Telemetria {
   const origem = l.perfil && l.perfil !== "physical" ? "simulado" : "real";
@@ -202,7 +226,25 @@ export class Motor {
   estado: EstadoApp;
   private ouvintes = new Set<() => void>();
   private linhasTelemetria: LinhaTelemetria[] = [];
-  private canais: Array<ReturnType<typeof supabase.channel>> = [];
+  private canais: Record<NomeCanal, ReturnType<typeof supabase.channel> | null> = {
+    telemetria: null,
+    alertas: null,
+  };
+  private statusCanais: Record<NomeCanal, StatusTempoReal> = {
+    telemetria: "desligado",
+    alertas: "desligado",
+  };
+  private detalheCanais: Record<NomeCanal, string | null> = { telemetria: null, alertas: null };
+  private conectadoDesde: Record<NomeCanal, number> = { telemetria: 0, alertas: 0 };
+  private tentativasCanal: Record<NomeCanal, number> = { telemetria: 0, alertas: 0 };
+  private timerReassinar: Record<NomeCanal, ReturnType<typeof setTimeout> | null> = {
+    telemetria: null,
+    alertas: null,
+  };
+  private timerConsulta: ReturnType<typeof setTimeout> | null = null;
+  private desligando = false;
+  private ouvindoVisibilidade = false;
+  private ouvintesAlerta = new Set<(alerta: Alerta) => void>();
   private timerClima: ReturnType<typeof setInterval> | null = null;
   private recalcAgendado: ReturnType<typeof setTimeout> | null = null;
 
@@ -211,6 +253,7 @@ export class Motor {
       pronto: false,
       carregando: false,
       erroCarga: null,
+      tempoReal: TEMPO_REAL_INICIAL,
       sessao: null,
       politicas: { ...POLITICAS_PADRAO },
       ambientes: {},
@@ -237,6 +280,14 @@ export class Motor {
     return () => this.ouvintes.delete(fn);
   };
   getSnapshot = () => this.estado;
+
+  /** Cada alerta que a tela ainda não conhecia, venha pelo canal ou pela consulta. */
+  aoNovoAlerta = (avisar: (alerta: Alerta) => void) => {
+    this.ouvintesAlerta.add(avisar);
+    return () => {
+      this.ouvintesAlerta.delete(avisar);
+    };
+  };
   private emitir() {
     this.estado = { ...this.estado };
     this.ouvintes.forEach((f) => f());
@@ -535,54 +586,254 @@ export class Motor {
 
   /* ---------- Realtime ---------- */
 
+  /**
+   * Assina telemetria e alertas e liga a consulta de reserva.
+   *
+   * O status do canal é tratado de propósito. A versão anterior chamava
+   * `.subscribe()` sem callback, e em 15/09/2026 a placa física gravou 209
+   * pacotes em 11 minutos enquanto o site mostrava só o primeiro: canal caído ou
+   * não autorizado não avisava ninguém. Regras e prazos em `tempo-real.ts`.
+   */
   private assinarRealtime() {
-    if (this.canais.length) return;
-    const telemetria = supabase
-      .channel("motor-telemetria")
-      .on(
-        "postgres_changes",
-        { event: "INSERT", schema: "public", table: "eventos_telemetria" },
-        (payload) => {
-          this.linhasTelemetria = [payload.new as LinhaTelemetria, ...this.linhasTelemetria].slice(
-            0,
-            LIMITE_TELEMETRIA,
-          );
-          this.agendarRecalculo();
-        },
-      )
-      .subscribe();
-    const alertas = supabase
-      .channel("motor-alertas")
-      .on(
-        "postgres_changes",
-        { event: "*", schema: "public", table: "alertas_campo" },
-        (payload) => {
-          const linha = payload.new as LinhaAlerta;
-          if (!linha?.id) return;
-          const mapeado = paraAlerta(linha);
-          const idx = this.estado.alertas.findIndex((a) => a.id === mapeado.id);
-          if (idx >= 0) this.estado.alertas[idx] = mapeado;
-          else this.estado.alertas = [mapeado, ...this.estado.alertas].slice(0, 200);
-          this.agendarRecalculo();
-        },
-      )
-      .subscribe();
-    this.canais = [telemetria, alertas];
+    this.desligando = false;
+    for (const nome of NOMES_CANAIS) if (!this.canais[nome]) this.assinarCanal(nome);
+    if (typeof document !== "undefined" && !this.ouvindoVisibilidade) {
+      document.addEventListener("visibilitychange", this.aoMudarVisibilidade);
+      this.ouvindoVisibilidade = true;
+    }
+    if (!this.timerConsulta) this.agendarConsulta(intervaloConsulta(this.estado.tempoReal.status));
+  }
+
+  private assinarCanal(nome: NomeCanal) {
+    const canal =
+      nome === "telemetria"
+        ? supabase
+            .channel("motor-telemetria")
+            .on(
+              "postgres_changes",
+              { event: "INSERT", schema: "public", table: "eventos_telemetria" },
+              (payload) => this.receberTelemetria([payload.new as LinhaTelemetria], "realtime"),
+            )
+        : supabase
+            .channel("motor-alertas")
+            .on(
+              "postgres_changes",
+              { event: "*", schema: "public", table: "alertas_campo" },
+              (payload) => {
+                const linha = payload.new as LinhaAlerta;
+                if (linha?.id) this.receberAlertas([linha], "realtime");
+              },
+            );
+    this.canais[nome] = canal;
+    this.definirStatusCanal(nome, "conectando", null);
+    canal.subscribe((status, erro) => {
+      // Resposta atrasada de um canal que já foi trocado ou removido.
+      if (this.canais[nome] !== canal || this.desligando) return;
+      const s = String(status);
+      if (s === "SUBSCRIBED") {
+        this.tentativasCanal[nome] = 0;
+        this.conectadoDesde[nome] = Date.now();
+        this.definirStatusCanal(nome, "conectado", null);
+        return;
+      }
+      const motivo = erro?.message ? `${s}: ${erro.message}` : s;
+      console.warn(
+        `[tempo real] canal de ${nome} caiu (${motivo}); a tela consulta o banco enquanto reassina`,
+      );
+      this.definirStatusCanal(nome, statusDoCanal(s), motivo);
+      this.reassinarDepois(nome);
+    });
+  }
+
+  private reassinarDepois(nome: NomeCanal) {
+    const antigo = this.canais[nome];
+    this.canais[nome] = null;
+    if (antigo) void supabase.removeChannel(antigo);
+    if (this.timerReassinar[nome]) return;
+    const espera = esperaReassinatura(this.tentativasCanal[nome]);
+    this.tentativasCanal[nome] += 1;
+    this.timerReassinar[nome] = setTimeout(() => {
+      this.timerReassinar[nome] = null;
+      if (!this.desligando && !this.canais[nome]) this.assinarCanal(nome);
+    }, espera);
   }
 
   private desassinarRealtime() {
-    for (const c of this.canais) void supabase.removeChannel(c);
-    this.canais = [];
+    this.desligando = true;
+    for (const nome of NOMES_CANAIS) {
+      const canal = this.canais[nome];
+      this.canais[nome] = null;
+      if (canal) void supabase.removeChannel(canal);
+      const timer = this.timerReassinar[nome];
+      if (timer) clearTimeout(timer);
+      this.timerReassinar[nome] = null;
+      this.statusCanais[nome] = "desligado";
+      this.detalheCanais[nome] = null;
+      this.tentativasCanal[nome] = 0;
+    }
+    if (this.timerConsulta) clearTimeout(this.timerConsulta);
+    this.timerConsulta = null;
+    if (typeof document !== "undefined" && this.ouvindoVisibilidade) {
+      document.removeEventListener("visibilitychange", this.aoMudarVisibilidade);
+      this.ouvindoVisibilidade = false;
+    }
+    this.estado.tempoReal = TEMPO_REAL_INICIAL;
   }
 
-  /** Vários pacotes podem chegar juntos — recalcular uma vez, não N. */
+  private definirStatusCanal(nome: NomeCanal, status: StatusTempoReal, motivo: string | null) {
+    const antes = this.estado.tempoReal.status;
+    this.statusCanais[nome] = status;
+    this.detalheCanais[nome] = motivo;
+    const geral = combinarStatus(this.statusCanais.telemetria, this.statusCanais.alertas);
+    const pior = NOMES_CANAIS.find((n) => this.statusCanais[n] === geral) ?? nome;
+    this.estado.tempoReal = {
+      ...this.estado.tempoReal,
+      status: geral,
+      detalhe: descreverStatus(geral, pior, this.detalheCanais[pior]),
+    };
+    // Saiu do ao vivo, ou voltou a ele: a consulta muda de ritmo agora, não na próxima volta.
+    if (geral !== antes && this.timerConsulta) this.agendarConsulta(intervaloConsulta(geral));
+    this.emitir();
+  }
+
+  /** Aba escondida não consulta; ao voltar, consulta na hora em vez de esperar o timer. */
+  private aoMudarVisibilidade = () => {
+    if (document.visibilityState === "visible" && !this.desligando) this.agendarConsulta(0);
+  };
+
+  private agendarConsulta(esperaMs: number) {
+    if (this.timerConsulta) clearTimeout(this.timerConsulta);
+    this.timerConsulta = setTimeout(() => void this.consultarNovidades(), esperaMs);
+  }
+
+  /**
+   * Consulta de reserva: o que foi gravado desde a última linha conhecida.
+   * Com o canal vivo roda a cada 20 s, só para flagrar canal mudo; com ele caído
+   * ou mudo, a cada 4 s, e passa a ser a fonte da tela.
+   */
+  private async consultarNovidades() {
+    this.timerConsulta = null;
+    if (this.desligando) return;
+    try {
+      if (typeof document !== "undefined" && document.visibilityState === "hidden") return;
+      const marcoTel = marcoDeConsulta(
+        this.linhasTelemetria,
+        (l) => l.recebido_em,
+        FOLGA_CONSULTA_MS,
+      );
+      const marcoAle = marcoDeConsulta(
+        this.estado.alertas,
+        (a) => a.atualizadoEm,
+        FOLGA_CONSULTA_MS,
+      );
+      const tel = supabase.from("eventos_telemetria").select("*");
+      const ale = supabase.from("alertas_campo").select("*");
+      const [telemetria, alertas] = await Promise.all([
+        (marcoTel ? tel.gte("recebido_em", marcoTel) : tel)
+          .order("recebido_em", { ascending: false })
+          .limit(LIMITE_CONSULTA),
+        (marcoAle ? ale.gte("atualizado_em", marcoAle) : ale)
+          .order("atualizado_em", { ascending: false })
+          .limit(LIMITE_CONSULTA),
+      ]);
+      if (this.desligando) return;
+      if (telemetria.data) this.receberTelemetria(telemetria.data, "consulta");
+      if (alertas.data) this.receberAlertas(alertas.data, "consulta");
+    } catch {
+      // Uma consulta que falha não derruba a tela: a próxima tenta de novo.
+    } finally {
+      if (!this.desligando && !this.timerConsulta) {
+        this.agendarConsulta(intervaloConsulta(this.estado.tempoReal.status));
+      }
+    }
+  }
+
+  private receberTelemetria(linhas: LinhaTelemetria[], via: "realtime" | "consulta") {
+    if (!linhas.length) return;
+    // Canal que volta a entregar deixou de estar mudo.
+    if (via === "realtime" && this.statusCanais.telemetria === "mudo") {
+      this.definirStatusCanal("telemetria", "conectado", null);
+    }
+    const { lista, novas } = mesclarPorId(
+      this.linhasTelemetria,
+      linhas,
+      (l) => l.recebido_em,
+      LIMITE_TELEMETRIA,
+    );
+    if (!novas.length) return;
+    const agora = Date.now();
+    if (
+      via === "consulta" &&
+      canalFicouMudo(
+        this.statusCanais.telemetria,
+        novas,
+        (l) => l.recebido_em,
+        agora,
+        this.conectadoDesde.telemetria,
+      )
+    ) {
+      console.warn(
+        "[tempo real] canal de telemetria conectado, mas sem entregar pacotes já gravados; a tela passa a consultar o banco",
+      );
+      this.definirStatusCanal("telemetria", "mudo", null);
+    }
+    this.linhasTelemetria = lista;
+    const maisNova = novas.reduce((a, b) =>
+      Date.parse(b.recebido_em) > Date.parse(a.recebido_em) ? b : a,
+    );
+    this.estado.tempoReal = {
+      ...this.estado.tempoReal,
+      via,
+      atrasoGravacaoMs: agora - Date.parse(maisNova.recebido_em),
+      atrasoMedicaoMs: maisNova.medido_em ? agora - Date.parse(maisNova.medido_em) : null,
+    };
+    this.agendarRecalculo();
+  }
+
+  private receberAlertas(linhas: LinhaAlerta[], via: "realtime" | "consulta") {
+    if (!linhas.length) return;
+    if (via === "realtime" && this.statusCanais.alertas === "mudo") {
+      this.definirStatusCanal("alertas", "conectado", null);
+    }
+    const { lista, novas, alteradas } = mesclarPorId(
+      this.estado.alertas,
+      linhas.map(paraAlerta),
+      (a) => a.atualizadoEm,
+      200,
+    );
+    if (!novas.length && !alteradas.length) return;
+    if (
+      via === "consulta" &&
+      canalFicouMudo(
+        this.statusCanais.alertas,
+        novas,
+        (a) => a.atualizadoEm,
+        Date.now(),
+        this.conectadoDesde.alertas,
+      )
+    ) {
+      console.warn(
+        "[tempo real] canal de alertas conectado, mas sem entregar alertas já gravados; a tela passa a consultar o banco",
+      );
+      this.definirStatusCanal("alertas", "mudo", null);
+    }
+    this.estado.alertas = lista;
+    for (const alerta of novas) this.ouvintesAlerta.forEach((avisar) => avisar(alerta));
+    this.agendarRecalculo();
+  }
+
+  /**
+   * Vários pacotes podem chegar juntos — recalcular uma vez, não N. A janela era
+   * de 800 ms; com a placa mandando um pacote por segundo isso somava quase um
+   * segundo de atraso só na tela, então ficou no mínimo que ainda agrupa rajada.
+   */
   private agendarRecalculo() {
     if (this.recalcAgendado) return;
     this.recalcAgendado = setTimeout(() => {
       this.recalcAgendado = null;
       this.recalcular();
       this.emitir();
-    }, 800);
+    }, 250);
   }
 
   /* ---------- derivação: telemetria → estados → IA ---------- */

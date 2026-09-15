@@ -13,6 +13,22 @@
 import { ehPacoteRevJ, normalizarRevJ, pressaoEmBar, type PacoteRevJ } from "../src/dominio/rev-j";
 import { ehPacoteRev10, normalizarRev10, type PacoteRev10 } from "../src/dominio/rev10";
 import { ehPacoteRev11, normalizarRev11, type PacoteRev11 } from "../src/dominio/rev11";
+import {
+  CONSULTA_SEM_CANAL_MS,
+  CONSULTA_VIVO_MS,
+  FOLGA_CONSULTA_MS,
+  TEMPO_REAL_INICIAL,
+  TOLERANCIA_REALTIME_MS,
+  canalFicouMudo,
+  combinarStatus,
+  descreverStatus,
+  esperaReassinatura,
+  explicarTempoReal,
+  intervaloConsulta,
+  marcoDeConsulta,
+  mesclarPorId,
+  statusDoCanal,
+} from "../src/dominio/tempo-real";
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { dirname, join } from "node:path";
@@ -625,6 +641,131 @@ ok(
   "dentro da água o diagnóstico é crítico",
   diagnosticar(campo, dentroDoLago, "nenhuma").ocorrencias.some((o) => o.severidade === "critico"),
 );
+
+secao("Tempo real do site");
+{
+  const t0 = Date.parse("2026-09-15T18:00:00.000Z");
+  const em = (ms: number) => new Date(t0 + ms).toISOString();
+  type Linha = { id: string; em: string };
+  const tempo = (l: Linha) => l.em;
+
+  const r1 = mesclarPorId<Linha>(
+    [{ id: "a", em: em(0) }],
+    [
+      { id: "b", em: em(2000) },
+      { id: "a", em: em(0) },
+    ],
+    tempo,
+    10,
+  );
+  ok("a mesma linha pelo canal e pela consulta entra uma vez só", r1.lista.length === 2);
+  ok("a mais nova fica primeiro, como o motor espera", r1.lista[0]?.id === "b");
+  ok("só é nova a linha que a tela não tinha", r1.novas.length === 1 && r1.novas[0]?.id === "b");
+  const r2 = mesclarPorId<Linha>([{ id: "a", em: em(0) }], [{ id: "a", em: em(5000) }], tempo, 10);
+  ok(
+    "alerta atualizado substitui o antigo sem virar alerta novo",
+    r2.lista[0]?.em === em(5000) && r2.alteradas.length === 1 && r2.novas.length === 0,
+  );
+  ok(
+    "respeita o limite de linhas",
+    mesclarPorId<Linha>(
+      [],
+      [0, 1, 2, 3, 4].map((i) => ({ id: String(i), em: em(i) })),
+      tempo,
+      3,
+    ).lista.length === 3,
+  );
+
+  ok(
+    "canal vivo: consulta rara, só para flagrar canal mudo",
+    intervaloConsulta("conectado") === CONSULTA_VIVO_MS,
+  );
+  ok(
+    "canal caído ou mudo: a consulta vira a fonte da tela",
+    intervaloConsulta("caido") === CONSULTA_SEM_CANAL_MS &&
+      intervaloConsulta("mudo") === CONSULTA_SEM_CANAL_MS,
+  );
+  ok(
+    "reassinatura espera 1 s, 2 s, 4 s e para em 30 s",
+    esperaReassinatura(0) === 1000 &&
+      esperaReassinatura(1) === 2000 &&
+      esperaReassinatura(2) === 4000 &&
+      esperaReassinatura(10) === 30000,
+  );
+  ok(
+    "SUBSCRIBED é conectado; TIMED_OUT, CHANNEL_ERROR e CLOSED são caído",
+    statusDoCanal("SUBSCRIBED") === "conectado" &&
+      statusDoCanal("TIMED_OUT") === "caido" &&
+      statusDoCanal("CHANNEL_ERROR") === "caido" &&
+      statusDoCanal("CLOSED") === "caido",
+  );
+  ok(
+    "o pior canal manda no selo",
+    combinarStatus("conectado", "caido") === "caido" &&
+      combinarStatus("mudo", "conectando") === "mudo",
+  );
+
+  // O caso de 15/09/2026: canal "conectado" e pacote gravado que nunca chegou à tela.
+  const conectadoEm = t0;
+  ok(
+    "pacote gravado depois de conectar e não entregue no prazo = canal mudo",
+    canalFicouMudo(
+      "conectado",
+      [{ id: "p", em: em(1000) }],
+      tempo,
+      t0 + 1000 + TOLERANCIA_REALTIME_MS + 1,
+      conectadoEm,
+    ),
+  );
+  ok(
+    "pacote ainda dentro do prazo não acusa o canal",
+    !canalFicouMudo("conectado", [{ id: "p", em: em(1000) }], tempo, t0 + 1500, conectadoEm),
+  );
+  ok(
+    "pacote gravado antes de o canal conectar não acusa o canal",
+    !canalFicouMudo("conectado", [{ id: "p", em: em(-60000) }], tempo, t0 + 30000, conectadoEm),
+  );
+  ok(
+    "canal já caído não é declarado mudo — ele já está sendo tratado",
+    !canalFicouMudo("caido", [{ id: "p", em: em(1000) }], tempo, t0 + 60000, conectadoEm),
+  );
+
+  ok(
+    "a consulta volta a folga, para não pular commit fora de ordem",
+    marcoDeConsulta<Linha>(
+      [
+        { id: "x", em: em(20000) },
+        { id: "y", em: em(10000) },
+      ],
+      tempo,
+      FOLGA_CONSULTA_MS,
+    ) === em(20000 - FOLGA_CONSULTA_MS),
+  );
+  ok(
+    "sem linha nenhuma, a consulta não filtra",
+    marcoDeConsulta<Linha>([], tempo, FOLGA_CONSULTA_MS) === null,
+  );
+  ok(
+    "canal vivo não gera texto de problema",
+    descreverStatus("conectado", "telemetria", null) === null,
+  );
+  ok(
+    "canal caído diz o motivo e que a tela está consultando",
+    (descreverStatus("caido", "telemetria", "CHANNEL_ERROR: sem permissão") ?? "").includes(
+      "CHANNEL_ERROR: sem permissão",
+    ),
+  );
+  ok(
+    "o selo mostra o atraso medido no último pacote",
+    explicarTempoReal({
+      ...TEMPO_REAL_INICIAL,
+      status: "conectado",
+      via: "realtime",
+      atrasoGravacaoMs: 600,
+      atrasoMedicaoMs: 2600,
+    }).includes("0,6 s"),
+  );
+}
 
 console.log(
   falhas === 0

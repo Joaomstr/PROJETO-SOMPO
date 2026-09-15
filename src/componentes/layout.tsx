@@ -20,9 +20,23 @@ import {
 } from "lucide-react";
 import { useCatalogo, useEstado, useMotor } from "@/app/estado";
 import { temSessaoSalva } from "@/dominio/motor";
+import { explicarTempoReal, rotuloTempoReal, type StatusTempoReal } from "@/dominio/tempo-real";
 import { supabase } from "@/integrations/supabase/client";
 import { Botao } from "./comuns";
 import type { Perfil } from "@/dominio/tipos";
+
+/**
+ * Cor do selo de tempo real. Verde só quando o canal está entregando; quando a
+ * tela está sobrevivendo de consulta ao banco, a cor é a de "degradado", porque
+ * é isso que ela está — funcionando, mas não ao vivo.
+ */
+const CLASSE_TEMPO_REAL: Record<StatusTempoReal, string> = {
+  desligado: "selo-neutro",
+  conectando: "selo-neutro",
+  conectado: "selo-baixo",
+  caido: "selo-degradado",
+  mudo: "selo-degradado",
+};
 
 /**
  * A casca do ERP — barra de aplicativo, barra de menus e barra de status.
@@ -240,6 +254,15 @@ export function Shell({ children }: { children: ReactNode }) {
           {comSimulado && (
             <span className="selo selo-simulado" title="Há telemetria simulada na frota">
               simulado
+            </span>
+          )}
+          {real && estado.tempoReal.status !== "desligado" && (
+            <span
+              className={`selo ${CLASSE_TEMPO_REAL[estado.tempoReal.status]}`}
+              title={explicarTempoReal(estado.tempoReal)}
+              aria-live="polite"
+            >
+              {rotuloTempoReal(estado.tempoReal.status)}
             </span>
           )}
           {autenticado && (
