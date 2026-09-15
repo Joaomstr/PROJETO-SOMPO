@@ -38,6 +38,9 @@ const TILES_MAXIMO = 256;
 const CANVAS_MAXIMO = 4096;
 const TEMPO_MAXIMO_MS = 20000;
 
+/** Abaixo disto a Esri tem foto no mundo inteiro; não vale descer mais. */
+const ZOOM_MINIMO = 12;
+
 async function baixarTile(z: number, x: number, y: number): Promise<ImageBitmap> {
   const ctrl = new AbortController();
   const t = setTimeout(() => ctrl.abort(), TEMPO_MAXIMO_MS);
@@ -49,6 +52,93 @@ async function baixarTile(z: number, x: number, y: number): Promise<ImageBitmap>
   } finally {
     clearTimeout(t);
   }
+}
+
+/**
+ * Onde não tem foto naquele nível (zona rural em z18/z19 é comum), a Esri
+ * responde 200 com um tile CINZA escrito "Map data not yet available" — e
+ * esse aviso ia parar carimbado no chão do 3D. Detecta pelo conteúdo: cinza
+ * chapado (sem croma) e quase sem variação. Uma foto de verdade, mesmo de
+ * pasto seco, tem cor.
+ */
+function ehTileVazio(img: ImageBitmap): boolean {
+  const c = document.createElement("canvas");
+  c.width = 16;
+  c.height = 16;
+  const ctx = c.getContext("2d");
+  if (!ctx) return false;
+  ctx.drawImage(img, 0, 0, 16, 16);
+  const d = ctx.getImageData(0, 0, 16, 16).data;
+  let croma = 0;
+  let soma = 0;
+  let soma2 = 0;
+  for (let i = 0; i < d.length; i += 4) {
+    const r = d[i]!;
+    const g = d[i + 1]!;
+    const b = d[i + 2]!;
+    croma += Math.max(r, g, b) - Math.min(r, g, b);
+    const l = (r + g + b) / 3;
+    soma += l;
+    soma2 += l * l;
+  }
+  const n = d.length / 4;
+  const media = soma / n;
+  const desvio = Math.sqrt(Math.max(0, soma2 / n - media * media));
+  return croma / n < 4 && desvio < 24;
+}
+
+type CacheTiles = Map<string, Promise<ImageBitmap | null>>;
+
+/** Tile de verdade, ou null quando não existe (aviso cinza, 404, tempo esgotado). */
+function tileOuNulo(z: number, x: number, y: number, cache: CacheTiles) {
+  const chave = `${z}/${x}/${y}`;
+  let p = cache.get(chave);
+  if (!p) {
+    p = (async () => {
+      try {
+        const img = await baixarTile(z, x, y);
+        if (!ehTileVazio(img)) return img;
+        img.close();
+      } catch (e) {
+        // Um tile isolado que falha não derruba a textura inteira: cai para o nível acima.
+        console.warn(`Tile de imagem ${chave} indisponível:`, e);
+      }
+      return null;
+    })();
+    cache.set(chave, p);
+  }
+  return p;
+}
+
+interface RecorteTile {
+  img: ImageBitmap;
+  sx: number;
+  sy: number;
+  sw: number;
+  sh: number;
+  /** Nível de onde a imagem veio de fato (menor que o pedido quando caiu para o pai). */
+  z: number;
+}
+
+/**
+ * O tile pedido ou, se ele não existe, o quadrante correspondente do tile
+ * PAI (e do avô, e assim por diante até ZOOM_MINIMO). Fica mais borrado
+ * naquele pedaço, mas é chão de verdade — nunca o aviso cinza.
+ */
+async function tileOuPai(
+  z: number,
+  x: number,
+  y: number,
+  cache: CacheTiles,
+): Promise<RecorteTile | null> {
+  const proprio = await tileOuNulo(z, x, y, cache);
+  if (proprio) return { img: proprio, sx: 0, sy: 0, sw: TAM_TILE, sh: TAM_TILE, z };
+  if (z <= ZOOM_MINIMO) return null;
+  const pai = await tileOuPai(z - 1, x >> 1, y >> 1, cache);
+  if (!pai) return null;
+  const sw = pai.sw / 2;
+  const sh = pai.sh / 2;
+  return { img: pai.img, sx: pai.sx + (x & 1) * sw, sy: pai.sy + (y & 1) * sh, sw, sh, z: pai.z };
 }
 
 /**
@@ -75,7 +165,22 @@ export async function montarTexturaSatelite(dados: {
     const y1 = Math.floor(tileDeLat(cantoSO.lat, zoom));
     const quantos = (x1 - x0 + 1) * (y1 - y0 + 1);
     const pxPorM = 1 / resolucaoM(lat, zoom);
-    if ((quantos <= TILES_MAXIMO && pxPorM <= 2.1) || zoom <= 12) break;
+    if ((quantos <= TILES_MAXIMO && pxPorM <= 2.1) || zoom <= ZOOM_MINIMO) break;
+    zoom--;
+  }
+
+  /* ---- a Esri não tem foto em todo lugar nos níveis altos: sonda o tile do
+          centro e desce até achar imagem de verdade, antes de pedir a malha
+          inteira (a borda, se faltar, cai tile a tile para o nível acima) ---- */
+  const cache: CacheTiles = new Map();
+  while (zoom > ZOOM_MINIMO) {
+    const sonda = await tileOuNulo(
+      zoom,
+      Math.floor(tileDeLon(lon, zoom)),
+      Math.floor(tileDeLat(lat, zoom)),
+      cache,
+    );
+    if (sonda) break;
     zoom--;
   }
 
@@ -103,28 +208,50 @@ export async function montarTexturaSatelite(dados: {
   const y1 = Math.floor(pxSul / TAM_TILE);
   const limite = 2 ** zoom;
 
+  // Fundo neutro de pasto: onde nem o nível mínimo tiver foto, fica isto — não
+  // o preto do canvas vazio.
+  ctx.fillStyle = "#7d8460";
+  ctx.fillRect(0, 0, canvas.width, canvas.height);
+
   const pedidos: Array<Promise<void>> = [];
   let baixados = 0;
+  let recuados = 0;
+  let zoomMinimoUsado = zoom;
   for (let ty = y0; ty <= y1; ty++) {
     for (let tx = x0; tx <= x1; tx++) {
       if (ty < 0 || ty >= limite) throw new Error(`Recorte fora da cobertura em z${zoom}.`);
       const xEnvolvido = ((tx % limite) + limite) % limite;
       pedidos.push(
-        baixarTile(zoom, xEnvolvido, ty).then((img) => {
+        tileOuPai(zoom, xEnvolvido, ty, cache).then((t) => {
+          if (!t) return;
           ctx.drawImage(
-            img,
+            t.img,
+            t.sx,
+            t.sy,
+            t.sw,
+            t.sh,
             (tx * TAM_TILE - pxOeste) * escala,
             (ty * TAM_TILE - pxNorte) * escala,
             TAM_TILE * escala + 0.5,
             TAM_TILE * escala + 0.5,
           );
-          img.close();
           baixados++;
+          if (t.z < zoom) {
+            recuados++;
+            zoomMinimoUsado = Math.min(zoomMinimoUsado, t.z);
+          }
         }),
       );
     }
   }
   await Promise.all(pedidos);
+  for (const p of cache.values()) (await p)?.close();
+  if (baixados === 0) throw new Error(`Nenhum tile de imagem disponível até z${ZOOM_MINIMO}.`);
+  if (recuados > 0)
+    console.info(
+      `Imagem de satélite: ${recuados} de ${baixados} tile(s) sem foto em z${zoom}; ` +
+        `preenchidos com o nível acima (até z${zoomMinimoUsado}).`,
+    );
 
   // Amostra 256×256 para a classificação de cobertura (árvore/telhado/água):
   // classificar no tamanho cheio custaria 16× mais e não muda o resultado,
@@ -146,7 +273,8 @@ export async function montarTexturaSatelite(dados: {
     ...(celulas ? { celulas } : {}),
     ladoM,
     zoom,
-    resolucaoM: resolucaoM(lat, zoom),
+    // A pior resolução presente na imagem: onde um pedaço veio do nível acima.
+    resolucaoM: resolucaoM(lat, zoomMinimoUsado),
     tiles: baixados,
     atribuicao: ATRIBUICAO_IMAGEM,
   };

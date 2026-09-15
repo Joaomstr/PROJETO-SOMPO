@@ -46,6 +46,7 @@ import {
 import { construirCoberturaVisual, type CoberturaVisual } from "../cobertura-visual";
 import { construirCamadasCar, type CamadasCar } from "../camadas-car";
 import { criarMaterialSolo, reaplicarSolo } from "../material-solo";
+import { construirBlocoTerreno } from "../bloco-terreno";
 import { COR, blocoM, chapaM, cilindro, material, roda } from "./lego";
 import { Ocean } from "../sketchbook/world/Ocean";
 import type { World } from "../sketchbook/world/World";
@@ -652,6 +653,10 @@ export function construirFazenda(world: World): Fazenda {
   grupo.add(malhaDoTerreno);
   world.physicsWorld.addBody(chao);
   corpos.push(chao);
+  // A maquete: o bloco de terra por baixo do relevo. Só visual — a física
+  // continua no campo de alturas.
+  let bloco = construirBlocoTerreno();
+  grupo.add(bloco.grupo);
 
   /* ---- sede ---- */
   const sede = new THREE.Group();
@@ -832,6 +837,7 @@ export function construirFazenda(world: World): Fazenda {
     });
   }
   if (coberturaViva) registrarCsm(coberturaViva.grupo);
+  registrarCsm(bloco.grupo);
 
   world.graphicsWorld.add(grupo);
 
@@ -868,6 +874,13 @@ export function construirFazenda(world: World): Fazenda {
       chao = corpoTerreno();
       world.physicsWorld.addBody(chao);
       corpos.push(chao);
+
+      // O bloco desce da borda do relevo: relevo novo, bloco novo.
+      grupo.remove(bloco.grupo);
+      bloco.descartar();
+      bloco = construirBlocoTerreno();
+      grupo.add(bloco.grupo);
+      registrarCsm(bloco.grupo);
 
       // Vegetação e cobertura são filhas da grade tanto quanto a malha: sem
       // refazê-las, cada árvore ficaria flutuando na altura do relevo antigo.
