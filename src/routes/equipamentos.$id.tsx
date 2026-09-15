@@ -12,6 +12,7 @@ import {
   SeloOrigem,
 } from "@/componentes/selos";
 import { GraficoDrivers, GraficoHistoricoScore } from "@/componentes/graficos";
+import { PainelPlacaFisica } from "@/componentes/placa/painel-placa-fisica";
 import { obterRegiao } from "@/dominio/ambiente.functions";
 import { obterRota } from "@/dominio/mapa.functions";
 
@@ -292,6 +293,13 @@ function Detalhe() {
               ))}
             </ul>
           </Painel>
+
+          <PainelPlacaFisica
+            placa={est.placa}
+            online={est.online}
+            firmware={disp?.firmware ?? est.telemetria.firmware}
+            ultimoContato={est.ultimoContato}
+          />
         </div>
       </div>
     </Shell>

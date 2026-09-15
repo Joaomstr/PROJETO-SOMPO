@@ -726,6 +726,19 @@ export const Route = createFileRoute("/api/public/telemetria")({
               ? "mecanico"
               : "ambiental";
 
+          // Nome da máquina para o título do alerta. Antes ia o UUID do equipamento, e quem
+          // abria o alerta não sabia de qual trator ele era. Só consulta quando um alerta
+          // vai de fato ser aberto: pagar uma ida ao banco por pacote seria desperdício.
+          const nomeDoEquipamento = async (): Promise<string> => {
+            if (!equipamentoId) return deviceId;
+            const { data } = await supabaseAdmin
+              .from("equipamentos")
+              .select("nome")
+              .eq("id", equipamentoId)
+              .maybeSingle();
+            return data?.nome || equipamentoId;
+          };
+
           const alertaRisco =
             (avaliacao.faixa === "alto" || avaliacao.faixa === "critico") &&
             !(await jaAberto(eixoDominante));
@@ -737,7 +750,7 @@ export const Route = createFileRoute("/api/public/telemetria")({
               fazenda_id: fazendaId,
               severidade: avaliacao.faixa === "critico" ? "critico" : "alto",
               eixo: eixoDominante,
-              titulo: `${equipamentoId || deviceId} em risco ${avaliacao.faixa} · ${principal.rotulo}`,
+              titulo: `${await nomeDoEquipamento()} em risco ${avaliacao.faixa} · ${principal.rotulo}`,
               contexto:
                 `Score ${avaliacao.score} (ambiental ${avaliacao.scoreAmbiental ?? avaliacao.score}` +
                 `${avaliacao.scoreMecanico !== undefined ? ` · mecânico ${avaliacao.scoreMecanico}` : ""}) · ` +
@@ -760,7 +773,7 @@ export const Route = createFileRoute("/api/public/telemetria")({
               severidade: "alto",
               eixo: "can",
               codigo_falha_can: codigoFalha,
-              titulo: `Código de falha ${codigoFalha} na ECU de ${equipamentoId || deviceId}`,
+              titulo: `Código de falha ${codigoFalha} na ECU de ${await nomeDoEquipamento()}`,
               contexto: `Reportado pelo barramento CAN em ${new Date(medidoEm).toLocaleString("pt-BR")}. Este código vem da própria ECU do fabricante — não é uma estimativa da plataforma.`,
               recomendacao: "Encaminhar para diagnóstico na manutenção com o código informado.",
               estado: "novo",

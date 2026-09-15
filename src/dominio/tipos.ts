@@ -3,6 +3,8 @@
  * Toda a nomenclatura é em português do Brasil, alinhada aos anexos do projeto.
  */
 
+import type { SaudePlaca } from "./saude-placa";
+
 export type Perfil = "condutor" | "gestor" | "analista" | "tecnico" | "admin";
 
 export type OrigemDado = "real" | "simulado" | "mock" | "degradado";
@@ -293,6 +295,8 @@ export interface EstadoEquipamento {
   avaliacao: Avaliacao;
   historicoScore: Array<{ em: string; score: number }>;
   tendencia: "piorando" | "estavel" | "melhorando";
+  /** Saúde da placa componente por componente, lida do último pacote. */
+  placa: SaudePlaca;
 }
 
 export interface Politicas {

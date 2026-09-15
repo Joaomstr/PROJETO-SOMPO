@@ -32,6 +32,7 @@ import {
   type EstadoTempoReal,
   type StatusTempoReal,
 } from "./tempo-real";
+import { diagnosticarPlaca } from "./saude-placa";
 import type {
   AcaoIA,
   Alerta,
@@ -191,6 +192,19 @@ function paraTelemetria(l: LinhaTelemetria): Telemetria {
     origem,
     simulado: origem === "simulado",
   };
+}
+
+/**
+ * Troca o UUID do equipamento pelo nome no título do alerta. A ingestão gravava
+ * `${equipamentoId} em risco…`, e na tela ninguém sabia de qual máquina era. O
+ * servidor já grava o nome; isto conserta os alertas antigos, que seguem no banco.
+ */
+function comNomeDoEquipamento(alerta: Alerta, equipamentos: readonly Equipamento[]): Alerta {
+  if (!alerta.equipamentoId || !alerta.titulo.includes(alerta.equipamentoId)) return alerta;
+  const nome = equipamentos.find((e) => e.id === alerta.equipamentoId)?.nome;
+  return nome
+    ? { ...alerta, titulo: alerta.titulo.split(alerta.equipamentoId).join(nome) }
+    : alerta;
 }
 
 function paraAlerta(l: LinhaAlerta): Alerta {
@@ -501,7 +515,9 @@ export class Motor {
       };
 
       this.linhasTelemetria = telemetria.data ?? [];
-      this.estado.alertas = (alertas.data ?? []).map(paraAlerta);
+      this.estado.alertas = (alertas.data ?? []).map((l) =>
+        comNomeDoEquipamento(paraAlerta(l), this.estado.catalogo.equipamentos),
+      );
       this.estado.auditoria = (auditoria.data ?? []).map((l) => ({
         id: l.id,
         em: l.em,
@@ -797,7 +813,7 @@ export class Motor {
     }
     const { lista, novas, alteradas } = mesclarPorId(
       this.estado.alertas,
-      linhas.map(paraAlerta),
+      linhas.map((l) => comNomeDoEquipamento(paraAlerta(l), this.estado.catalogo.equipamentos)),
       (a) => a.atualizadoEm,
       200,
     );
@@ -993,6 +1009,7 @@ export class Motor {
         avaliacao,
         historicoScore: historico,
         tendencia: tendenciaDe(historico),
+        placa: diagnosticarPlaca(ultima, avaliacao.drivers, politicas),
       });
     }
 

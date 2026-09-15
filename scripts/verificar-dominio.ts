@@ -29,6 +29,8 @@ import {
   mesclarPorId,
   statusDoCanal,
 } from "../src/dominio/tempo-real";
+import { decidirLuz, diagnosticarPlaca, type LinhaPlaca } from "../src/dominio/saude-placa";
+import { POLITICAS_PADRAO } from "../src/dominio/constantes";
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { dirname, join } from "node:path";
@@ -764,6 +766,169 @@ secao("Tempo real do site");
       atrasoGravacaoMs: 600,
       atrasoMedicaoMs: 2600,
     }).includes("0,6 s"),
+  );
+}
+
+secao("Saúde da placa física");
+{
+  type Fator = Parameters<typeof diagnosticarPlaca>[1][number];
+  const base = JSON.parse(
+    readFileSync(
+      join(dirname(fileURLToPath(import.meta.url)), "fixtures", "sam-telemetry-1.0.json"),
+      "utf8",
+    ),
+  ) as Record<string, Record<string, unknown>>;
+  const linha = (rev11: unknown, extra: Partial<LinhaPlaca> = {}): LinhaPlaca => ({
+    bruto: { rev11 } as LinhaPlaca["bruto"],
+    ds18b20_ok: true,
+    dht22_ok: true,
+    mpu6050_ok: true,
+    temperatura_motor_c: 23.4,
+    temperatura_ambiente_c: 22.9,
+    umidade_ar_pct: 54,
+    inclinacao_graus: 2.1,
+    vibracao_g: 0.012,
+    pressao_bar: 0,
+    pressao_entrada_v: 0.5,
+    fix_valido: true,
+    satelites: 9,
+    hdop: 1.1,
+    rpm_motor: 1800,
+    velocidade_kmh: 12.5,
+    rssi_wifi: -52,
+    alerta_dispositivo: false,
+    ...extra,
+  });
+  const com = (bloco: string, campos: Record<string, unknown>) => ({
+    ...base,
+    [bloco]: { ...base[bloco], ...campos },
+  });
+  const P = POLITICAS_PADRAO;
+  const de = (s: ReturnType<typeof diagnosticarPlaca>, id: string) =>
+    s.componentes.find((c) => c.id === id);
+
+  const sa = diagnosticarPlaca(linha(base), [], P);
+  ok("pacote REV11 é lido pelo bloco de saúde, não pelas colunas", sa.fonte === "pacote");
+  ok(
+    "placa sã: todo componente verde e buzzer em silêncio",
+    sa.componentes.every((c) => c.luz === "verde") && !sa.buzzer.apitando,
+  );
+
+  const quente = diagnosticarPlaca(
+    linha(com("alert", { active: true, level: "warning", code: "MOTOR_TEMP_HIGH", pulse_code: 2 })),
+    [],
+    P,
+  );
+  ok(
+    "buzzer tocando MOTOR_TEMP_HIGH aponta o J1, com 2 bipes",
+    de(quente, "j1")?.apitando === true && quente.buzzer.bipes === 2,
+  );
+  ok(
+    "o J1 pisca amarelo: atenção da placa, não falha",
+    de(quente, "j1")?.luz === "amarelo" && de(quente, "j1")?.piscando === true,
+  );
+  ok("e os outros componentes não levam a culpa", de(quente, "j5")?.apitando === false);
+
+  const duas = diagnosticarPlaca(
+    linha(
+      com("alert", {
+        active: true,
+        level: "critical",
+        code: "MULTIPLE_SENSOR_FAULT",
+        pulse_code: 6,
+        sensor_fault_mask: 1 | 8,
+      }),
+    ),
+    [],
+    P,
+  );
+  ok(
+    "falha múltipla decodifica a máscara: J1 e J5 vermelhos, J2 verde",
+    de(duas, "j1")?.luz === "vermelho" &&
+      de(duas, "j5")?.luz === "vermelho" &&
+      de(duas, "j2")?.luz === "verde",
+  );
+
+  const semJ5 = diagnosticarPlaca(
+    linha(
+      {
+        ...com("pressure", { valid: false, sensor_voltage_v: 0.02 }),
+        health: { ...base["health"], j5_pressure: false },
+      },
+      { pressao_bar: null },
+    ),
+    [],
+    P,
+  );
+  ok(
+    "J5 fora da faixa elétrica fica vermelho e lembra que só USB não alimenta o J5",
+    de(semJ5, "j5")?.luz === "vermelho" && (de(semJ5, "j5")?.placa.motivo ?? "").includes("5 V"),
+  );
+
+  // O caso de 15/09: pressão crítica para a plataforma com o buzzer mudo.
+  const fator: Fator = {
+    feature: "pressaoOleoBar",
+    rotulo: "Pressão do óleo",
+    valor: 0,
+    unidade: "bar",
+    contribuicao: P.limiarCritico,
+    direcao: "agrava",
+    explicacao: "",
+  };
+  const pressao = diagnosticarPlaca(linha(base), [fator], P);
+  ok(
+    "risco crítico da plataforma acende o J5 em vermelho",
+    de(pressao, "j5")?.luz === "vermelho" && de(pressao, "j5")?.plataforma?.faixa === "critico",
+  );
+  ok(
+    "sem fingir que a placa apita por ele",
+    de(pressao, "j5")?.apitando === false && de(pressao, "j5")?.placa.estado === "ok",
+  );
+
+  const semFix = diagnosticarPlaca(
+    linha(
+      {
+        ...com("location", { fix_valid: false, latitude: null, longitude: null }),
+        health: { ...base["health"], j4_gps_fix: false },
+      },
+      { fix_valido: false },
+    ),
+    [],
+    P,
+  );
+  ok(
+    "GPS sem fix fica amarelo fixo: aguardando, não falha",
+    de(semFix, "j4")?.luz === "amarelo" && de(semFix, "j4")?.piscando === false,
+  );
+
+  const fila = diagnosticarPlaca(
+    linha(com("network", { platform: { queued_packets: 30, dropped_packets: 120 } })),
+    [],
+    P,
+  );
+  ok(
+    "fila da placa cheia acende o Wi-Fi: o atraso da RC2 aparece na tela",
+    de(fila, "wifi")?.luz === "amarelo" && (de(fila, "wifi")?.placa.motivo ?? "").includes("fila"),
+  );
+
+  const mudo = diagnosticarPlaca(
+    linha(com("motor", { valid: false, temperature_c: null }), { temperatura_motor_c: null }),
+    [],
+    P,
+  );
+  ok(
+    "sensor sem leitura mostra 'sem leitura', nunca zero",
+    de(mudo, "j1")?.leitura === "sem leitura",
+  );
+
+  const antigo = diagnosticarPlaca(linha(null, { ds18b20_ok: false }), [], P);
+  ok(
+    "firmware sem bloco de saúde cai nas colunas e ainda acusa o sensor",
+    antigo.fonte === "colunas" && de(antigo, "j1")?.luz === "vermelho",
+  );
+  ok(
+    "risco moderado da plataforma é amarelo fixo",
+    decidirLuz("ok", "moderado").luz === "amarelo" && !decidirLuz("ok", "moderado").piscando,
   );
 }
 
