@@ -311,11 +311,16 @@ export interface Politicas {
   silenciarDegradado: boolean;
 }
 
+/** Papel REAL do usuário (tabela papeis_usuario) — o que o IAM consulta; `perfil` é só a lente. */
+export type PapelReal = "superadmin" | "admin" | "gestor" | "analista" | "tecnico" | "condutor";
+
 export interface Usuario {
   id: string;
   nome: string;
   email: string;
   perfil: Perfil;
+  papel?: PapelReal;
+  /** Usuário pertencente a um cliente segurado: enxerga todas as fazendas dele. */
   clienteId?: string;
   fazendasPermitidas: string[];
   ativo: boolean;

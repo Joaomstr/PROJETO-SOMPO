@@ -12,6 +12,7 @@
  *  telemetria real → features → avaliação explicável (mesmo modelo do
  *  servidor) → estados por equipamento → resumo e ações da IA → interface.
  */
+import { lentesDe } from "./escopo";
 import { supabase } from "@/integrations/supabase/client";
 import type { Tables } from "@/integrations/supabase/types";
 import { obterClima } from "./ambiente.functions";
@@ -330,6 +331,8 @@ export class Motor {
 
   definirPerfilVisualizacao(perfil: Perfil) {
     if (!this.estado.sessao) return;
+    // A lente nunca sobe acima do papel (src/dominio/escopo.ts).
+    if (!lentesDe(this.estado.sessao.usuario, this.estado.sessao.origem).includes(perfil)) return;
     this.estado.sessao = {
       ...this.estado.sessao,
       usuario: { ...this.estado.sessao.usuario, perfil },
@@ -1121,9 +1124,13 @@ export class Motor {
     try {
       const raw = localStorage.getItem(CHAVE_PERSIST);
       if (!raw) return;
-      const j = JSON.parse(raw) as { sessao?: Sessao; politicas?: Politicas };
+      const j = JSON.parse(raw) as { sessao?: Sessao | null; politicas?: Politicas };
+      // Sessão salva antes do IAM por papel não diz quem o usuário é de
+      // verdade: em vez de adivinhar (e adivinhar "tudo"), pede novo login.
+      if (j.sessao?.real && !j.sessao.usuario.papel) j.sessao = null;
       if (j.sessao) this.estado.sessao = j.sessao;
       if (j.politicas) this.estado.politicas = j.politicas;
+      if (!j.sessao) this.persistir();
       this.emitir();
       if (j.sessao?.real) void this.carregarTudo();
     } catch {

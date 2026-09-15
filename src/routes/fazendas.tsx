@@ -1,3 +1,4 @@
+import { ehAdministrador } from "@/dominio/escopo";
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { useEffect, useRef, useState } from "react";
 import {
@@ -1261,7 +1262,11 @@ function Fazendas() {
   const [novaFazendaDe, setNovaFazendaDe] = useState<string | null>(null);
   const [erro, setErro] = useState<string | null>(null);
 
-  const podeEditar = (estado.sessao?.real ?? false) && estado.sessao?.perfil === "admin";
+  // Pelo PAPEL, não pela lente: a lente é só como a tela se apresenta.
+  const podeEditar =
+    (estado.sessao?.real ?? false) &&
+    !!estado.sessao &&
+    ehAdministrador(estado.sessao.usuario, estado.sessao.origem);
 
   const removerCliente = async (c: Cliente) => {
     if (!confirm(`Excluir o cliente "${c.nome}", suas unidades e a frota vinculada?`)) return;
