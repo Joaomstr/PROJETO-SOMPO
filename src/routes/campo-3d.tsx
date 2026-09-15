@@ -19,7 +19,6 @@ import { useCatalogo } from "@/app/estado";
 import { Shell, Cabecalho } from "@/componentes/layout";
 import { Painel, Botao, Campo } from "@/componentes/comuns";
 import { PainelESP32 } from "@/componentes/simulador/painel-esp32";
-import { CarUpload } from "@/componentes/simulador/car-upload";
 import { Minimapa } from "@/componentes/simulador/minimapa";
 import { HUD } from "@/componentes/simulador/hud";
 import {
@@ -177,11 +176,9 @@ function Campo3D() {
   const [fazendaGemeo, setFazendaGemeo] = useState("");
   /** Muda a cada troca de grade — é o que faz a tela reler `gradeAtual()`. */
   const [versaoGrade, setVersaoGrade] = useState(0);
-  const [mdeOcupado, setMdeOcupado] = useState(false);
   const [mdeErro, setMdeErro] = useState<string | null>(null);
   const [mdeAviso, setMdeAviso] = useState<string | null>(null);
   const [mdeInfo, setMdeInfo] = useState<string | null>(null);
-  const arquivoRef = useRef<HTMLInputElement>(null);
   const [iaOcupado, setIaOcupado] = useState(false);
   const [iaInfo, setIaInfo] = useState<string | null>(null);
   const [iaErro, setIaErro] = useState<string | null>(null);
@@ -589,96 +586,6 @@ function Campo3D() {
     };
   }, [fazendaId, fazendaAlvo, catalogo.GEOFENCES]);
 
-  /** Sobe um MDE e troca a grade na hora — sem reload e sem deploy. */
-  const aoEscolherArquivo = async (evento: React.ChangeEvent<HTMLInputElement>) => {
-    const arquivo = evento.target.files?.[0];
-    // Zera o input para que subir o MESMO arquivo de novo continue disparando.
-    evento.target.value = "";
-    if (!arquivo) return;
-
-    setMdeOcupado(true);
-    setMdeErro(null);
-    setMdeInfo(null);
-    setMdeAviso(null);
-    try {
-      const { gradeDeGeoTiff, alturasParaBase64, PASSO_QUANTIZACAO_M } =
-        await import("@/dominio/campo3d/mde");
-      const { grade, resumo } = await gradeDeGeoTiff(await arquivo.arrayBuffer(), {
-        ladoFallbackM: ladoDaArea(fazendaAreaHa),
-        nome: arquivo.name,
-      });
-      definirGradeReal(grade);
-      setReiniciarEm(Date.now());
-      setMdeInfo(
-        `${resumo.largura}×${resumo.altura} px · ${resumo.compressao} · ${resumo.crs} · ` +
-          `lado ${Math.round(resumo.ladoM)} m · relevo ${resumo.amplitudeM.toFixed(1)} m` +
-          (resumo.semDado ? ` · ${resumo.semDado} célula(s) sem dado preenchidas` : ""),
-      );
-      if (resumo.ladoEstimado) {
-        setMdeAviso(
-          "O arquivo não trouxe georreferência: o tamanho do campo veio da área cadastrada " +
-            "da fazenda, não do arquivo. O relevo é real; a escala é estimada.",
-        );
-      }
-
-      // Persistência é um passo SEPARADO: se ela falhar, o relevo continua
-      // valendo nesta sessão. A demonstração nunca depende do banco.
-      if (!fazendaId) {
-        setMdeAviso("Nenhuma fazenda cadastrada: o relevo vale nesta sessão, mas não foi gravado.");
-        return;
-      }
-      try {
-        const emUso = gradeAtual();
-        const r = await salvarGradeTerreno({
-          data: {
-            fazendaId,
-            rotulo: emUso.rotulo,
-            ladoM: emUso.lado,
-            res: emUso.res,
-            passoQuantizacaoM: PASSO_QUANTIZACAO_M,
-            cotaMediaM: resumo.cotaMediaM,
-            amplitudeM: resumo.amplitudeM,
-            alturasB64: alturasParaBase64(emUso.alturas),
-            arquivoNome: arquivo.name,
-            arquivoBytes: arquivo.size,
-            crs: resumo.crs,
-            ladoEstimado: resumo.ladoEstimado,
-          },
-        });
-        if (r.degradado) setMdeAviso(r.detalhe ?? "O relevo não foi gravado no banco.");
-      } catch (e) {
-        setMdeAviso(
-          e instanceof Error
-            ? `O relevo vale nesta sessão, mas não foi gravado: ${e.message}`
-            : "O relevo vale nesta sessão, mas não foi gravado.",
-        );
-      }
-    } catch (e) {
-      setMdeErro(e instanceof Error ? e.message : "Não foi possível ler o arquivo.");
-    } finally {
-      setMdeOcupado(false);
-    }
-  };
-
-  const voltarProcedural = () => {
-    voltarAoProcedural();
-    setReiniciarEm(Date.now());
-    setMdeInfo(null);
-    setMdeErro(null);
-  };
-
-  const descartarSalvo = async () => {
-    voltarProcedural();
-    if (!fazendaId) return;
-    try {
-      const r = await removerGradeTerreno({ data: { fazendaId } });
-      if (r.degradado) setMdeAviso(r.detalhe ?? "O relevo salvo não pôde ser descartado.");
-      else setMdeAviso(null);
-    } catch (e) {
-      setMdeAviso(e instanceof Error ? e.message : "O relevo salvo não pôde ser descartado.");
-    }
-  };
-
   // `gradeAtual()` é estado de MÓDULO, não do React: lido direto a cada
   // render, e `versaoGrade` (mexido por `aoTrocarGrade`) é o que garante que
   // um render aconteça quando a grade troca. Sem memo de propósito — memoizar
@@ -1055,59 +962,13 @@ function Campo3D() {
             )}
 
             <p className="mt-2 text-[11px] text-muted-foreground">
-              O caminho de um passo: suba o <strong>ZIP do CAR</strong> da unidade (baixado da
-              consulta pública, car.gov.br) e o portal lê o contorno real do imóvel, busca o relevo
-              verdadeiro do recorte numa fonte aberta e troca o campo na hora — sem reload. As
-              feições inventadas (lago, encosta, pedregulho, estrada) somem, porque um lago
-              sintético sobre relevo real não é gêmeo de nada.
+              O terreno desta unidade é o gerado no cadastro — ZIP do CAR em{" "}
+              <Link to="/fazendas" className="underline">
+                /fazendas
+              </Link>
+              , com relevo de fonte pública e o recorte legal do imóvel. Para refazê-lo, use
+              &ldquo;Regerar terreno 3D&rdquo; lá; aqui só se escolhe qual unidade dirigir.
             </p>
-
-            <div className="mt-2">
-              <CarUpload fazendaId={fazendaId} aoAplicar={() => setReiniciarEm(Date.now())} />
-            </div>
-
-            <p className="mt-2 text-[11px] text-muted-foreground">
-              Sem arquivo, o campo é o relevo <strong>procedural</strong> de sempre, já ajustado ao
-              tamanho real da fazenda ({Math.round(ladoDaArea(fazendaAreaHa))} m de lado para{" "}
-              {fazendaAreaHa || 64} ha). Se a fonte de elevação estiver fora do ar — ou você tiver
-              um MDE melhor em mãos — o caminho manual continua valendo: um <strong>GeoTIFF</strong>{" "}
-              de elevação da unidade.
-            </p>
-
-            <input
-              ref={arquivoRef}
-              type="file"
-              accept=".tif,.tiff,image/tiff"
-              onChange={aoEscolherArquivo}
-              className="hidden"
-              aria-label="Arquivo de elevação (GeoTIFF)"
-            />
-            <div className="mt-2 flex flex-wrap items-center gap-2">
-              <Botao
-                tamanho="sm"
-                variante="primario"
-                disabled={mdeOcupado}
-                onClick={() => arquivoRef.current?.click()}
-                titulo="Subir um GeoTIFF de elevação da fazenda"
-              >
-                <Upload className="size-3.5" aria-hidden />
-                {mdeOcupado ? "Lendo…" : "Subir GeoTIFF de elevação"}
-              </Botao>
-              {grade.fonte === "mde" && (
-                <Botao tamanho="sm" onClick={voltarProcedural}>
-                  <RotateCcw className="size-3.5" aria-hidden /> Voltar ao procedural
-                </Botao>
-              )}
-            </div>
-
-            {grade.fonte === "mde" && fazendaId && (
-              <button
-                onClick={() => void descartarSalvo()}
-                className="mt-1.5 text-[11px] text-muted-foreground underline underline-offset-2"
-              >
-                Descartar o relevo salvo desta fazenda
-              </button>
-            )}
 
             {mdeInfo && (
               <p className="numero mt-2 rounded-md border border-linha bg-superficie px-2 py-1.5 text-[11px] text-muted-foreground">
@@ -1135,18 +996,6 @@ function Campo3D() {
                 .
               </p>
             )}
-            <p className="mt-2 text-[11px] text-muted-foreground">
-              Não tem um MDE em mãos?{" "}
-              <a
-                href="/exemplos/mde-fazenda-exemplo.tif"
-                download
-                className="text-primary underline-offset-4 hover:underline"
-              >
-                Baixe o GeoTIFF de exemplo
-              </a>{" "}
-              (18 KB, morro a noroeste e baixada a sudeste) e suba aqui. Em produção, as folhas do
-              TOPODATA/INPE e do Copernicus GLO-30 entram do mesmo jeito.
-            </p>
           </Painel>
 
           <PainelESP32

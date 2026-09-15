@@ -3,12 +3,11 @@ import { lazy, Suspense, useEffect, useMemo, useRef, useState } from "react";
 import { Boxes, CloudRain, Crosshair, RefreshCw, Route as RotaIcone, Sun } from "lucide-react";
 import { useCatalogo, useEscopo, useEstado } from "@/app/estado";
 import { Shell, Cabecalho } from "@/componentes/layout";
-import { Painel, Vazio, Botao, ErroBloco } from "@/componentes/comuns";
+import { Painel, Vazio, Botao, ErroBloco, tempoRelativo } from "@/componentes/comuns";
 import { ListaFrota } from "@/componentes/simulador/gemeo/lista-frota";
-import { montarFrotaGemeo } from "@/simulador/gemeo/frota";
+import { montarFrotaGemeo, type MaquinaRemota } from "@/simulador/gemeo/frota";
 import { LADO, aoTrocarGrade } from "@/dominio/campo3d/terreno";
 import {
-  CHUVA_SATURACAO_MM,
   aoMudarClima,
   climaCena,
   definirClimaCena,
@@ -48,7 +47,6 @@ function GemeoDigital() {
 
   const [fazendaId, setFazendaId] = useState("");
   const [seguindo, setSeguindo] = useState<string | null>(null);
-  const [hora, setHora] = useState(14);
   const [enquadrarEm, setEnquadrarEm] = useState(0);
   /** "Relevo ajustado por N medições da máquina" — o selo do gêmeo fiel. */
   const [ajusteRelevo, setAjusteRelevo] = useState<string | null>(null);
@@ -56,12 +54,6 @@ function GemeoDigital() {
   const [versaoCamadas, setVersaoCamadas] = useState(0);
   /** Clima na sede (Open-Meteo) — é o que molha o chão da cena. */
   const [clima, setClima] = useState<ClimaCena>(() => climaCena());
-  /** Chuva forçada pelo operador para ver o efeito. Sempre rotulada como simulação. */
-  const [chuvaSimulada, setChuvaSimulada] = useState<number | null>(null);
-  const chuvaSimuladaRef = useRef<number | null>(null);
-  chuvaSimuladaRef.current = chuvaSimulada;
-  /** O último clima REAL recebido, para voltar a ele depois de simular. */
-  const climaReal = useRef<ClimaCena | null>(null);
   /** Rota segura da máquina seguida até a sede, vinda da cena. */
   const [rota, setRota] = useState<RotaSegura | null>(null);
   /** A grade CRUA do banco: o refino parte sempre dela, nunca de si mesmo. */
@@ -98,54 +90,45 @@ function GemeoDigital() {
   useEffect(() => aoTrocarGrade(() => setVersaoCamadas((v) => v + 1)), []);
 
   /**
-   * Chuva real na sede da unidade. A mesma fonte (Open-Meteo) e a mesma
-   * variável (acumulado de 24 h) que entram no score — aqui elas viram lama e
-   * poça na cena. Se o operador estiver simulando, o dado real fica guardado
-   * para o botão "voltar ao dado real".
+   * Clima da cena: o MESMO que a ingestão usa. O motor carrega o clima da sede
+   * de cada fazenda (Open-Meteo) junto com a telemetria — é dele que saem as
+   * features de chuva e umidade de cada pacote. A cena lê daí; só se o motor
+   * não tiver clima desta unidade ela busca direto. Não é controle do
+   * operador: é dado, e a tela diz de onde veio.
    */
+  const ambiente = fazendaId ? estado.ambientes[fazendaId] : undefined;
   useEffect(() => {
+    if (ambiente) {
+      definirClimaCena({
+        chuva24hMm: ambiente.precipitacao24hMm,
+        chuva1hMm: ambiente.precipitacao1hMm,
+        umidadeSoloPct: ambiente.umidadeSoloPct,
+        fonte: "open-meteo",
+        coletadoEm: new Date().toISOString(),
+      });
+      return;
+    }
     if (!fazendaTerreno) return;
     let vivo = true;
     void obterClima({ data: { lat: fazendaTerreno.lat, lon: fazendaTerreno.lon } })
       .then((c) => {
         if (!vivo) return;
-        const real: ClimaCena = {
+        definirClimaCena({
           chuva24hMm: c.precipitacao24hMm,
           chuva1hMm: c.precipitacao1hMm,
           umidadeSoloPct: c.umidadeSoloPct,
           fonte: "open-meteo",
           coletadoEm: new Date().toISOString(),
-        };
-        climaReal.current = real;
-        if (chuvaSimuladaRef.current === null) definirClimaCena(real);
+        });
       })
       .catch(() => {
-        if (!vivo) return;
-        climaReal.current = null;
-        if (chuvaSimuladaRef.current === null) definirClimaCena({ fonte: "indisponivel" });
+        if (vivo) definirClimaCena({ fonte: "indisponivel" });
       });
     return () => {
       vivo = false;
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [fazendaTerreno?.lat, fazendaTerreno?.lon]);
-
-  const simularChuva = (mm: number | null) => {
-    setChuvaSimulada(mm);
-    if (mm === null) {
-      definirClimaCena(
-        climaReal.current ?? {
-          chuva24hMm: 0,
-          chuva1hMm: 0,
-          umidadeSoloPct: 0,
-          fonte: "indisponivel",
-          coletadoEm: null,
-        },
-      );
-    } else {
-      definirClimaCena({ chuva24hMm: mm, fonte: "simulado" });
-    }
-  };
+  }, [ambiente, fazendaTerreno?.lat, fazendaTerreno?.lon]);
   useEffect(() => {
     if (!fazendaId || !fazendaTerreno) return;
     let vivo = true;
@@ -355,6 +338,25 @@ function GemeoDigital() {
     [fazendaId, catalogo.FAZENDAS, catalogo.EQUIPAMENTOS, estado.estados, versaoCamadas],
   );
 
+  /**
+   * Hora da cena: a do ÚLTIMO pacote medido na unidade — não um controle. O
+   * sol fica onde estava quando a telemetria foi medida; sem pacote, hora
+   * atual. Recalcula a cada emissão do motor, como a frota.
+   */
+  const ultimoPacote = useMemo(() => {
+    let melhor: MaquinaRemota | null = null;
+    for (const m of frota.comPosicao) if (!melhor || m.medidoEm > melhor.medidoEm) melhor = m;
+    return melhor;
+  }, [frota.comPosicao]);
+  const horaCena = useMemo(() => {
+    const d = ultimoPacote ? new Date(ultimoPacote.medidoEm) : new Date();
+    return {
+      valor: d.getHours() + d.getMinutes() / 60,
+      texto: `${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")}`,
+    };
+  }, [ultimoPacote]);
+  const hora = horaCena.valor;
+
   // Seguir uma máquina que saiu do campo (perdeu posição) não faz sentido.
   useEffect(() => {
     if (seguindo && !frota.comPosicao.some((m) => m.equipamentoId === seguindo)) setSeguindo(null);
@@ -453,86 +455,46 @@ function GemeoDigital() {
           </div>
 
           <Painel titulo="Ambiente da cena">
-            <div className="flex flex-wrap items-center gap-4">
-              <label className="flex min-w-[220px] flex-1 items-center gap-2 text-xs text-muted-foreground">
-                <Sun className="size-3.5 shrink-0" aria-hidden />
-                Hora do dia
-                <input
-                  type="range"
-                  min={5}
-                  max={20}
-                  step={0.5}
-                  value={hora}
-                  onChange={(e) => setHora(Number(e.target.value))}
-                  className="flex-1"
-                />
-                <span className="numero w-12 text-right text-foreground">{hora.toFixed(1)} h</span>
-              </label>
-              <p className="text-[11px] text-muted-foreground">
-                A iluminação é enfeite. O que é dado: posição, rumo e velocidade de cada pacote, e a
-                altura do terreno sob a máquina, lida do mesmo campo de alturas que a física do
-                simulador dirigível usa.
-              </p>
-            </div>
-
-            <div className="mt-3 border-t border-linha pt-3">
-              <div className="flex flex-wrap items-center gap-4">
-                <label className="flex min-w-[220px] flex-1 items-center gap-2 text-xs text-muted-foreground">
-                  <CloudRain className="size-3.5 shrink-0" aria-hidden />
-                  Chuva 24 h
-                  <input
-                    type="range"
-                    min={0}
-                    max={Math.round(CHUVA_SATURACAO_MM * 1.5)}
-                    step={1}
-                    value={Math.min(
-                      Math.round(CHUVA_SATURACAO_MM * 1.5),
-                      Math.round(chuvaSimulada ?? clima.chuva24hMm),
-                    )}
-                    onChange={(e) => simularChuva(Number(e.target.value))}
-                    className="flex-1"
-                  />
-                  <span className="numero w-16 text-right text-foreground">
-                    {(chuvaSimulada ?? clima.chuva24hMm).toFixed(0)} mm
-                  </span>
-                </label>
-                <p className="text-[11px] text-muted-foreground">
-                  {chuvaSimulada !== null ? (
+            <div className="grid gap-3 text-xs sm:grid-cols-2">
+              <div className="flex items-start gap-2">
+                <Sun className="mt-0.5 size-3.5 shrink-0 text-muted-foreground" aria-hidden />
+                <div>
+                  <p className="text-muted-foreground">Hora da cena</p>
+                  <p className="numero text-sm text-foreground">{horaCena.texto}</p>
+                  <p className="text-[11px] text-muted-foreground">
+                    {ultimoPacote
+                      ? `do último pacote medido — ${ultimoPacote.nome}, ${tempoRelativo(ultimoPacote.medidoEm)}`
+                      : "sem telemetria nesta unidade: hora atual"}
+                  </p>
+                </div>
+              </div>
+              <div className="flex items-start gap-2">
+                <CloudRain className="mt-0.5 size-3.5 shrink-0 text-muted-foreground" aria-hidden />
+                <div>
+                  <p className="text-muted-foreground">Chuva nas últimas 24 h na sede</p>
+                  {clima.fonte === "open-meteo" ? (
                     <>
-                      <span className="selo selo-simulado mr-1">simulação</span>
-                      Chuva forçada para ver o efeito no chão — não é dado.{" "}
-                      {climaReal.current && (
-                        <button
-                          type="button"
-                          className="text-primary hover:underline"
-                          onClick={() => simularChuva(null)}
-                        >
-                          voltar ao dado real ({climaReal.current.chuva24hMm.toFixed(1)} mm)
-                        </button>
-                      )}
-                    </>
-                  ) : clima.fonte === "open-meteo" ? (
-                    <>
-                      Open-Meteo na sede:{" "}
-                      <span className="numero text-foreground">
-                        {clima.chuva24hMm.toFixed(1)} mm
-                      </span>{" "}
-                      nas últimas 24 h · umidade do solo{" "}
-                      <span className="numero text-foreground">
-                        {clima.umidadeSoloPct.toFixed(0)}%
-                      </span>
-                      . Onde o solo é plano e baixo, a chuva vira lama e poça na cena — é a mesma
-                      variável que entra no score de risco.
+                      <p className="numero text-sm text-foreground">
+                        {clima.chuva24hMm.toFixed(1)} mm · solo {clima.umidadeSoloPct.toFixed(0)}%
+                      </p>
+                      <p className="text-[11px] text-muted-foreground">
+                        Open-Meteo — o mesmo clima que entra no score de cada pacote. Onde o solo é
+                        plano e baixo, vira lama e poça na cena.
+                      </p>
                     </>
                   ) : (
-                    <>
-                      Clima indisponível para esta sede: o chão aparece seco. Arraste para simular
-                      chuva.
-                    </>
+                    <p className="text-[11px] text-muted-foreground">
+                      Clima indisponível para esta sede: o chão aparece seco.
+                    </p>
                   )}
-                </p>
+                </div>
               </div>
             </div>
+            <p className="mt-2 text-[11px] text-muted-foreground">
+              Nada aqui é controle: a luz segue a hora da telemetria e a umidade segue o clima da
+              unidade. O que é dado de máquina: posição, rumo, velocidade e a altura do terreno sob
+              ela.
+            </p>
           </Painel>
 
           <Painel titulo="Camadas">

@@ -145,25 +145,47 @@ function Login() {
         </div>
         <div className="max-w-lg">
           <h1 className="text-3xl font-semibold leading-tight">
-            Prevenção de perdas em equipamentos agrícolas segurados, com telemetria de baixo custo e
-            IA explicável.
+            Inteligência de risco para a frota agrícola segurada.
           </h1>
           <p className="mt-4 text-sm text-muted-foreground">
-            Tratores antigos sem telemetria nativa recebem um módulo ESP32 com GNSS e IMU alimentado
-            pela bateria de 12 V. A telemetria chega ao endpoint de ingestão real, é enriquecida com
-            dados ambientais abertos (Open-Meteo, Overpass, Nominatim) e transformada em score de
-            risco explicável, alerta e recomendação acionável — com ou sem IA generativa
-            configurada.
+            O Agro Risco liga o rastreador instalado no equipamento a um score de risco calculado em
+            tempo real — telemetria de campo, clima e a geografia legal do imóvel — e transforma
+            isso em alerta acionável antes que o sinistro aconteça.
           </p>
-          <ul className="mt-6 space-y-2 text-sm text-muted-foreground">
-            <li>• Eixo do MVP: proximidade de água e terreno crítico</li>
-            <li>• Toda decisão da IA é auditável, reversível e rastreável</li>
-            <li>• Acesso único de superadmin; demais perfis são lentes de visualização internas</li>
+          <ul className="mt-6 space-y-2.5 text-sm text-muted-foreground">
+            <li className="flex gap-2">
+              <span className="mt-[7px] size-1.5 shrink-0 rounded-full bg-primary" aria-hidden />
+              <span>
+                <strong className="text-foreground">Gêmeo digital 3D</strong> da fazenda, gerado do
+                CAR, com relevo real e cada máquina no ponto que a telemetria mediu.
+              </span>
+            </li>
+            <li className="flex gap-2">
+              <span className="mt-[7px] size-1.5 shrink-0 rounded-full bg-primary" aria-hidden />
+              <span>
+                <strong className="text-foreground">Score explicável</strong>: cada sensor mostra a
+                sua contribuição, com histórico e trilha de auditoria completa.
+              </span>
+            </li>
+            <li className="flex gap-2">
+              <span className="mt-[7px] size-1.5 shrink-0 rounded-full bg-primary" aria-hidden />
+              <span>
+                <strong className="text-foreground">Alertas em tempo real</strong> com recomendação,
+                deduplicação e triagem registrada.
+              </span>
+            </li>
+            <li className="flex gap-2">
+              <span className="mt-[7px] size-1.5 shrink-0 rounded-full bg-primary" aria-hidden />
+              <span>
+                <strong className="text-foreground">Hardware próprio de baixo custo</strong>{" "}
+                (SAM-001) e integrações abertas: clima, elevação pública e o CAR do imóvel.
+              </span>
+            </li>
           </ul>
         </div>
         <p className="flex items-center gap-2 text-xs text-muted-foreground">
-          <FlaskConical className="size-4 text-simulado" aria-hidden />O modelo de score foi
-          calibrado com dados sintéticos e não constitui estimativa atuarial.
+          <FlaskConical className="size-4 text-simulado" aria-hidden />
+          Modelo calibrado com dados sintéticos nesta fase — não constitui estimativa atuarial.
         </p>
       </section>
 
@@ -226,18 +248,12 @@ function Login() {
             </Botao>
           </form>
 
-          <div className="mt-6 flex items-center justify-between text-xs">
+          <div className="mt-6 text-xs">
             <Link
               to="/recuperar-acesso"
               className="text-primary underline-offset-4 hover:underline"
             >
               Esqueci minha senha
-            </Link>
-            <Link
-              to="/documentacao"
-              className="text-muted-foreground underline-offset-4 hover:underline"
-            >
-              Documentação do projeto
             </Link>
           </div>
           {estado.sessao && (
