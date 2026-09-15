@@ -18,6 +18,7 @@ import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js
 import { construirCoberturaVisual } from "../cobertura-visual";
 import { construirCamadasCar } from "../camadas-car";
 import { criarMaterialSolo, type MaterialSolo } from "../material-solo";
+import { construirBlocoTerreno } from "../bloco-terreno";
 import {
   alturaEm,
   CORREGO,
@@ -168,6 +169,8 @@ export function construirCampoVisual(): CampoVisual {
   // montar (sem `document`, como na bancada), o chão de sempre.
   const solo = criarMaterialSolo({ foto: texturaSatelite() });
   grupo.add(solo ? malhaTerrenoSolo(solo) : malhaTerreno());
+  // A maquete: paredes de corte, fundo e pedestal por baixo do relevo.
+  grupo.add(construirBlocoTerreno().grupo);
   grupo.add(malhaAgua());
   // Árvores, construções e água detectadas na imagem de satélite — o mesmo
   // construtor da cena dirigível, para os dois chãos serem o mesmo chão.
