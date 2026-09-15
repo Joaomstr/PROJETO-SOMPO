@@ -11,7 +11,14 @@ import {
   Wifi,
 } from "lucide-react";
 import { tempoRelativo } from "@/componentes/comuns";
-import type { ComponentePlaca, IdComponente, Luz, SaudePlaca } from "@/dominio/saude-placa";
+import {
+  quadrosDoCodigo,
+  type ComponentePlaca,
+  type IdComponente,
+  type Luz,
+  type RitmoLed,
+  type SaudePlaca,
+} from "@/dominio/saude-placa";
 
 /**
  * A SAM-001.3 física, desenhada e acesa pelo último pacote que ela mandou.
@@ -23,23 +30,26 @@ import type { ComponentePlaca, IdComponente, Luz, SaudePlaca } from "@/dominio/s
  * continua REV J de propósito. Um painel por hardware evita que um dos dois
  * minta sobre o que está ligado onde.
  *
- * Os GPIOs são os que o firmware REV11 imprime no boot (`printPinout`). A ORDEM
- * dos pinos no desenho é esquemática: a documentação da Espressif não publica a
- * sequência física em texto, e o projeto já apagou uma pinagem inventada.
- *
- * O que cada luz significa, e por que placa e plataforma aparecem separadas,
- * está em `src/dominio/saude-placa.ts`.
+ * Os pinos são os do `pins.h` da REV11 ("pinagem conferida contra a PCB
+ * fabricada"). A ORDEM deles no desenho é esquemática: a Espressif não publica a
+ * sequência física do DEVKITM-1 em texto, e o projeto já apagou uma pinagem
+ * inventada. Os LEDs e o buzzer piscam no mesmo ritmo do `applyOutputs` do
+ * firmware — as regras estão em `src/dominio/saude-placa.ts`.
  */
 
 /* ------------------------------------------------------------------ */
-/* Hardware da SAM-001.3                                               */
+/* Hardware da SAM-001.3 (pins.h REV11)                                */
 /* ------------------------------------------------------------------ */
 
 interface Modulo {
   id: IdComponente;
+  /** Rótulo curto no desenho. */
   curto: string;
-  rotulo: string;
+  /** Pino no desenho — cabe na caixa do módulo. */
   gpio: string;
+  rotulo: string;
+  /** Pinagem completa, como está no pins.h e na tabela da PCB. */
+  pinagem: string;
   /** Pinos do DevKit onde o módulo chega. */
   pads: string[];
   icone: typeof Cpu;
@@ -52,8 +62,9 @@ const MODULOS: Modulo[] = [
   {
     id: "j1",
     curto: "MOTOR",
-    rotulo: "Temperatura do motor · 1-Wire",
     gpio: "GPIO4 · conector J1",
+    rotulo: "Motor · sensor 1-Wire",
+    pinagem: "GPIO4 · J1 pino 2 · pull-up 4,7 kΩ",
     pads: ["IO4"],
     icone: Thermometer,
     cor: "#f97316",
@@ -63,8 +74,9 @@ const MODULOS: Modulo[] = [
   {
     id: "j3",
     curto: "DHT22",
-    rotulo: "DHT22 · ar da cabine",
     gpio: "GPIO23 · conector J3",
+    rotulo: "Ar da cabine",
+    pinagem: "GPIO23 · J3 pino 2 · pull-up 10 kΩ",
     pads: ["IO23"],
     icone: Droplets,
     cor: "#38bdf8",
@@ -74,8 +86,9 @@ const MODULOS: Modulo[] = [
   {
     id: "j2",
     curto: "MPU6050",
-    rotulo: "MPU6050 · chassi",
     gpio: "GPIO21/22 (I²C) · J2",
+    rotulo: "Inclinação e vibração",
+    pinagem: "SDA GPIO21 · SCL GPIO22 · J2 pinos 3/4",
     pads: ["IO21", "IO22"],
     icone: Move3d,
     cor: "#a78bfa",
@@ -85,8 +98,9 @@ const MODULOS: Modulo[] = [
   {
     id: "j4",
     curto: "GPS",
-    rotulo: "GNSS NEO-M8N · posição",
     gpio: "UART GPIO32/27 · J4",
+    rotulo: "GPS · NMEA",
+    pinagem: "TX GPIO32 → RX do GPS · RX GPIO27 ← TX do GPS · J4",
     pads: ["IO32", "IO27"],
     icone: Satellite,
     cor: "#34d399",
@@ -96,8 +110,9 @@ const MODULOS: Modulo[] = [
   {
     id: "wifi",
     curto: "Wi-Fi",
-    rotulo: "Rádio Wi-Fi 2,4 GHz",
     gpio: "interno ao módulo",
+    rotulo: "Rádio Wi-Fi 2,4 GHz",
+    pinagem: "interno ao ESP32-MINI-1",
     pads: [],
     icone: Wifi,
     cor: "#22d3ee",
@@ -107,8 +122,9 @@ const MODULOS: Modulo[] = [
   {
     id: "j5",
     curto: "PRESSÃO",
-    rotulo: "SEN0257 · pressão 0–16 bar",
     gpio: "GPIO34 (ADC1) · J5",
+    rotulo: "Pressão · 0–16 bar",
+    pinagem: "GPIO34 (ADC1) após o divisor R11/R12 · J5 pino 3",
     pads: ["IO34"],
     icone: Gauge,
     cor: "#fbbf24",
@@ -118,8 +134,9 @@ const MODULOS: Modulo[] = [
   {
     id: "j7",
     curto: "CAN",
-    rotulo: "CAN J1939 · ECU do trator",
     gpio: "GPIO19/18 · U4 → J7",
+    rotulo: "CAN · ECU do trator",
+    pinagem: "TX GPIO19 · RX GPIO18 · U4 SN65HVD230 → J7",
     pads: ["IO19", "IO18"],
     icone: Cable,
     cor: "#f472b6",
@@ -128,17 +145,47 @@ const MODULOS: Modulo[] = [
   },
 ];
 
-const BUZZER = { gpio: "GPIO25 · Q1", pad: "IO25", y: 240 };
+const BUZZER = {
+  gpio: "GPIO25 · Q1",
+  pinagem: "GPIO25 · transistor Q1 2N2222A",
+  pad: "IO25",
+  y: 240,
+};
 
 const PADS_ESQ = ["3V3", "GND", "IO4", "IO23", "IO21", "IO22", "IO32", "IO27"];
 const PADS_DIR = ["5V", "GND", "IO34", "IO19", "IO18", "IO25", "IO13", "IO14", "IO26", "IO33"];
 
-/** Os quatro LEDs de diagnóstico da PCB (LED2–LED5, vermelhos 0805 na BOM). */
-const LEDS = [
-  { rotulo: "SIS", gpio: "IO13" },
-  { rotulo: "SEN", gpio: "IO14" },
-  { rotulo: "COM", gpio: "IO26" },
-  { rotulo: "ALR", gpio: "IO33" },
+/** LED2 a LED5 da PCB, vermelhos 0805 na BOM. */
+const LEDS: Array<{
+  chave: keyof SaudePlaca["leds"];
+  rotulo: string;
+  pino: string;
+  papel: string;
+}> = [
+  {
+    chave: "sistema",
+    rotulo: "SIS",
+    pino: "LED2 · GPIO13",
+    papel: "pisca 1 s enquanto o firmware roda",
+  },
+  {
+    chave: "sensor",
+    rotulo: "SEN",
+    pino: "LED3 · GPIO14",
+    papel: "aceso; em alarme repete o código de bipes",
+  },
+  {
+    chave: "comunicacao",
+    rotulo: "COM",
+    pino: "LED4 · GPIO26",
+    papel: "aceso com envio confirmado · pulso duplo sem confirmação · rápido sem Wi-Fi",
+  },
+  {
+    chave: "alerta",
+    rotulo: "ALR",
+    pino: "LED5 · GPIO33",
+    papel: "pisca 1 s em atenção · rápido em crítico",
+  },
 ];
 
 const COR_LUZ: Record<Luz, string> = {
@@ -171,15 +218,75 @@ function posicaoPad(indice: number, esquerda: boolean): { x: number; y: number }
 /** Pino de destino de um fio. Só os IOs, que têm nome único nas duas colunas. */
 function padXY(nome: string): { x: number; y: number } | null {
   const e = PADS_ESQ.indexOf(nome);
-  if (e >= 0) return { x: PLACA.x + 8, y: Y_PADS + (e * ALTURA_PADS) / (PADS_ESQ.length - 1) };
+  if (e >= 0) return posicaoPad(e, true);
   const d = PADS_DIR.indexOf(nome);
-  if (d >= 0) {
-    return { x: PLACA.x + PLACA.l - 8, y: Y_PADS + (d * ALTURA_PADS) / (PADS_DIR.length - 1) };
-  }
-  return null;
+  return d >= 0 ? posicaoPad(d, false) : null;
 }
 
-/** Pisca o elemento SVG no ritmo da gravidade: vermelho rápido, amarelo devagar. */
+/* ------------------------------------------------------------------ */
+/* Ritmos                                                              */
+/* ------------------------------------------------------------------ */
+
+/**
+ * Animação discreta no ritmo exato do firmware: liga e desliga, sem fade, como
+ * um `digitalWrite`. Sem contato com a placa não há ritmo a mostrar.
+ */
+function Ritmo({ ritmo, bipes, vivo }: { ritmo: RitmoLed; bipes: number; vivo: boolean }) {
+  if (!vivo) return null;
+  switch (ritmo) {
+    case "pisca_1s":
+      return (
+        <animate
+          attributeName="opacity"
+          calcMode="discrete"
+          values="1;0"
+          keyTimes="0;0.5"
+          dur="1s"
+          repeatCount="indefinite"
+        />
+      );
+    case "pisca_300ms":
+      return (
+        <animate
+          attributeName="opacity"
+          calcMode="discrete"
+          values="1;0"
+          keyTimes="0;0.5"
+          dur="0.3s"
+          repeatCount="indefinite"
+        />
+      );
+    case "pulso_duplo":
+      // doublePulse (alerts.cpp): 120 ms aceso, 180 ms apagado, 120 ms aceso, em 1,6 s.
+      return (
+        <animate
+          attributeName="opacity"
+          calcMode="discrete"
+          values="1;0;1;0"
+          keyTimes="0;0.075;0.1875;0.2625"
+          dur="1.6s"
+          repeatCount="indefinite"
+        />
+      );
+    case "codigo": {
+      const q = quadrosDoCodigo(bipes);
+      return q ? (
+        <animate
+          attributeName="opacity"
+          calcMode="discrete"
+          values={q.values}
+          keyTimes={q.keyTimes}
+          dur="6s"
+          repeatCount="indefinite"
+        />
+      ) : null;
+    }
+    default:
+      return null;
+  }
+}
+
+/** Pisca o contorno e a luz do módulo pela gravidade: vermelho rápido, amarelo devagar. */
 function Piscar({ luz, ativo }: { luz: Luz; ativo: boolean }) {
   if (!ativo) return null;
   return (
@@ -192,44 +299,59 @@ function Piscar({ luz, ativo }: { luz: Luz; ativo: boolean }) {
   );
 }
 
-/** Anéis que saem de um ponto, como o buzzer da placa quando toca. */
-function Aneis({ cx, cy, raio, cor }: { cx: number; cy: number; raio: number; cor: string }) {
+/** Anéis de som. Com o código de bipes, aparecem só nos pulsos, como o buzzer. */
+function Som({ cx, cy, raio, bipes }: { cx: number; cy: number; raio: number; bipes: number }) {
+  const aneis = [1, 2, 3].map((i) => (
+    <circle
+      key={i}
+      cx={cx}
+      cy={cy}
+      r={raio}
+      fill="none"
+      stroke={COR_LUZ.vermelho}
+      strokeWidth={1.4}
+      opacity={0}
+    >
+      <animate
+        attributeName="opacity"
+        values="0.9;0"
+        dur="0.33s"
+        begin={`${i * 0.06}s`}
+        repeatCount="indefinite"
+      />
+      <animate
+        attributeName="r"
+        values={`${raio + i * 2};${raio + 8 + i * 5}`}
+        dur="0.33s"
+        begin={`${i * 0.06}s`}
+        repeatCount="indefinite"
+      />
+    </circle>
+  ));
+  const q = quadrosDoCodigo(bipes);
+  if (!q) return <>{aneis}</>;
   return (
-    <>
-      {[1, 2, 3].map((i) => (
-        <circle
-          key={i}
-          cx={cx}
-          cy={cy}
-          r={raio}
-          fill="none"
-          stroke={cor}
-          strokeWidth={1.4}
-          opacity={0}
-        >
-          <animate
-            attributeName="opacity"
-            values="0.85;0"
-            dur="1s"
-            begin={`${i * 0.22}s`}
-            repeatCount="indefinite"
-          />
-          <animate
-            attributeName="r"
-            values={`${raio + i * 2};${raio + 9 + i * 6}`}
-            dur="1s"
-            begin={`${i * 0.22}s`}
-            repeatCount="indefinite"
-          />
-        </circle>
-      ))}
-    </>
+    <g>
+      <animate
+        attributeName="opacity"
+        calcMode="discrete"
+        values={q.values}
+        keyTimes={q.keyTimes}
+        dur="6s"
+        repeatCount="indefinite"
+      />
+      {aneis}
+    </g>
   );
 }
 
+/* ------------------------------------------------------------------ */
+/* Desenho                                                             */
+/* ------------------------------------------------------------------ */
+
 function Desenho({ placa, vivo }: { placa: SaudePlaca; vivo: boolean }) {
   const porId = new Map(placa.componentes.map((c) => [c.id, c]));
-  const { buzzer } = placa;
+  const { buzzer, leds } = placa;
   const problemas = placa.componentes.filter((c) => c.luz === "vermelho").map((c) => c.id);
 
   return (
@@ -327,7 +449,7 @@ function Desenho({ placa, vivo }: { placa: SaudePlaca; vivo: boolean }) {
                 <Piscar luz={c.luz} ativo={vivo && c.piscando} />
               </rect>
               {vivo && c.apitando && (
-                <Aneis cx={x + 15} cy={m.y + 16} raio={6} cor={COR_LUZ.vermelho} />
+                <Som cx={x + 15} cy={m.y + 16} raio={6} bipes={buzzer.bipes} />
               )}
               <circle cx={x + 15} cy={m.y + 16} r={5.5} fill={cor}>
                 <Piscar luz={c.luz} ativo={vivo && c.piscando} />
@@ -356,7 +478,7 @@ function Desenho({ placa, vivo }: { placa: SaudePlaca; vivo: boolean }) {
           />
           <circle cx={20} cy={24} r={11} fill="#1b1f24" stroke="#39424b" />
           <circle cx={20} cy={24} r={3} fill="#0b0e11" />
-          {vivo && buzzer.apitando && <Aneis cx={20} cy={24} raio={11} cor={COR_LUZ.vermelho} />}
+          {vivo && buzzer.apitando && <Som cx={20} cy={24} raio={11} bipes={buzzer.bipes} />}
           <text x={38} y={22} fontSize={10.5} fill="#dbe6f0" fontWeight="600">
             BUZZER{buzzer.apitando && buzzer.bipes > 0 ? ` ${buzzer.bipes}×` : ""}
           </text>
@@ -407,7 +529,7 @@ function Desenho({ placa, vivo }: { placa: SaudePlaca; vivo: boolean }) {
         <path
           d={`M ${PLACA.x + 24} ${PLACA.y + 12} h 9 v -5 h 9 v 5 h 9 v -5 h 9 v 5 h 9`}
           fill="none"
-          stroke={porId.get("wifi")?.luz === "vermelho" ? "#3f4b57" : "#d8b34a"}
+          stroke={porId.get("wifi")?.leitura.startsWith("sem Wi-Fi") ? "#3f4b57" : "#d8b34a"}
           strokeWidth={2}
         />
         <path
@@ -422,9 +544,8 @@ function Desenho({ placa, vivo }: { placa: SaudePlaca; vivo: boolean }) {
         {/* pinos usados, em ordem esquemática */}
         {[PADS_ESQ, PADS_DIR].map((coluna, ic) =>
           coluna.map((nome, indice) => {
-            const p = posicaoPad(indice, ic === 0);
-
             const esq = ic === 0;
+            const p = posicaoPad(indice, esq);
             return (
               <g key={`${ic}-${nome}`}>
                 <rect x={p.x - 4} y={p.y - 4} width={8} height={8} rx={1} fill="#1a1d1f" />
@@ -444,34 +565,27 @@ function Desenho({ placa, vivo }: { placa: SaudePlaca; vivo: boolean }) {
           }),
         )}
 
-        {/* LEDs de diagnóstico da PCB, no ritmo que o firmware usa */}
+        {/* LEDs de diagnóstico da PCB, no ritmo do applyOutputs */}
         {LEDS.map((led, i) => {
-          const x = PLACA.x + 22 + i * 19;
-          const y = PLACA.y + 96;
-          const aceso =
-            led.rotulo === "SIS" || led.rotulo === "COM"
-              ? vivo
-              : led.rotulo === "SEN"
-                ? true
-                : buzzer.nivel !== "normal";
-          const pisca =
-            vivo &&
-            (led.rotulo === "SIS" ||
-              (led.rotulo === "SEN" && buzzer.apitando) ||
-              (led.rotulo === "ALR" && buzzer.nivel !== "normal"));
+          const ritmo = leds[led.chave];
+          const aceso = vivo && ritmo !== "apagado";
           return (
-            <g key={led.rotulo}>
-              <circle cx={x} cy={y} r={3.2} fill={aceso ? "#ef4444" : "#3b1618"}>
-                {pisca && (
-                  <animate
-                    attributeName="opacity"
-                    values="1;0.15;1"
-                    dur={led.rotulo === "ALR" && buzzer.nivel === "critico" ? "0.3s" : "1s"}
-                    repeatCount="indefinite"
-                  />
-                )}
+            <g key={led.chave}>
+              <circle
+                cx={PLACA.x + 22 + i * 19}
+                cy={PLACA.y + 96}
+                r={3.2}
+                fill={aceso ? "#ef4444" : "#3b1618"}
+              >
+                {aceso && <Ritmo ritmo={ritmo} bipes={buzzer.bipes} vivo={vivo} />}
               </circle>
-              <text x={x} y={y + 10} textAnchor="middle" fontSize={5} fill="#8fb8a4">
+              <text
+                x={PLACA.x + 22 + i * 19}
+                y={PLACA.y + 106}
+                textAnchor="middle"
+                fontSize={5}
+                fill="#8fb8a4"
+              >
                 {led.rotulo}
               </text>
             </g>
@@ -483,7 +597,7 @@ function Desenho({ placa, vivo }: { placa: SaudePlaca; vivo: boolean }) {
 }
 
 /* ------------------------------------------------------------------ */
-/* Painel                                                              */
+/* Lista                                                               */
 /* ------------------------------------------------------------------ */
 
 const CLASSE_PONTO: Record<Luz, string> = {
@@ -498,6 +612,15 @@ const CLASSE_LEITURA: Record<Luz, string> = {
   amarelo: "text-risco-moderado",
   vermelho: "text-risco-critico",
   cinza: "text-muted-foreground",
+};
+
+const TEXTO_RITMO: Record<RitmoLed, string> = {
+  apagado: "apagado",
+  aceso: "aceso",
+  pisca_1s: "piscando a cada 1 s",
+  pisca_300ms: "piscando rápido",
+  pulso_duplo: "pulso duplo",
+  codigo: "repetindo o código",
 };
 
 function Linha({ modulo, c, vivo }: { modulo: Modulo; c: ComponentePlaca; vivo: boolean }) {
@@ -526,12 +649,20 @@ function Linha({ modulo, c, vivo }: { modulo: Modulo; c: ComponentePlaca; vivo: 
         />
       </span>
       <div className="min-w-0 flex-1">
-        <p className="truncate text-[11px] font-medium">{modulo.rotulo}</p>
-        <p className="numero text-[10px] text-muted-foreground">{modulo.gpio}</p>
+        {/* Título e leitura quebram de linha em tela estreita, em vez de estourar a coluna. */}
+        <div className="flex flex-wrap items-baseline justify-between gap-x-2">
+          <p className="text-[11px] font-medium">
+            {modulo.rotulo}
+            {c.apitando && <span className="ml-1 text-risco-critico">· apitando</span>}
+          </p>
+          <span className={`numero text-xs ${CLASSE_LEITURA[c.luz]}`}>{c.leitura}</span>
+        </div>
+        <p className="numero break-words text-[10px] text-muted-foreground">
+          {[c.sensor, modulo.pinagem].filter(Boolean).join(" · ")}
+        </p>
         {c.placa.motivo && (
           <p className="mt-0.5 text-[10px] leading-snug">
             <span className="font-semibold">placa:</span> {c.placa.motivo}
-            {c.apitando ? " · apitando" : ""}
           </p>
         )}
         {plataformaRelevante && (
@@ -539,26 +670,33 @@ function Linha({ modulo, c, vivo }: { modulo: Modulo; c: ComponentePlaca; vivo: 
             <span className="font-semibold">plataforma:</span> {c.plataforma?.motivo}
           </p>
         )}
+        {c.detalhe && (
+          <p className="numero mt-0.5 break-words text-[10px] text-muted-foreground">{c.detalhe}</p>
+        )}
       </div>
-      <span className={`numero shrink-0 text-right text-xs ${CLASSE_LEITURA[c.luz]}`}>
-        {c.leitura}
-      </span>
     </div>
   );
 }
+
+/* ------------------------------------------------------------------ */
+/* Painel                                                              */
+/* ------------------------------------------------------------------ */
 
 export function PainelPlacaFisica({
   placa,
   online,
   firmware,
   ultimoContato,
+  medidoEm,
 }: {
   placa: SaudePlaca;
   online: boolean;
   firmware: string;
   ultimoContato: string;
+  /** Quando a placa mediu. Com a fila da RC2, pode estar bem antes do recebimento. */
+  medidoEm: string;
 }) {
-  const { buzzer } = placa;
+  const { buzzer, leds } = placa;
   const comProblema = placa.componentes.some((c) => c.luz === "vermelho");
   const selo = !online
     ? { classe: "selo-neutro", texto: "sem contato" }
@@ -570,20 +708,20 @@ export function PainelPlacaFisica({
 
   return (
     <div className="rounded-lg border border-linha bg-painel">
-      <div className="flex items-center justify-between gap-2 border-b border-linha px-3 py-2">
-        <span className="flex min-w-0 items-center gap-1.5 text-xs font-semibold">
-          <Cpu className="size-3.5 shrink-0 text-primary" aria-hidden />
-          <span className="truncate">SAM-001.3 · REV11</span>
-          {firmware && (
-            <span className="numero truncate font-normal text-muted-foreground">{firmware}</span>
-          )}
-        </span>
-        <span
-          className={`selo ${selo.classe}`}
-          title={online ? undefined : `último pacote ${tempoRelativo(ultimoContato)}`}
-        >
-          {selo.texto}
-        </span>
+      <div className="border-b border-linha px-3 py-2">
+        <div className="flex items-center justify-between gap-2">
+          <span className="flex min-w-0 items-center gap-1.5 text-xs font-semibold">
+            <Cpu className="size-3.5 shrink-0 text-primary" aria-hidden />
+            <span className="truncate">SAM-001.3 · REV11</span>
+            {firmware && (
+              <span className="numero truncate font-normal text-muted-foreground">{firmware}</span>
+            )}
+          </span>
+          <span className={`selo ${selo.classe}`}>{selo.texto}</span>
+        </div>
+        <p className="mt-0.5 text-[10px] text-muted-foreground">
+          medido {tempoRelativo(medidoEm)} · recebido {tempoRelativo(ultimoContato)}
+        </p>
       </div>
 
       <div className="border-b border-linha bg-[#0b1118] px-2 py-2">
@@ -595,6 +733,7 @@ export function PainelPlacaFisica({
           const c = placa.componentes.find((x) => x.id === m.id);
           return c ? <Linha key={m.id} modulo={m} c={c} vivo={online} /> : null;
         })}
+
         <div
           className={`flex items-start gap-2.5 px-3 py-2 ${buzzer.apitando ? "bg-risco-critico-fraco/40" : ""}`}
         >
@@ -609,29 +748,64 @@ export function PainelPlacaFisica({
             )}
           </span>
           <div className="min-w-0 flex-1">
-            <p className="truncate text-[11px] font-medium">Buzzer · alarme da placa</p>
-            <p className="numero text-[10px] text-muted-foreground">
-              {BUZZER.gpio}
+            <div className="flex flex-wrap items-baseline justify-between gap-x-2">
+              <p className="text-[11px] font-medium">Buzzer · alarme da placa</p>
+              <span
+                className={`numero text-xs ${buzzer.apitando ? "text-risco-critico" : "text-muted-foreground"}`}
+              >
+                {buzzer.explicacao}
+              </span>
+            </div>
+            <p className="numero break-words text-[10px] text-muted-foreground">
+              {BUZZER.pinagem}
               {buzzer.codigo && buzzer.codigo !== "NONE" ? ` · ${buzzer.codigo}` : ""}
             </p>
+            {buzzer.observacao && (
+              <p className="mt-0.5 text-[10px] leading-snug">{buzzer.observacao}</p>
+            )}
           </div>
-          <span
-            className={`numero shrink-0 text-right text-xs ${buzzer.apitando ? "text-risco-critico" : "text-muted-foreground"}`}
-          >
-            {buzzer.explicacao}
-          </span>
+        </div>
+
+        <div className="px-3 py-2">
+          <p className="mb-1 text-[10px] font-semibold uppercase tracking-wide text-muted-foreground">
+            LEDs da placa
+          </p>
+          <ul className="grid gap-x-3 gap-y-1 sm:grid-cols-2">
+            {LEDS.map((led) => (
+              <li key={led.chave} className="min-w-0 text-[10px] leading-snug">
+                <span className="font-semibold">{led.rotulo}</span>{" "}
+                <span className="numero text-muted-foreground">{led.pino}</span>
+                <span className="block">
+                  {online ? TEXTO_RITMO[leds[led.chave]] : "sem contato"}
+                  <span className="text-muted-foreground"> — {led.papel}</span>
+                </span>
+              </li>
+            ))}
+          </ul>
         </div>
       </div>
 
       <p className="border-t border-linha px-3 py-2 text-[10px] leading-snug text-muted-foreground">
-        <strong>Vermelho piscando</strong>: falha na placa ou risco alto/crítico ·{" "}
+        <strong>Vermelho piscando</strong>: falha confirmada pela placa ou risco alto/crítico ·{" "}
         <strong>amarelo piscando</strong>: a placa pede atenção · <strong>amarelo fixo</strong>:
-        aguardando ou risco moderado · <strong>cinza</strong>: sem leitura. &quot;placa&quot; é o
-        julgamento do firmware; &quot;plataforma&quot;, o do modelo de risco.
+        aguardando, leitura inválida ainda não confirmada ou risco moderado · <strong>cinza</strong>
+        : sem leitura. &quot;placa&quot; é o julgamento do firmware; &quot;plataforma&quot;, o do
+        modelo de risco.
         {placa.fonte === "colunas" &&
           " Este firmware não informa o alarme por sensor: as luzes usam só o que foi gravado nas colunas."}{" "}
         Pinos em ordem esquemática.
       </p>
+
+      {placa.pacote && (
+        <details className="border-t border-linha px-3 py-2">
+          <summary className="cursor-pointer text-[10px] font-semibold uppercase tracking-wide text-muted-foreground">
+            Pacote bruto do último envio
+          </summary>
+          <pre className="numero mt-2 max-h-64 overflow-auto whitespace-pre text-[10px] leading-relaxed">
+            {JSON.stringify(placa.pacote, null, 2)}
+          </pre>
+        </details>
+      )}
     </div>
   );
 }

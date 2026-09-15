@@ -299,6 +299,7 @@ function Detalhe() {
             online={est.online}
             firmware={disp?.firmware ?? est.telemetria.firmware}
             ultimoContato={est.ultimoContato}
+            medidoEm={est.telemetria.timestamp}
           />
         </div>
       </div>

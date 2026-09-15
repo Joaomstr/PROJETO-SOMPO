@@ -3,21 +3,23 @@
  *
  * POR QUE ISTO EXISTE
  * O alerta dizia "risco crítico · Pressão do óleo" e ninguém sabia se o
- * problema era o sensor, a placa ou a máquina. A REV11 já manda em todo pacote
- * o que responde isso: o código do alarme que o buzzer está tocando
- * (`alert.code`, `alert.pulse_code`), a máscara de sensores em falha e um
- * booleano de saúde por conector. Este módulo traduz isso numa luz por
- * componente.
+ * problema era o sensor, a placa ou a máquina. A REV11 manda em todo pacote o
+ * que responde isso: o código do alarme que o buzzer toca, a máscara de sensores
+ * com falha confirmada e a validade de cada leitura. Este módulo traduz isso numa
+ * luz por componente e no ritmo dos LEDs da própria placa.
+ *
+ * ESPELHO DO FIRMWARE, NÃO INTERPRETAÇÃO
+ * Cada regra aqui tem par no firmware REV11 RC2, e o comentário diz onde. Quando
+ * a placa e a tela discordam, a tela está errada. Foi comparando as duas, em
+ * 15/09/2026, que apareceram o limite de falha do J5 (0,30 V na REV11, não os
+ * 0,25 V da REV J) e o RSSI 0 que a placa manda quando está sem Wi-Fi.
  *
  * DUAS FONTES, SEPARADAS DE PROPÓSITO
- * - a PLACA: o que o firmware julga e toca no buzzer, com limiares locais e de
- *   bancada (a REV11 apita pelo motor a 24 °C);
- * - a PLATAFORMA: o risco que o modelo do servidor atribui à leitura daquele
- *   sensor.
- * Elas discordam com frequência, e as duas importam. O alarme de pressão da
- * placa vem desligado no firmware: o J5 pode estar em risco crítico para a
- * plataforma com o buzzer mudo. Juntar as duas numa luz sem dizer de onde veio
- * esconderia exatamente essa diferença.
+ * - a PLACA: o que o firmware julga e sinaliza, com limiares locais e de bancada
+ *   (a REV11 apita pelo motor a 24 °C);
+ * - a PLATAFORMA: o risco que o modelo do servidor atribui à leitura.
+ * O alarme de pressão da placa vem desligado: o J5 pode estar em risco crítico
+ * para a plataforma com o buzzer mudo. Uma luz só esconderia essa diferença.
  *
  * Dado ausente vira "sem leitura", nunca zero: 0 bar é emergência, não silêncio.
  */
@@ -29,13 +31,25 @@ export type IdComponente = "j1" | "j2" | "j3" | "j4" | "j5" | "j7" | "wifi";
 
 export type Luz = "verde" | "amarelo" | "vermelho" | "cinza";
 
-/** O que a própria placa diz do componente. */
-export type EstadoNaPlaca = "ok" | "atencao" | "critico" | "falha" | "aguardando" | "sem_dado";
+/**
+ * O que a própria placa diz do componente.
+ * `confirmando`: a leitura veio inválida, mas o firmware só declara falha depois
+ * de 3 s seguidos — até lá a placa não acusa nada, e a tela também não.
+ */
+export type EstadoNaPlaca =
+  "ok" | "atencao" | "critico" | "falha" | "confirmando" | "aguardando" | "sem_dado";
+
+/** Ritmo de um LED da PCB, igual ao `applyOutputs` do alerts.cpp. */
+export type RitmoLed = "apagado" | "aceso" | "pisca_1s" | "pisca_300ms" | "pulso_duplo" | "codigo";
 
 export interface ComponentePlaca {
   id: IdComponente;
+  /** Como o firmware declara o sensor no pacote (`motor.sensor`, `can.protocol`…). */
+  sensor: string | null;
   /** Leitura pronta para exibir. "sem leitura" quando não há — nunca um zero inventado. */
   leitura: string;
+  /** Diagnóstico cru que a placa manda: contadores, tensão no pino, erros de barramento. */
+  detalhe: string | null;
   luz: Luz;
   piscando: boolean;
   /** É por este componente que o buzzer está tocando agora. */
@@ -47,19 +61,24 @@ export interface ComponentePlaca {
 
 export interface SaudePlaca {
   /**
-   * "pacote": REV11, com alarme e saúde por conector.
+   * "pacote": REV11, com alarme, máscara de falhas e rede.
    * "colunas": firmware anterior; sabe só o que foi para as colunas do banco.
    */
   fonte: "pacote" | "colunas";
   buzzer: {
     apitando: boolean;
-    /** Bipes por ciclo — o código do firmware: 1 J3, 2 J1, 3 J2, 4 J5, 5 J4, 6 vários. */
+    /** Bipes por ciclo de 6 s — o código do firmware: 1 J3, 2 J1, 3 J2, 4 J5, 5 J4, 6 vários. */
     bipes: number;
     nivel: "normal" | "atencao" | "critico";
     codigo: string | null;
     explicacao: string;
+    observacao: string | null;
   };
+  /** LED2 a LED5 da PCB, no ritmo em que o firmware os acende. */
+  leds: { sistema: RitmoLed; sensor: RitmoLed; comunicacao: RitmoLed; alerta: RitmoLed };
   componentes: ComponentePlaca[];
+  /** O pacote REV11 como a placa mandou, para conferir a tela contra ele. */
+  pacote: Record<string, unknown> | null;
 }
 
 export type LinhaPlaca = Pick<
@@ -94,21 +113,34 @@ export const NOME_COMPONENTE: Record<IdComponente, string> = {
   wifi: "Wi-Fi",
 };
 
-/** Tamanho da fila de envio da placa (`API_QUEUE_SIZE` no config.h da REV11). */
+/* ------------------------------------------------------------------ */
+/* Constantes espelhadas do firmware REV11 RC2                         */
+/* ------------------------------------------------------------------ */
+
+/** `API_QUEUE_SIZE` (config.h). */
 const FILA_DA_PLACA = 30;
 
-/**
- * Faixa em que o servidor converte a tensão do SEN0257 em bar: 0,5–4,5 V com a
- * folga de 2% de `pressaoEmBar` (rev-j.ts). O firmware só acusa falha abaixo de
- * 0,25 V, então entre os dois a placa diz "ok" e não existe bar.
- */
-const CURVA_SEN0257 = { min: 0.42, max: 4.58 };
+/** `pressureVoltageValid` (sam_math.h): 0,5–4,5 V com 0,20 V de folga. */
+const FAIXA_FIRMWARE_SEN0257 = { min: 0.3, max: 4.7 };
 
-const ROTULO_FAIXA: Record<FaixaRisco, string> = {
-  baixo: "baixo",
-  moderado: "moderado",
-  alto: "alto",
-  critico: "crítico",
+/**
+ * Faixa em que o SERVIDOR converte em bar: 0,5–4,5 V com 2% de folga em
+ * `pressaoEmBar` (rev-j.ts). Entre esta faixa e a do firmware, a placa diz "ok"
+ * e não existe bar — e a placa satura em 0 bar, que o servidor não repete.
+ */
+const CURVA_SERVIDOR_SEN0257 = { min: 0.42, max: 4.58 };
+
+/** `ALERT_CODE_CYCLE_MS`, `ALERT_PULSE_ON_MS` e `ALERT_PULSE_OFF_MS` (config.h). */
+export const CICLO_CODIGO_MS = 6000;
+export const PULSO_LIGADO_MS = 150;
+export const PULSO_DESLIGADO_MS = 180;
+
+/** Códigos negativos que a camada de rede da placa grava em `last_http_code`. */
+const CODIGO_HTTP_DA_PLACA: Record<number, string> = {
+  [-1001]: "sem CA raiz",
+  [-1002]: "falha ao abrir a conexão",
+  [-1]: "conexão recusada",
+  [-11]: "resposta não chegou no prazo",
 };
 
 /* ------------------------------------------------------------------ */
@@ -126,11 +158,31 @@ const fmt = (n: number, casas: number) =>
   n.toLocaleString("pt-BR", { minimumFractionDigits: casas, maximumFractionDigits: casas });
 const SEM_LEITURA = "sem leitura";
 
+/**
+ * Quadros de uma animação SVG discreta que repete o `codedPulse` do firmware:
+ * N pulsos de 150 ms separados por 180 ms, e silêncio até completar 6 s. É o
+ * ritmo do buzzer e do LED3 — na tela, igual ao que se ouve na bancada.
+ */
+export function quadrosDoCodigo(bipes: number): { keyTimes: string; values: string } | null {
+  if (!Number.isInteger(bipes) || bipes <= 0) return null;
+  const passo = PULSO_LIGADO_MS + PULSO_DESLIGADO_MS;
+  const tempos: number[] = [];
+  const valores: string[] = [];
+  for (let i = 0; i < bipes; i++) {
+    tempos.push(i * passo, i * passo + PULSO_LIGADO_MS);
+    valores.push("1", "0");
+  }
+  return {
+    keyTimes: tempos.map((t) => (t / CICLO_CODIGO_MS).toFixed(4)).join(";"),
+    values: valores.join(";"),
+  };
+}
+
 /* ------------------------------------------------------------------ */
-/* O que o buzzer está dizendo                                         */
+/* Alarme: código, bipes e máscara (alerts.cpp)                        */
 /* ------------------------------------------------------------------ */
 
-/** `alert.code` da REV11 → componente e o julgamento da placa (alerts.cpp, chooseAlert). */
+/** `alert.code` → componente e julgamento da placa (`chooseAlert`). */
 const COMPONENTE_DO_CODIGO: Record<
   string,
   { id: IdComponente; estado: EstadoNaPlaca; motivo: string }
@@ -140,19 +192,23 @@ const COMPONENTE_DO_CODIGO: Record<
     estado: "atencao",
     motivo: "acima do limiar de temperatura do firmware",
   },
-  MOTOR_TEMP_SENSOR_FAULT: { id: "j1", estado: "falha", motivo: "sensor sem leitura válida" },
   AMBIENT_TEMP_HIGH: { id: "j3", estado: "atencao", motivo: "ar acima do limiar do firmware" },
-  ENVIRONMENT_SENSOR_FAULT: { id: "j3", estado: "falha", motivo: "DHT22 sem leitura válida" },
-  EXCESSIVE_TILT: { id: "j2", estado: "critico", motivo: "inclinação acima do limiar do firmware" },
-  IMPACT_DETECTED: { id: "j2", estado: "critico", motivo: "impacto detectado pelo MPU6050" },
-  MOTION_SENSOR_FAULT: { id: "j2", estado: "falha", motivo: "MPU6050 sem leitura válida" },
-  PRESSURE_HIGH: { id: "j5", estado: "atencao", motivo: "pressão acima do limite do firmware" },
-  PRESSURE_SENSOR_FAULT: {
-    id: "j5",
-    estado: "falha",
-    motivo: "tensão fora da faixa elétrica do SEN0257",
+  EXCESSIVE_TILT: {
+    id: "j2",
+    estado: "critico",
+    motivo: "inclinação acima do limiar de tombamento do firmware",
   },
-  GPS_RECEIVER_FAULT: { id: "j4", estado: "falha", motivo: "receptor GNSS sem dados na UART" },
+  IMPACT_DETECTED: {
+    id: "j2",
+    estado: "critico",
+    motivo: "impacto detectado (alarme segura por 5 s)",
+  },
+  PRESSURE_HIGH: { id: "j5", estado: "atencao", motivo: "pressão acima do limite do firmware" },
+  MOTOR_TEMP_SENSOR_FAULT: { id: "j1", estado: "falha", motivo: "" },
+  ENVIRONMENT_SENSOR_FAULT: { id: "j3", estado: "falha", motivo: "" },
+  MOTION_SENSOR_FAULT: { id: "j2", estado: "falha", motivo: "" },
+  PRESSURE_SENSOR_FAULT: { id: "j5", estado: "falha", motivo: "" },
+  GPS_RECEIVER_FAULT: { id: "j4", estado: "falha", motivo: "" },
 };
 
 /** Bits de `alert.sensor_fault_mask` — o enum SensorFaultBit do telemetry.h. */
@@ -164,8 +220,20 @@ const BITS_DE_FALHA: ReadonlyArray<readonly [number, IdComponente]> = [
   [16, "j4"],
 ];
 
+/** Motivo de uma falha que a placa CONFIRMOU (bit na máscara). */
+const MOTIVO_FALHA_CONFIRMADA: Partial<Record<IdComponente, string>> = {
+  j1: "falha confirmada: sem leitura válida há mais de 3 s (fio, pull-up de 4,7 kΩ ou sensor)",
+  j3: "falha confirmada: DHT22 sem leitura válida há mais de 3 s",
+  j2: "falha confirmada: MPU6050 sem resposta no I²C (0x68/0x69) há mais de 3 s",
+  j5: "falha confirmada: tensão fora de 0,30–4,70 V há mais de 3 s (fio solto ou J5 sem 5 V)",
+  j4: "falha confirmada: nenhum caractere da UART há mais de 3 s",
+};
+
+const MOTIVO_CONFIRMANDO =
+  "leitura inválida neste pacote; a placa só acusa falha depois de 3 s seguidos (e nunca logo após ligar)";
+
 /* ------------------------------------------------------------------ */
-/* O que a plataforma julga                                            */
+/* Risco da plataforma                                                 */
 /* ------------------------------------------------------------------ */
 
 /**
@@ -184,27 +252,33 @@ const COMPONENTE_DO_FATOR: Partial<Record<Driver["feature"], IdComponente>> = {
   cargaMotorPct: "j7",
 };
 
+const ROTULO_FAIXA: Record<FaixaRisco, string> = {
+  baixo: "baixo",
+  moderado: "moderado",
+  alto: "alto",
+  critico: "crítico",
+};
+
 /**
  * O pior fator do componente, na mesma régua de faixa do score. Serve porque a
  * contribuição dos fatores mecânicos já é a severidade de 0 a 100 que a condição
- * justifica sozinha (ver DEFINICOES_MECANICAS em risco.ts).
+ * justifica sozinha (DEFINICOES_MECANICAS em risco.ts).
  */
 function riscoDoComponente(
   id: IdComponente,
   drivers: readonly Driver[],
   politicas: Politicas,
 ): ComponentePlaca["plataforma"] {
-  let pior: Driver | null = null;
+  let maior: Driver | null = null;
   for (const d of drivers) {
     if (d.direcao !== "agrava" || COMPONENTE_DO_FATOR[d.feature] !== id) continue;
-    if (!pior || d.contribuicao > pior.contribuicao) pior = d;
+    if (!maior || d.contribuicao > maior.contribuicao) maior = d;
   }
-  if (!pior) return null;
-  const faixa = faixaDe(pior.contribuicao, politicas);
-  return {
-    faixa,
-    motivo: `risco ${ROTULO_FAIXA[faixa]} · ${pior.rotulo} ${fmt(pior.valor, pior.unidade === "g" ? 2 : 1)}${pior.unidade === "°" ? "°" : ` ${pior.unidade}`}`,
-  };
+  if (!maior) return null;
+  const faixa = faixaDe(maior.contribuicao, politicas);
+  const valor = fmt(maior.valor, maior.unidade === "g" ? 2 : 1);
+  const unidade = maior.unidade === "°" ? "°" : ` ${maior.unidade}`;
+  return { faixa, motivo: `risco ${ROTULO_FAIXA[faixa]} · ${maior.rotulo} ${valor}${unidade}` };
 }
 
 /* ------------------------------------------------------------------ */
@@ -212,9 +286,10 @@ function riscoDoComponente(
 /* ------------------------------------------------------------------ */
 
 /**
- * Vermelho piscando: falha ou crítico na placa, ou risco alto/crítico na plataforma.
- * Amarelo piscando: a placa pede atenção. Amarelo fixo: aguardando (GPS sem fix,
- * CAN sem quadros) ou risco moderado. Cinza: nada a dizer sobre o componente.
+ * Vermelho piscando: falha confirmada ou crítico na placa, ou risco alto/crítico
+ * na plataforma. Amarelo piscando: a placa pede atenção. Amarelo fixo: aguardando
+ * (GPS sem fix, CAN sem quadros), leitura inválida ainda não confirmada, ou risco
+ * moderado. Cinza: nada a dizer sobre o componente.
  */
 export function decidirLuz(
   placa: EstadoNaPlaca,
@@ -224,17 +299,33 @@ export function decidirLuz(
     return { luz: "vermelho", piscando: true };
   }
   if (placa === "atencao") return { luz: "amarelo", piscando: true };
-  if (placa === "aguardando" || faixa === "moderado") return { luz: "amarelo", piscando: false };
+  if (placa === "confirmando" || placa === "aguardando" || faixa === "moderado") {
+    return { luz: "amarelo", piscando: false };
+  }
   if (placa === "sem_dado") return { luz: "cinza", piscando: false };
   return { luz: "verde", piscando: false };
 }
+
+const GRAVIDADE_NA_PLACA: Record<EstadoNaPlaca, number> = {
+  sem_dado: 0,
+  ok: 1,
+  aguardando: 2,
+  confirmando: 3,
+  atencao: 4,
+  falha: 5,
+  critico: 6,
+};
+const maisGrave = (a: EstadoNaPlaca, b: EstadoNaPlaca) =>
+  GRAVIDADE_NA_PLACA[a] >= GRAVIDADE_NA_PLACA[b] ? a : b;
 
 /* ------------------------------------------------------------------ */
 /* Diagnóstico                                                         */
 /* ------------------------------------------------------------------ */
 
 interface Rascunho {
+  sensor: string | null;
   leitura: string;
+  detalhe: string | null;
   estado: EstadoNaPlaca;
   motivo: string | null;
   /** A leitura existe? Sem ela, a plataforma não tem o que julgar do componente. */
@@ -248,58 +339,48 @@ export function diagnosticarPlaca(
 ): SaudePlaca {
   const pacote = obj(obj(linha.bruto)?.["rev11"]);
   return pacote
-    ? montar(rascunhosDoPacote(pacote, linha), buzzerDoPacote(pacote), "pacote", drivers, politicas)
-    : montar(rascunhosDasColunas(linha), buzzerDasColunas(linha), "colunas", drivers, politicas);
+    ? doPacote(pacote, linha, drivers, politicas)
+    : dasColunas(linha, drivers, politicas);
 }
 
-function montar(
+function montarComponentes(
   rascunhos: Record<IdComponente, Rascunho>,
-  buzzer: SaudePlaca["buzzer"] & {
-    culpados: IdComponente[];
-    estadoCulpado: EstadoNaPlaca | null;
-    motivoCulpado: string | null;
-  },
-  fonte: SaudePlaca["fonte"],
   drivers: readonly Driver[],
   politicas: Politicas,
-): SaudePlaca {
+  apitando: ReadonlySet<IdComponente>,
+): ComponentePlaca[] {
   const ids: IdComponente[] = ["j1", "j2", "j3", "j4", "j5", "j7", "wifi"];
-  const componentes = ids.map((id): ComponentePlaca => {
+  return ids.map((id): ComponentePlaca => {
     const r = rascunhos[id];
-    const culpado = buzzer.apitando && buzzer.culpados.includes(id);
-    // O alarme manda na placa: se o buzzer toca por este componente, esse é o
-    // julgamento dela, mesmo que a leitura isolada pareça normal.
-    const estado =
-      culpado && buzzer.estadoCulpado ? pior(r.estado, buzzer.estadoCulpado) : r.estado;
-    const motivo = culpado && buzzer.motivoCulpado ? buzzer.motivoCulpado : r.motivo;
     const plataforma = r.temLeitura ? riscoDoComponente(id, drivers, politicas) : null;
-    const { luz, piscando } = decidirLuz(estado, plataforma?.faixa ?? null);
+    const { luz, piscando } = decidirLuz(r.estado, plataforma?.faixa ?? null);
     return {
       id,
+      sensor: r.sensor,
       leitura: r.leitura,
+      detalhe: r.detalhe,
       luz,
       piscando,
-      apitando: culpado,
-      placa: { estado, motivo },
+      apitando: apitando.has(id),
+      placa: { estado: r.estado, motivo: r.motivo },
       plataforma,
     };
   });
-  const { apitando, bipes, nivel, codigo, explicacao } = buzzer;
-  return { fonte, buzzer: { apitando, bipes, nivel, codigo, explicacao }, componentes };
 }
 
-const GRAVIDADE_NA_PLACA: Record<EstadoNaPlaca, number> = {
-  sem_dado: 0,
-  ok: 1,
-  aguardando: 2,
-  atencao: 3,
-  falha: 4,
-  critico: 5,
-};
-const pior = (a: EstadoNaPlaca, b: EstadoNaPlaca) =>
-  GRAVIDADE_NA_PLACA[a] >= GRAVIDADE_NA_PLACA[b] ? a : b;
+/** Estado pela validade da leitura: inválida só vira falha quando a máscara confirmar. */
+function estadoDaLeitura(valida: boolean | null): EstadoNaPlaca {
+  if (valida === false) return "confirmando";
+  if (valida === true) return "ok";
+  return "sem_dado";
+}
 
-function buzzerDoPacote(pacote: Obj) {
+function doPacote(
+  pacote: Obj,
+  linha: LinhaPlaca,
+  drivers: readonly Driver[],
+  politicas: Politicas,
+): SaudePlaca {
   const alerta = obj(pacote["alert"]);
   const ativo = bool(alerta?.["active"]) === true;
   const codigo = texto(alerta?.["code"]);
@@ -307,69 +388,87 @@ function buzzerDoPacote(pacote: Obj) {
   const nivelBruto = texto(alerta?.["level"]);
   const nivel: SaudePlaca["buzzer"]["nivel"] =
     nivelBruto === "critical" ? "critico" : nivelBruto === "warning" ? "atencao" : "normal";
+  const mascara = num(alerta?.["sensor_fault_mask"]) ?? 0;
+  const confirmados = new Set(
+    BITS_DE_FALHA.filter(([bit]) => (mascara & bit) !== 0).map(([, id]) => id),
+  );
 
-  let culpados: IdComponente[] = [];
-  let estadoCulpado: EstadoNaPlaca | null = null;
-  let motivoCulpado: string | null = null;
-  if (ativo && codigo === "MULTIPLE_SENSOR_FAULT") {
-    const mascara = num(alerta?.["sensor_fault_mask"]) ?? 0;
-    culpados = BITS_DE_FALHA.filter(([bit]) => (mascara & bit) !== 0).map(([, id]) => id);
-    estadoCulpado = "falha";
-    motivoCulpado = "um dos sensores em falha ao mesmo tempo";
-  } else if (ativo && codigo) {
-    const c = COMPONENTE_DO_CODIGO[codigo];
-    if (c) {
-      culpados = [c.id];
-      estadoCulpado = c.estado;
-      motivoCulpado = c.motivo;
-    }
+  // Por quem o buzzer toca. Falha múltipla toca pelos bits da máscara; os demais
+  // códigos apontam um componente só. Uma falha confirmada escondida atrás de um
+  // alarme de maior prioridade (impacto, tombamento) aparece em vermelho, mas não
+  // "apitando": o LED3 e o buzzer da placa estão tocando outro código.
+  const apitando = new Set<IdComponente>();
+  const doCodigo = codigo ? COMPONENTE_DO_CODIGO[codigo] : undefined;
+  if (ativo && codigo === "MULTIPLE_SENSOR_FAULT") confirmados.forEach((id) => apitando.add(id));
+  else if (ativo && doCodigo) apitando.add(doCodigo.id);
+
+  const rascunhos = rascunhosDoPacote(pacote, linha);
+  for (const id of confirmados) {
+    const r = rascunhos[id];
+    r.estado = maisGrave(r.estado, "falha");
+    const confirmado = MOTIVO_FALHA_CONFIRMADA[id];
+    // No GPS a causa específica (nenhum byte x UART que parou) vale mais que o
+    // aviso genérico: as duas vão juntas.
+    r.motivo =
+      confirmado && id === "j4" && r.motivo
+        ? `${confirmado}: ${r.motivo}`
+        : (confirmado ?? r.motivo);
+  }
+  if (ativo && doCodigo && doCodigo.estado !== "falha") {
+    const r = rascunhos[doCodigo.id];
+    r.estado = maisGrave(r.estado, doCodigo.estado);
+    r.motivo = doCodigo.motivo;
   }
 
+  const nomes = [...apitando].map((id) => NOME_COMPONENTE[id]);
   const explicacao = !ativo
     ? "em silêncio"
-    : culpados.length > 1
-      ? `${bipes} bipes: ${culpados.map((id) => NOME_COMPONENTE[id]).join(", ")}`
-      : culpados.length === 1
-        ? `${bipes} ${bipes === 1 ? "bipe" : "bipes"}: ${NOME_COMPONENTE[culpados[0]!]}`
-        : `tocando (${codigo ?? "código não informado"})`;
+    : nomes.length
+      ? `${bipes} ${bipes === 1 ? "bipe" : "bipes"} a cada 6 s: ${nomes.join(", ")}`
+      : `tocando (${codigo ?? "código não informado"})`;
+
+  const rede = obj(pacote["network"]);
+  const plataformaRede = obj(rede?.["platform"]);
+  const localRede = obj(rede?.["local_api"]);
+  const destinoConfigurado =
+    bool(plataformaRede?.["configured"]) === true || bool(localRede?.["configured"]) === true;
+  const algumDestinoOk =
+    (bool(plataformaRede?.["configured"]) === true && bool(plataformaRede?.["last_ok"]) === true) ||
+    (bool(localRede?.["configured"]) === true && bool(localRede?.["last_ok"]) === true);
+  const wifi = bool(rede?.["wifi_connected"]);
 
   return {
-    apitando: ativo,
-    bipes,
-    nivel,
-    codigo,
-    explicacao,
-    culpados,
-    estadoCulpado,
-    motivoCulpado,
+    fonte: "pacote",
+    buzzer: {
+      apitando: ativo,
+      bipes,
+      nivel,
+      codigo,
+      explicacao,
+      // O guia da RC2: só com USB o barramento de 5 V fica sem alimentação, e o
+      // buzzer não soa mesmo com o firmware mandando tocar.
+      observacao: ativo
+        ? "o firmware está mandando tocar; o som só sai com 12–24 V no P1 (só USB não alimenta o buzzer)"
+        : null,
+    },
+    leds: {
+      sistema: "pisca_1s",
+      sensor: ativo ? "codigo" : "aceso",
+      comunicacao: !destinoConfigurado
+        ? "pisca_1s"
+        : wifi === false
+          ? "pisca_300ms"
+          : !algumDestinoOk
+            ? "pulso_duplo"
+            : "aceso",
+      alerta: nivel === "critico" ? "pisca_300ms" : nivel === "atencao" ? "pisca_1s" : "apagado",
+    },
+    componentes: montarComponentes(rascunhos, drivers, politicas, apitando),
+    pacote,
   };
-}
-
-function buzzerDasColunas(linha: LinhaPlaca) {
-  const ativo = linha.alerta_dispositivo === true;
-  return {
-    apitando: ativo,
-    bipes: 0,
-    nivel: (ativo ? "atencao" : "normal") as SaudePlaca["buzzer"]["nivel"],
-    codigo: null,
-    explicacao: ativo
-      ? "a placa acusa alerta, mas este firmware não diz por qual sensor"
-      : "em silêncio",
-    culpados: [] as IdComponente[],
-    estadoCulpado: null,
-    motivoCulpado: null,
-  };
-}
-
-/** Saúde do conector: `false` é falha; `null` é o firmware não ter dito. */
-function estadoPelaSaude(saudavel: boolean | null, valida: boolean | null): EstadoNaPlaca {
-  if (saudavel === false || valida === false) return "falha";
-  if (saudavel === true || valida === true) return "ok";
-  return "sem_dado";
 }
 
 function rascunhosDoPacote(pacote: Obj, linha: LinhaPlaca): Record<IdComponente, Rascunho> {
-  const saude = obj(pacote["health"]);
   const motor = obj(pacote["motor"]);
   const ambiente = obj(pacote["environment"]);
   const movimento = obj(pacote["motion"]);
@@ -377,216 +476,324 @@ function rascunhosDoPacote(pacote: Obj, linha: LinhaPlaca): Record<IdComponente,
   const local = obj(pacote["location"]);
   const can = obj(pacote["can"]);
   const rede = obj(pacote["network"]);
-  const plataforma = obj(rede?.["platform"]);
 
-  /* J1 */
+  /* ---- J1 · sensor 1-Wire (sensors.cpp, serviceOneWire) ---- */
   const tMotor = num(motor?.["temperature_c"]);
-  const eJ1 = estadoPelaSaude(bool(saude?.["j1_motor_temperature"]), bool(motor?.["valid"]));
+  const eJ1 = estadoDaLeitura(bool(motor?.["valid"]));
   const j1: Rascunho = {
+    sensor: texto(motor?.["sensor"]),
     leitura: tMotor !== null ? `${fmt(tMotor, 1)} °C` : SEM_LEITURA,
+    detalhe: null,
     estado: eJ1,
-    motivo: eJ1 === "falha" ? "sensor sem leitura válida (fio, pull-up ou sensor)" : null,
+    motivo: eJ1 === "confirmando" ? MOTIVO_CONFIRMANDO : null,
     temLeitura: tMotor !== null,
   };
 
-  /* J2 */
+  /* ---- J2 · MPU6050 (serviceMpu) ---- */
   const incl = num(movimento?.["tilt_deg"]);
   const vib = num(movimento?.["vibration_rms_g"]);
+  const pico = num(movimento?.["impact_peak_g"]);
+  const roll = num(movimento?.["roll_deg"]);
+  const pitch = num(movimento?.["pitch_deg"]);
   const impacto = bool(movimento?.["impact_detected"]) === true;
-  const eJ2 = estadoPelaSaude(bool(saude?.["j2_mpu6050"]), bool(movimento?.["valid"]));
+  const eJ2 = estadoDaLeitura(bool(movimento?.["valid"]));
   const j2: Rascunho = {
+    sensor: texto(movimento?.["sensor"]),
     leitura:
       incl !== null
         ? `${fmt(incl, 1)}° · ${vib !== null ? `${fmt(vib, 2)} g` : "vibração sem leitura"}${impacto ? " · impacto" : ""}`
         : SEM_LEITURA,
-    estado: impacto && eJ2 === "ok" ? "critico" : eJ2,
-    motivo:
-      eJ2 === "falha"
-        ? "MPU6050 sem leitura válida (I²C em J2)"
-        : impacto
-          ? "impacto detectado pelo MPU6050"
-          : null,
+    detalhe:
+      roll !== null && pitch !== null
+        ? `rolagem ${fmt(roll, 1)}° · arfagem ${fmt(pitch, 1)}°${pico !== null ? ` · pico ${fmt(pico, 2)} g` : ""} (zere com ZERO_IMU no serial)`
+        : null,
+    estado: eJ2,
+    motivo: eJ2 === "confirmando" ? MOTIVO_CONFIRMANDO : null,
     temLeitura: incl !== null,
   };
 
-  /* J3 */
+  /* ---- J3 · DHT22 (serviceDht) ---- */
   const tAr = num(ambiente?.["temperature_c"]);
   const umid = num(ambiente?.["humidity_pct"]);
-  const eJ3 = estadoPelaSaude(bool(saude?.["j3_environment"]), bool(ambiente?.["valid"]));
+  const eJ3 = estadoDaLeitura(bool(ambiente?.["valid"]));
   const j3: Rascunho = {
+    sensor: texto(ambiente?.["sensor"]),
     leitura:
       tAr !== null
         ? `${fmt(tAr, 1)} °C · ${umid !== null ? `${fmt(umid, 0)} %` : "umidade sem leitura"}`
         : SEM_LEITURA,
+    detalhe: null,
     estado: eJ3,
-    motivo: eJ3 === "falha" ? "DHT22 sem leitura válida" : null,
+    motivo: eJ3 === "confirmando" ? MOTIVO_CONFIRMANDO : null,
     temLeitura: tAr !== null,
   };
 
-  /* J4 */
+  /* ---- J4 · GPS NMEA (gps.cpp) ---- */
+  const diagGps = obj(local?.["diagnostics"]);
+  const caracteres = num(diagGps?.["chars_processed"]);
+  const falhasChecksum = num(diagGps?.["checksum_failed"]);
+  const sentencasComFix = num(diagGps?.["sentences_with_fix"]);
   const gpsLigado = bool(local?.["enabled"]);
-  const receptor = bool(saude?.["j4_gps_receiver"]) ?? bool(local?.["receiver_online"]);
-  const fix = bool(saude?.["j4_gps_fix"]) ?? bool(local?.["fix_valid"]);
+  const receptor = bool(local?.["receiver_online"]);
+  const fix = bool(local?.["fix_valid"]);
   const sat = num(local?.["satellites"]);
   const hdop = num(local?.["hdop"]);
+  const detalheGps =
+    caracteres !== null
+      ? `${fmt(caracteres, 0)} caracteres · ${fmt(falhasChecksum ?? 0, 0)} falhas de checksum · ${fmt(sentencasComFix ?? 0, 0)} sentenças com fix`
+      : null;
   let j4: Rascunho;
   if (gpsLigado === false) {
     j4 = {
+      sensor: texto(local?.["sensor"]),
       leitura: "desativado",
+      detalhe: null,
       estado: "sem_dado",
-      motivo: "GPS desligado no firmware",
+      motivo: "GPS desligado no firmware (GPS_ENABLED)",
       temLeitura: false,
     };
   } else if (receptor === false) {
+    // O guia da placa separa as causas pelos contadores da UART.
+    const causa =
+      caracteres === 0
+        ? "nenhum byte desde que ligou: TX/RX invertidos ou GPS sem alimentação"
+        : "a UART parou de receber há mais de 3 s";
     j4 = {
+      sensor: texto(local?.["sensor"]),
       leitura: "sem dados na UART",
-      estado: "falha",
-      motivo: "nenhum caractere do receptor: fio TX/RX, alimentação ou baud",
+      detalhe: detalheGps,
+      estado: "confirmando",
+      motivo: causa,
       temLeitura: false,
     };
   } else if (fix === true) {
     j4 = {
-      leitura: `${sat ?? "?"} sat${hdop !== null ? ` · HDOP ${fmt(hdop, 1)}` : ""}`,
+      sensor: texto(local?.["sensor"]),
+      leitura: `${sat !== null ? fmt(sat, 0) : "?"} sat${hdop !== null ? ` · HDOP ${fmt(hdop, 1)}` : ""}`,
+      detalhe: detalheGps,
       estado: "ok",
       motivo: null,
       temLeitura: true,
     };
   } else {
+    const baudSuspeito =
+      (falhasChecksum ?? 0) > 0 && (sentencasComFix ?? 0) === 0 && (caracteres ?? 0) > 0;
     j4 = {
+      sensor: texto(local?.["sensor"]),
       leitura: "sem fix",
+      detalhe: detalheGps,
       estado: "aguardando",
-      motivo: "receptor ligado, aguardando satélites — normal em ambiente fechado",
+      motivo: baudSuspeito
+        ? "bytes chegando com falhas de checksum e nenhum fix: confira o baud (SAM_GPS_BAUD)"
+        : "receptor falando, aguardando satélites — normal em ambiente fechado",
       temLeitura: false,
     };
   }
 
-  /* J5 */
+  /* ---- J5 · SEN0257 (servicePressure) ---- */
   const tensao = num(pressao?.["sensor_voltage_v"]) ?? linha.pressao_entrada_v;
+  const tensaoPino = num(pressao?.["adc_voltage_v"]);
+  const barPlaca = num(pressao?.["bar"]);
   const bar = linha.pressao_bar;
-  const eJ5 = estadoPelaSaude(bool(saude?.["j5_pressure"]), bool(pressao?.["valid"]));
-  // Sem esta distinção, tensão fora da curva aparecia como "sem calibração" e o
-  // painel culpava o cadastro, que estava certo.
-  const abaixoDaCurva = tensao !== null && tensao < CURVA_SEN0257.min;
-  const acimaDaCurva = tensao !== null && tensao > CURVA_SEN0257.max;
-  const foraDaCurva = bar === null && (abaixoDaCurva || acimaDaCurva);
+  const eJ5 = estadoDaLeitura(bool(pressao?.["valid"]));
+  const abaixo = bar === null && tensao !== null && tensao < CURVA_SERVIDOR_SEN0257.min;
+  const acima = bar === null && tensao !== null && tensao > CURVA_SERVIDOR_SEN0257.max;
+  // A razão que a placa aplicou, medida no próprio pacote: 0,455 é R11 de 12 kΩ,
+  // 0,500 é R11 de 10 kΩ. É a conferência do divisor sem abrir a placa.
+  const divisor = tensaoPino !== null && tensao !== null && tensao > 0 ? tensaoPino / tensao : null;
   const j5: Rascunho = {
+    sensor: texto(pressao?.["sensor"]),
     leitura:
       tensao === null
         ? SEM_LEITURA
         : bar !== null
           ? `${fmt(tensao, 2)} V → ${fmt(bar, 1)} bar`
-          : `${fmt(tensao, 2)} V · ${foraDaCurva ? "fora da curva" : "sem calibração"}`,
-    estado: eJ5 === "ok" && foraDaCurva ? "aguardando" : eJ5,
+          : `${fmt(tensao, 2)} V · ${abaixo || acima ? "fora da curva" : "sem calibração"}`,
+    detalhe:
+      tensaoPino !== null
+        ? `GPIO34: ${fmt(tensaoPino, 3)} V${divisor !== null ? ` · divisor ${fmt(divisor, 3)}` : ""}${barPlaca !== null ? ` · a placa calcula ${fmt(barPlaca, 1)} bar` : ""}`
+        : null,
+    estado: eJ5 === "ok" && (abaixo || acima) ? "aguardando" : eJ5,
     motivo:
-      eJ5 === "falha"
-        ? "tensão fora da faixa elétrica do SEN0257: fio solto ou J5 sem 5 V (só USB não alimenta o J5)"
-        : foraDaCurva && abaixoDaCurva
-          ? "abaixo do início da curva do SEN0257 (0,5 V = 0 bar), sem bar para converter: sensor sem pressão aplicada ou J5 sem 5 V"
-          : foraDaCurva
-            ? "acima do fim da curva do SEN0257 (4,5 V = 16 bar), sem bar para converter"
+      eJ5 === "confirmando"
+        ? `tensão fora de ${fmt(FAIXA_FIRMWARE_SEN0257.min, 2)}–${fmt(FAIXA_FIRMWARE_SEN0257.max, 2)} V: ${MOTIVO_CONFIRMANDO}`
+        : abaixo
+          ? "abaixo do início da curva (0,5 V = 0 bar): a placa aceita, mas o servidor não converte em bar — sensor sem pressão aplicada ou J5 sem 5 V"
+          : acima
+            ? "acima do fim da curva (4,5 V = 16 bar): a placa aceita, mas o servidor não converte em bar"
             : null,
     temLeitura: bar !== null,
   };
 
-  /* J7 */
-  const driverCan = bool(saude?.["can_driver"]) ?? bool(can?.["driver_ready"]);
-  const barramento = bool(saude?.["can_online"]) ?? bool(can?.["online"]);
+  /* ---- J7 · CAN J1939 (can_reader.cpp) ---- */
+  const diagCan = obj(can?.["diagnostics"]);
+  const driverCan = bool(can?.["driver_ready"]);
+  const barramento = bool(can?.["online"]);
+  const recuperando = bool(can?.["recovering"]) === true;
   const rpm = num(can?.["engine_rpm"]);
   const vel = num(can?.["vehicle_speed_kmh"]);
+  const horas = num(can?.["engine_hours"]);
+  const quadros = num(can?.["frames_received"]);
+  const errosBarramento = num(diagCan?.["bus_errors"]) ?? 0;
+  const busOff = num(diagCan?.["bus_off"]) ?? 0;
+  const protocolo = texto(can?.["protocol"]);
+  const taxa = num(can?.["bitrate_kbps"]);
+  const detalheCan =
+    quadros !== null
+      ? `${fmt(quadros, 0)} quadros${horas !== null ? ` · ${fmt(horas, 1)} h de motor` : ""}${errosBarramento ? ` · ${fmt(errosBarramento, 0)} erros de barramento` : ""}${busOff ? ` · ${fmt(busOff, 0)} bus-off` : ""}`
+      : null;
+  const sensorCan = protocolo
+    ? `${protocolo}${taxa !== null ? ` · ${fmt(taxa, 0)} kbit/s` : ""}`
+    : null;
   let j7: Rascunho;
   if (driverCan === false) {
     j7 = {
+      sensor: sensorCan,
       leitura: "transceptor parado",
+      detalhe: detalheCan,
       estado: "falha",
       motivo: "driver TWAI não iniciou (U4 SN65HVD230)",
       temLeitura: false,
     };
+  } else if (recuperando) {
+    j7 = {
+      sensor: sensorCan,
+      leitura: "bus-off",
+      detalhe: detalheCan,
+      estado: "falha",
+      motivo:
+        "o controlador parou por excesso de erros e está se recuperando: terminação de 120 Ω, CANH/CANL invertidos ou bitrate diferente",
+      temLeitura: false,
+    };
   } else if (barramento === false) {
     j7 = {
+      sensor: sensorCan,
       leitura: "sem quadros",
+      detalhe: detalheCan,
       estado: "aguardando",
-      motivo: "barramento sem tráfego: ECU desligada, CANH/CANL ou terminação",
+      motivo: "barramento sem tráfego há mais de 3 s: ECU desligada, CANH/CANL ou terminação",
       temLeitura: false,
     };
   } else if (barramento === true) {
     j7 = {
+      sensor: sensorCan,
       leitura:
         rpm !== null
           ? `${fmt(rpm, 0)} rpm${vel !== null ? ` · ${fmt(vel, 1)} km/h` : ""}`
           : "online · sem RPM",
+      detalhe: detalheCan,
       estado: "ok",
       motivo: null,
       temLeitura: rpm !== null,
     };
   } else {
-    j7 = { leitura: SEM_LEITURA, estado: "sem_dado", motivo: null, temLeitura: false };
+    j7 = {
+      sensor: sensorCan,
+      leitura: SEM_LEITURA,
+      detalhe: null,
+      estado: "sem_dado",
+      motivo: null,
+      temLeitura: false,
+    };
   }
 
-  /* Wi-Fi e fila */
-  const rssi = num(rede?.["wifi_rssi"]) ?? linha.rssi_wifi;
+  /* ---- Wi-Fi e fila (network.cpp) ---- */
+  const conectado = bool(rede?.["wifi_connected"]);
+  // A placa manda RSSI 0 quando está sem Wi-Fi. 0 dBm seria o sinal mais forte
+  // possível, então nesse caso não há sinal a mostrar.
+  const rssi = conectado === false ? null : (num(rede?.["wifi_rssi"]) ?? linha.rssi_wifi);
+  const plataforma = obj(rede?.["platform"]);
   const fila = num(plataforma?.["queued_packets"]);
+  const descartados = num(plataforma?.["dropped_packets"]);
+  const ultimoOk = bool(plataforma?.["last_ok"]);
+  const codigoHttp = num(plataforma?.["last_http_code"]);
   const filaTexto = fila !== null ? fmt(fila, 0) : null;
   const filaCheia = fila !== null && fila >= FILA_DA_PLACA - 5;
   const sinalFraco = rssi !== null && rssi <= -80;
+  const nomeCodigo = codigoHttp !== null ? CODIGO_HTTP_DA_PLACA[codigoHttp] : undefined;
   const wifi: Rascunho = {
-    leitura: `conectado${rssi !== null ? ` · ${fmt(rssi, 0)} dBm` : ""}${filaTexto !== null ? ` · fila ${filaTexto}` : ""}`,
-    estado: filaCheia || sinalFraco ? "atencao" : "ok",
-    motivo: filaCheia
-      ? `fila de envio da placa quase cheia (${filaTexto}/${FILA_DA_PLACA}): o dado chega atrasado e pacotes antigos são descartados`
-      : sinalFraco
-        ? "sinal Wi-Fi fraco"
+    sensor: null,
+    leitura:
+      conectado === false
+        ? "sem Wi-Fi ao medir"
+        : `conectado${rssi !== null ? ` · ${fmt(rssi, 0)} dBm` : ""}${filaTexto !== null ? ` · fila ${filaTexto}` : ""}`,
+    detalhe:
+      ultimoOk !== null || codigoHttp !== null
+        ? `último envio ${ultimoOk ? "confirmado" : "sem confirmação"}${codigoHttp !== null ? ` (HTTP ${codigoHttp}${nomeCodigo ? `: ${nomeCodigo}` : ""})` : ""}${descartados !== null ? ` · ${fmt(descartados, 0)} descartados desde que ligou` : ""}`
         : null,
+    estado: conectado === false || filaCheia || sinalFraco ? "atencao" : "ok",
+    motivo:
+      conectado === false
+        ? "a placa estava sem Wi-Fi quando mediu; este pacote chegou depois, pela fila"
+        : filaCheia
+          ? `fila de envio quase cheia (${filaTexto}/${FILA_DA_PLACA}): o dado chega atrasado e os mais antigos são descartados`
+          : sinalFraco
+            ? "sinal Wi-Fi fraco (≤ −80 dBm)"
+            : null,
     temLeitura: false,
   };
 
   return { j1, j2, j3, j4, j5, j7, wifi };
 }
 
-function rascunhosDasColunas(linha: LinhaPlaca): Record<IdComponente, Rascunho> {
-  const saudeColuna = (ok: boolean | null): EstadoNaPlaca =>
+/** Firmware anterior à REV11: só as colunas do banco, sem alarme por sensor. */
+function dasColunas(
+  linha: LinhaPlaca,
+  drivers: readonly Driver[],
+  politicas: Politicas,
+): SaudePlaca {
+  const saude = (ok: boolean | null): EstadoNaPlaca =>
     ok === false ? "falha" : ok === true ? "ok" : "sem_dado";
   const t = linha.temperatura_motor_c;
   const incl = linha.inclinacao_graus;
   const tAr = linha.temperatura_ambiente_c;
-  return {
+  const ativo = linha.alerta_dispositivo === true;
+  const vazio = { sensor: null, detalhe: null };
+  const rascunhos: Record<IdComponente, Rascunho> = {
     j1: {
+      ...vazio,
       leitura: t !== null ? `${fmt(t, 1)} °C` : SEM_LEITURA,
-      estado: saudeColuna(linha.ds18b20_ok),
+      estado: saude(linha.ds18b20_ok),
       motivo: linha.ds18b20_ok === false ? "DS18B20 sem leitura válida" : null,
       temLeitura: t !== null,
     },
     j2: {
+      ...vazio,
       leitura:
         incl !== null
           ? `${fmt(incl, 1)}°${linha.vibracao_g !== null ? ` · ${fmt(linha.vibracao_g, 2)} g` : ""}`
           : SEM_LEITURA,
-      estado: saudeColuna(linha.mpu6050_ok),
+      estado: saude(linha.mpu6050_ok),
       motivo: linha.mpu6050_ok === false ? "MPU6050 sem leitura válida" : null,
       temLeitura: incl !== null,
     },
     j3: {
+      ...vazio,
       leitura:
         tAr !== null
           ? `${fmt(tAr, 1)} °C${linha.umidade_ar_pct !== null ? ` · ${fmt(linha.umidade_ar_pct, 0)} %` : ""}`
           : SEM_LEITURA,
-      estado: saudeColuna(linha.dht22_ok),
+      estado: saude(linha.dht22_ok),
       motivo: linha.dht22_ok === false ? "DHT22 sem leitura válida" : null,
       temLeitura: tAr !== null,
     },
     j4: linha.fix_valido
       ? {
+          ...vazio,
           leitura: `${linha.satelites ?? "?"} sat`,
           estado: "ok",
           motivo: null,
           temLeitura: true,
         }
       : {
+          ...vazio,
           leitura: linha.satelites === null ? "sem GPS neste firmware" : "sem fix",
           estado: linha.satelites === null ? "sem_dado" : "aguardando",
           motivo: null,
           temLeitura: false,
         },
     j5: {
+      ...vazio,
       leitura:
         linha.pressao_bar !== null
           ? `${linha.pressao_entrada_v !== null ? `${fmt(linha.pressao_entrada_v, 2)} V → ` : ""}${fmt(linha.pressao_bar, 1)} bar`
@@ -600,22 +807,46 @@ function rascunhosDasColunas(linha: LinhaPlaca): Record<IdComponente, Rascunho> 
     j7:
       linha.rpm_motor !== null
         ? {
+            ...vazio,
             leitura: `${fmt(linha.rpm_motor, 0)} rpm`,
             estado: "ok",
             motivo: null,
             temLeitura: true,
           }
         : {
+            ...vazio,
             leitura: "sem CAN neste firmware",
             estado: "sem_dado",
             motivo: null,
             temLeitura: false,
           },
     wifi: {
+      ...vazio,
       leitura: `conectado${linha.rssi_wifi !== null ? ` · ${fmt(linha.rssi_wifi, 0)} dBm` : ""}`,
       estado: "ok",
       motivo: null,
       temLeitura: false,
     },
+  };
+  return {
+    fonte: "colunas",
+    buzzer: {
+      apitando: ativo,
+      bipes: 0,
+      nivel: ativo ? "atencao" : "normal",
+      codigo: null,
+      explicacao: ativo
+        ? "a placa acusa alerta, mas este firmware não diz por qual sensor"
+        : "em silêncio",
+      observacao: null,
+    },
+    leds: {
+      sistema: "pisca_1s",
+      sensor: "aceso",
+      comunicacao: "aceso",
+      alerta: ativo ? "pisca_1s" : "apagado",
+    },
+    componentes: montarComponentes(rascunhos, drivers, politicas, new Set()),
+    pacote: null,
   };
 }

@@ -29,7 +29,12 @@ import {
   mesclarPorId,
   statusDoCanal,
 } from "../src/dominio/tempo-real";
-import { decidirLuz, diagnosticarPlaca, type LinhaPlaca } from "../src/dominio/saude-placa";
+import {
+  decidirLuz,
+  diagnosticarPlaca,
+  quadrosDoCodigo,
+  type LinhaPlaca,
+} from "../src/dominio/saude-placa";
 import { POLITICAS_PADRAO } from "../src/dominio/constantes";
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
@@ -799,73 +804,168 @@ secao("Saúde da placa física");
     alerta_dispositivo: false,
     ...extra,
   });
-  const com = (bloco: string, campos: Record<string, unknown>) => ({
-    ...base,
-    [bloco]: { ...base[bloco], ...campos },
-  });
+  /** O pacote canônico com blocos alterados — cada caso muda só o que testa. */
+  const com = (blocos: Record<string, Record<string, unknown>>) => {
+    const pacote: Record<string, unknown> = { ...base };
+    for (const [nome, campos] of Object.entries(blocos))
+      pacote[nome] = { ...base[nome], ...campos };
+    return pacote;
+  };
   const P = POLITICAS_PADRAO;
   const de = (s: ReturnType<typeof diagnosticarPlaca>, id: string) =>
     s.componentes.find((c) => c.id === id);
 
+  /* ---- placa sã ---- */
   const sa = diagnosticarPlaca(linha(base), [], P);
-  ok("pacote REV11 é lido pelo bloco de saúde, não pelas colunas", sa.fonte === "pacote");
+  ok("pacote REV11 é lido pelo alarme e pela máscara, não pelas colunas", sa.fonte === "pacote");
   ok(
     "placa sã: todo componente verde e buzzer em silêncio",
     sa.componentes.every((c) => c.luz === "verde") && !sa.buzzer.apitando,
   );
+  ok(
+    "placa sã: LED3 aceso, LED4 aceso com envio confirmado, LED5 apagado",
+    sa.leds.sensor === "aceso" && sa.leds.comunicacao === "aceso" && sa.leds.alerta === "apagado",
+  );
+  ok(
+    "o nome do sensor vem do pacote, como o firmware declara",
+    de(sa, "j1")?.sensor === "MY18E20_1WIRE",
+  );
+  ok(
+    "o CAN mostra protocolo e bitrate do pacote",
+    de(sa, "j7")?.sensor === "J1939_DEMO · 250 kbit/s",
+  );
+  ok("o pacote bruto fica disponível para conferência", sa.pacote !== null);
 
+  /* ---- alarme por código ---- */
   const quente = diagnosticarPlaca(
-    linha(com("alert", { active: true, level: "warning", code: "MOTOR_TEMP_HIGH", pulse_code: 2 })),
-    [],
-    P,
-  );
-  ok(
-    "buzzer tocando MOTOR_TEMP_HIGH aponta o J1, com 2 bipes",
-    de(quente, "j1")?.apitando === true && quente.buzzer.bipes === 2,
-  );
-  ok(
-    "o J1 pisca amarelo: atenção da placa, não falha",
-    de(quente, "j1")?.luz === "amarelo" && de(quente, "j1")?.piscando === true,
-  );
-  ok("e os outros componentes não levam a culpa", de(quente, "j5")?.apitando === false);
-
-  const duas = diagnosticarPlaca(
     linha(
-      com("alert", {
-        active: true,
-        level: "critical",
-        code: "MULTIPLE_SENSOR_FAULT",
-        pulse_code: 6,
-        sensor_fault_mask: 1 | 8,
-      }),
+      com({ alert: { active: true, level: "warning", code: "MOTOR_TEMP_HIGH", pulse_code: 2 } }),
     ),
     [],
     P,
   );
   ok(
-    "falha múltipla decodifica a máscara: J1 e J5 vermelhos, J2 verde",
-    de(duas, "j1")?.luz === "vermelho" &&
-      de(duas, "j5")?.luz === "vermelho" &&
-      de(duas, "j2")?.luz === "verde",
+    "MOTOR_TEMP_HIGH aponta o J1, com 2 bipes a cada 6 s",
+    de(quente, "j1")?.apitando === true &&
+      quente.buzzer.explicacao.startsWith("2 bipes a cada 6 s"),
+  );
+  ok(
+    "o J1 pisca amarelo: atenção da placa, não falha",
+    de(quente, "j1")?.luz === "amarelo" && de(quente, "j1")?.piscando === true,
+  );
+  ok(
+    "LED3 repete o código e LED5 pisca a cada 1 s em atenção",
+    quente.leds.sensor === "codigo" && quente.leds.alerta === "pisca_1s",
+  );
+  ok("os outros componentes não levam a culpa", de(quente, "j5")?.apitando === false);
+  ok(
+    "o buzzer avisa que só soa com o P1 alimentado",
+    (quente.buzzer.observacao ?? "").includes("P1"),
   );
 
-  const semJ5 = diagnosticarPlaca(
+  /* ---- falha: leitura inválida x falha confirmada ---- */
+  const invalida = diagnosticarPlaca(
+    linha(com({ motor: { valid: false, temperature_c: null } }), { temperatura_motor_c: null }),
+    [],
+    P,
+  );
+  ok(
+    "leitura inválida sem bit na máscara fica amarelo fixo: a placa ainda não acusou",
+    de(invalida, "j1")?.luz === "amarelo" &&
+      de(invalida, "j1")?.piscando === false &&
+      de(invalida, "j1")?.placa.estado === "confirmando",
+  );
+  ok("e mostra 'sem leitura', nunca zero", de(invalida, "j1")?.leitura === "sem leitura");
+
+  const confirmada = diagnosticarPlaca(
     linha(
-      {
-        ...com("pressure", { valid: false, sensor_voltage_v: 0.02 }),
-        health: { ...base["health"], j5_pressure: false },
-      },
+      com({
+        motor: { valid: false, temperature_c: null },
+        alert: {
+          active: true,
+          level: "warning",
+          code: "MOTOR_TEMP_SENSOR_FAULT",
+          pulse_code: 2,
+          sensor_fault_mask: 1,
+        },
+      }),
+      { temperatura_motor_c: null },
+    ),
+    [],
+    P,
+  );
+  ok(
+    "bit 1 na máscara: falha confirmada, J1 vermelho e apitando",
+    de(confirmada, "j1")?.luz === "vermelho" && de(confirmada, "j1")?.apitando === true,
+  );
+
+  const escondida = diagnosticarPlaca(
+    linha(
+      com({
+        pressure: { valid: false, sensor_voltage_v: 0.1 },
+        alert: {
+          active: true,
+          level: "critical",
+          code: "IMPACT_DETECTED",
+          pulse_code: 3,
+          sensor_fault_mask: 8,
+        },
+      }),
       { pressao_bar: null },
     ),
     [],
     P,
   );
   ok(
-    "J5 fora da faixa elétrica fica vermelho e lembra que só USB não alimenta o J5",
-    de(semJ5, "j5")?.luz === "vermelho" && (de(semJ5, "j5")?.placa.motivo ?? "").includes("5 V"),
+    "falha confirmada atrás de um alarme maior fica vermelha, mas quem apita é o J2",
+    de(escondida, "j5")?.luz === "vermelho" &&
+      de(escondida, "j5")?.apitando === false &&
+      de(escondida, "j2")?.apitando === true,
+  );
+  ok("e o LED5 pisca rápido no crítico", escondida.leds.alerta === "pisca_300ms");
+
+  const duas = diagnosticarPlaca(
+    linha(
+      com({
+        alert: {
+          active: true,
+          level: "critical",
+          code: "MULTIPLE_SENSOR_FAULT",
+          pulse_code: 6,
+          sensor_fault_mask: 1 | 8,
+        },
+      }),
+    ),
+    [],
+    P,
+  );
+  ok(
+    "falha múltipla: J1 e J5 vermelhos e apitando, J2 verde",
+    de(duas, "j1")?.apitando === true &&
+      de(duas, "j5")?.luz === "vermelho" &&
+      de(duas, "j2")?.luz === "verde",
   );
 
-  // O caso de 15/09: pressão crítica para a plataforma com o buzzer mudo.
+  /* ---- J5 ---- */
+  const foraDaCurva = diagnosticarPlaca(
+    linha(com({ pressure: { valid: true, sensor_voltage_v: 0.31 } }), { pressao_bar: null }),
+    [],
+    P,
+  );
+  ok(
+    "0,31 V: a placa aceita (faixa 0,30–4,70 V), o servidor não converte — 'fora da curva'",
+    (de(foraDaCurva, "j5")?.leitura ?? "").includes("fora da curva") &&
+      (de(foraDaCurva, "j5")?.placa.motivo ?? "").includes("0,5 V"),
+  );
+  ok(
+    "e fica amarelo fixo: sem bar, mas sem falha elétrica",
+    de(foraDaCurva, "j5")?.luz === "amarelo" && de(foraDaCurva, "j5")?.piscando === false,
+  );
+  ok(
+    "o J5 mostra o divisor que a placa aplicou (conferência do R11)",
+    (de(sa, "j5")?.detalhe ?? "").includes("divisor 0,454"),
+  );
+
   const fator: Fator = {
     feature: "pressaoOleoBar",
     rotulo: "Pressão do óleo",
@@ -884,15 +984,16 @@ secao("Saúde da placa física");
     "sem fingir que a placa apita por ele",
     de(pressao, "j5")?.apitando === false && de(pressao, "j5")?.placa.estado === "ok",
   );
+  ok(
+    "o motivo da plataforma leva acento",
+    (de(pressao, "j5")?.plataforma?.motivo ?? "").includes("crítico"),
+  );
 
+  /* ---- J4 ---- */
   const semFix = diagnosticarPlaca(
-    linha(
-      {
-        ...com("location", { fix_valid: false, latitude: null, longitude: null }),
-        health: { ...base["health"], j4_gps_fix: false },
-      },
-      { fix_valido: false },
-    ),
+    linha(com({ location: { fix_valid: false, latitude: null, longitude: null } }), {
+      fix_valido: false,
+    }),
     [],
     P,
   );
@@ -900,9 +1001,92 @@ secao("Saúde da placa física");
     "GPS sem fix fica amarelo fixo: aguardando, não falha",
     de(semFix, "j4")?.luz === "amarelo" && de(semFix, "j4")?.piscando === false,
   );
+  const semUart = diagnosticarPlaca(
+    linha(
+      com({
+        location: {
+          receiver_online: false,
+          fix_valid: false,
+          diagnostics: { chars_processed: 0, checksum_failed: 0, sentences_with_fix: 0 },
+        },
+      }),
+      { fix_valido: false },
+    ),
+    [],
+    P,
+  );
+  ok(
+    "UART sem nenhum byte aponta fio TX/RX ou alimentação, como o guia da placa",
+    (de(semUart, "j4")?.placa.motivo ?? "").includes("TX/RX"),
+  );
+  const baud = diagnosticarPlaca(
+    linha(
+      com({
+        location: {
+          fix_valid: false,
+          diagnostics: { chars_processed: 5000, checksum_failed: 40, sentences_with_fix: 0 },
+        },
+      }),
+      { fix_valido: false },
+    ),
+    [],
+    P,
+  );
+  ok(
+    "bytes com falha de checksum e nenhum fix apontam o baud",
+    (de(baud, "j4")?.placa.motivo ?? "").includes("baud"),
+  );
 
+  /* ---- J7 ---- */
+  const busOff = diagnosticarPlaca(linha(com({ can: { recovering: true, online: false } })), [], P);
+  ok(
+    "CAN em recuperação de bus-off fica vermelho",
+    de(busOff, "j7")?.luz === "vermelho" && de(busOff, "j7")?.leitura === "bus-off",
+  );
+  const semQuadros = diagnosticarPlaca(linha(com({ can: { online: false } })), [], P);
+  ok(
+    "CAN sem quadros fica amarelo fixo",
+    de(semQuadros, "j7")?.luz === "amarelo" && de(semQuadros, "j7")?.piscando === false,
+  );
+
+  /* ---- Wi-Fi e LED4 ---- */
+  const semWifi = diagnosticarPlaca(
+    linha(com({ network: { wifi_connected: false, wifi_rssi: 0 } }), { rssi_wifi: 0 }),
+    [],
+    P,
+  );
+  ok(
+    "sem Wi-Fi a placa manda RSSI 0, e a tela não mostra '0 dBm'",
+    !(de(semWifi, "wifi")?.leitura ?? "").includes("dBm") && de(semWifi, "wifi")?.luz === "amarelo",
+  );
+  ok("e o LED4 pisca rápido, como na placa sem Wi-Fi", semWifi.leds.comunicacao === "pisca_300ms");
+  const semConfirmacao = diagnosticarPlaca(
+    linha(
+      com({
+        network: {
+          local_api: { configured: false },
+          platform: {
+            configured: true,
+            last_ok: false,
+            last_http_code: -11,
+            queued_packets: 1,
+            dropped_packets: 3,
+          },
+        },
+      }),
+    ),
+    [],
+    P,
+  );
+  ok(
+    "envio sem confirmação: LED4 em pulso duplo e o código HTTP da placa explicado",
+    semConfirmacao.leds.comunicacao === "pulso_duplo" &&
+      (de(semConfirmacao, "wifi")?.detalhe ?? "").includes(
+        "HTTP -11: resposta não chegou no prazo",
+      ),
+  );
   const fila = diagnosticarPlaca(
-    linha(com("network", { platform: { queued_packets: 30, dropped_packets: 120 } })),
+    linha(com({ network: { platform: { configured: true, last_ok: true, queued_packets: 30 } } })),
     [],
     P,
   );
@@ -911,41 +1095,18 @@ secao("Saúde da placa física");
     de(fila, "wifi")?.luz === "amarelo" && (de(fila, "wifi")?.placa.motivo ?? "").includes("fila"),
   );
 
-  const mudo = diagnosticarPlaca(
-    linha(com("motor", { valid: false, temperature_c: null }), { temperatura_motor_c: null }),
-    [],
-    P,
-  );
-  ok(
-    "sensor sem leitura mostra 'sem leitura', nunca zero",
-    de(mudo, "j1")?.leitura === "sem leitura",
-  );
-
-  // O caso de 15/09 de novo: 0,31 V com a placa dizendo ok e o servidor sem bar.
-  const foraDaCurva = diagnosticarPlaca(
-    linha(com("pressure", { valid: true, sensor_voltage_v: 0.31 }), { pressao_bar: null }),
-    [],
-    P,
-  );
-  ok(
-    "J5 abaixo da curva diz 'fora da curva', não culpa a calibração",
-    (de(foraDaCurva, "j5")?.leitura ?? "").includes("fora da curva") &&
-      (de(foraDaCurva, "j5")?.placa.motivo ?? "").includes("0,5 V"),
-  );
-  ok(
-    "e fica amarelo fixo: sem bar, mas sem falha elétrica",
-    de(foraDaCurva, "j5")?.luz === "amarelo" && de(foraDaCurva, "j5")?.piscando === false,
-  );
-  ok(
-    "o motivo da plataforma leva acento e grau colado",
-    (de(pressao, "j5")?.plataforma?.motivo ?? "").includes("crítico"),
-  );
-
+  /* ---- firmware antigo e ritmos ---- */
   const antigo = diagnosticarPlaca(linha(null, { ds18b20_ok: false }), [], P);
   ok(
-    "firmware sem bloco de saúde cai nas colunas e ainda acusa o sensor",
+    "firmware sem alarme por sensor cai nas colunas e ainda acusa o sensor",
     antigo.fonte === "colunas" && de(antigo, "j1")?.luz === "vermelho",
   );
+  const q = quadrosDoCodigo(2);
+  ok(
+    "2 bipes: pulsos de 150 ms separados por 180 ms, dentro de um ciclo de 6 s",
+    q?.keyTimes === "0.0000;0.0250;0.0550;0.0800" && q.values === "1;0;1;0",
+  );
+  ok("sem código, sem quadros", quadrosDoCodigo(0) === null);
   ok(
     "risco moderado da plataforma é amarelo fixo",
     decidirLuz("ok", "moderado").luz === "amarelo" && !decidirLuz("ok", "moderado").piscando,
