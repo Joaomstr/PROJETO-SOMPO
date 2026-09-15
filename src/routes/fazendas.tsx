@@ -4,6 +4,7 @@ import {
   ChevronDown,
   ChevronRight,
   Download,
+  ExternalLink,
   FileArchive,
   UserPlus,
   Wrench,
@@ -134,6 +135,10 @@ const REAIS_FROTA = new Intl.NumberFormat("pt-BR", {
   maximumFractionDigits: 0,
 });
 const rotulo = "block text-[11px] text-muted-foreground";
+/** Consulta Pública do SICAR: onde o produtor pesquisa o imóvel e baixa o shapefile (ZIP) do CAR. */
+const SICAR_CONSULTA_URL = "https://consultapublica.car.gov.br/publico/imoveis/index";
+/** Até este tamanho a frota do cartão já aparece expandida; acima, nasce recolhida. */
+const FROTA_ABERTA_ATE = 6;
 
 function FormCliente({ inicial, aoFechar }: { inicial?: Cliente; aoFechar: () => void }) {
   const motor = useMotor();
@@ -483,6 +488,18 @@ function FormFazenda({
           <FileArchive className="size-3.5" aria-hidden />
           {imovelCar ? "Trocar o ZIP do CAR" : "Preencher pelo ZIP do CAR"}
         </Botao>
+        {/* Onde o ZIP é obtido: a consulta pública do SICAR. Abre em outra aba
+            para o cadastro meio preenchido não se perder. */}
+        <a
+          href={SICAR_CONSULTA_URL}
+          target="_blank"
+          rel="noopener noreferrer"
+          title="Abre a Consulta Pública do CAR em outra aba: pesquise o imóvel e baixe o shapefile (ZIP) para subir aqui"
+          className="inline-flex h-7 items-center gap-1.5 rounded-md border border-linha bg-superficie-alta px-2.5 text-xs font-medium text-foreground transition-colors hover:bg-accent"
+        >
+          <ExternalLink className="size-3.5" aria-hidden />
+          Baixar o ZIP no SICAR
+        </a>
         <span className="text-[11px] text-muted-foreground">
           {etapa ?? "O CAR preenche município, sede e área — só o nome fica com você."}
         </span>
@@ -753,6 +770,10 @@ function CartaoFazenda({ fazenda, podeEditar }: { fazenda: Fazenda; podeEditar: 
   const [equipAberto, setEquipAberto] = useState<string | null>(null);
 
   const frota = catalogo.EQUIPAMENTOS.filter((e) => e.fazendaId === fazenda.id);
+  // A lista inteira recolhe: com dezenas de máquinas por unidade o cartão
+  // virava um paredão. Frota pequena já nasce aberta; grande, fechada.
+  const [frotaAberta, setFrotaAberta] = useState<boolean | null>(null);
+  const mostrarFrota = frotaAberta ?? frota.length <= FROTA_ABERTA_ATE;
 
   const carregarReais = async () => {
     try {
@@ -963,15 +984,39 @@ function CartaoFazenda({ fazenda, podeEditar }: { fazenda: Fazenda; podeEditar: 
       {/* Frota da unidade */}
       <div className="mt-3 border-t border-linha pt-3">
         <div className="mb-1.5 flex items-center justify-between">
-          <p className="flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">
+          <button
+            type="button"
+            onClick={() => setFrotaAberta(!mostrarFrota)}
+            className="flex items-center gap-1.5 rounded text-[11px] font-semibold uppercase tracking-wide text-muted-foreground hover:text-foreground"
+            aria-expanded={mostrarFrota}
+            title={mostrarFrota ? "Recolher a frota" : "Expandir a frota"}
+          >
+            {mostrarFrota ? (
+              <ChevronDown className="size-3 shrink-0" aria-hidden />
+            ) : (
+              <ChevronRight className="size-3 shrink-0" aria-hidden />
+            )}
             <Tractor className="size-3" aria-hidden /> Frota ({frota.length})
-          </p>
+          </button>
           {podeEditar && !novoEquip && (
-            <Botao tamanho="sm" onClick={() => setNovoEquip(true)}>
+            <Botao
+              tamanho="sm"
+              onClick={() => {
+                setFrotaAberta(true);
+                setNovoEquip(true);
+              }}
+            >
               <Plus className="size-3" aria-hidden /> Equipamento
             </Botao>
           )}
         </div>
+        {!mostrarFrota && frota.length > 0 && (
+          <p className="text-[11px] text-muted-foreground">
+            {frota.length}{" "}
+            {frota.length === 1 ? "equipamento recolhido" : "equipamentos recolhidos"} · clique em
+            Frota para expandir.
+          </p>
+        )}
         {novoEquip && (
           <div className="mb-2">
             <FormEquipamento fazendaId={fazenda.id} aoFechar={() => setNovoEquip(false)} />
@@ -990,7 +1035,7 @@ function CartaoFazenda({ fazenda, podeEditar }: { fazenda: Fazenda; podeEditar: 
           <p className="text-xs text-muted-foreground">
             Nenhum equipamento cadastrado nesta unidade.
           </p>
-        ) : (
+        ) : !mostrarFrota ? null : (
           <ul className="space-y-1">
             {frota.map((e) => {
               const disp = catalogo.DISPOSITIVOS.find((d) => d.equipamentoId === e.id);
