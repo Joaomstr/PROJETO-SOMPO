@@ -155,6 +155,20 @@ const Y_PADS = PLACA.y + 112;
 const ALTURA_PADS = PLACA.a - 150;
 const LARGURA_MODULO = 110;
 
+/**
+ * Posição de um pino pela coluna em que ele está desenhado. Os pinos de energia
+ * se repetem nas duas colunas (GND), então procurar pelo nome devolvia sempre o
+ * da esquerda e o rótulo da direita saía fora da placa.
+ */
+function posicaoPad(indice: number, esquerda: boolean): { x: number; y: number } {
+  const coluna = esquerda ? PADS_ESQ : PADS_DIR;
+  return {
+    x: esquerda ? PLACA.x + 8 : PLACA.x + PLACA.l - 8,
+    y: Y_PADS + (indice * ALTURA_PADS) / (coluna.length - 1),
+  };
+}
+
+/** Pino de destino de um fio. Só os IOs, que têm nome único nas duas colunas. */
 function padXY(nome: string): { x: number; y: number } | null {
   const e = PADS_ESQ.indexOf(nome);
   if (e >= 0) return { x: PLACA.x + 8, y: Y_PADS + (e * ALTURA_PADS) / (PADS_ESQ.length - 1) };
@@ -407,9 +421,9 @@ function Desenho({ placa, vivo }: { placa: SaudePlaca; vivo: boolean }) {
 
         {/* pinos usados, em ordem esquemática */}
         {[PADS_ESQ, PADS_DIR].map((coluna, ic) =>
-          coluna.map((nome) => {
-            const p = padXY(nome);
-            if (!p) return null;
+          coluna.map((nome, indice) => {
+            const p = posicaoPad(indice, ic === 0);
+
             const esq = ic === 0;
             return (
               <g key={`${ic}-${nome}`}>

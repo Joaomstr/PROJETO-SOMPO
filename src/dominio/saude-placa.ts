@@ -97,6 +97,20 @@ export const NOME_COMPONENTE: Record<IdComponente, string> = {
 /** Tamanho da fila de envio da placa (`API_QUEUE_SIZE` no config.h da REV11). */
 const FILA_DA_PLACA = 30;
 
+/**
+ * Faixa em que o servidor converte a tensão do SEN0257 em bar: 0,5–4,5 V com a
+ * folga de 2% de `pressaoEmBar` (rev-j.ts). O firmware só acusa falha abaixo de
+ * 0,25 V, então entre os dois a placa diz "ok" e não existe bar.
+ */
+const CURVA_SEN0257 = { min: 0.42, max: 4.58 };
+
+const ROTULO_FAIXA: Record<FaixaRisco, string> = {
+  baixo: "baixo",
+  moderado: "moderado",
+  alto: "alto",
+  critico: "crítico",
+};
+
 /* ------------------------------------------------------------------ */
 /* Leitura segura do pacote bruto                                      */
 /* ------------------------------------------------------------------ */
@@ -189,7 +203,7 @@ function riscoDoComponente(
   const faixa = faixaDe(pior.contribuicao, politicas);
   return {
     faixa,
-    motivo: `risco ${faixa} · ${pior.rotulo} ${fmt(pior.valor, pior.unidade === "g" ? 2 : 1)} ${pior.unidade}`,
+    motivo: `risco ${ROTULO_FAIXA[faixa]} · ${pior.rotulo} ${fmt(pior.valor, pior.unidade === "g" ? 2 : 1)}${pior.unidade === "°" ? "°" : ` ${pior.unidade}`}`,
   };
 }
 
@@ -450,18 +464,27 @@ function rascunhosDoPacote(pacote: Obj, linha: LinhaPlaca): Record<IdComponente,
   const tensao = num(pressao?.["sensor_voltage_v"]) ?? linha.pressao_entrada_v;
   const bar = linha.pressao_bar;
   const eJ5 = estadoPelaSaude(bool(saude?.["j5_pressure"]), bool(pressao?.["valid"]));
+  // Sem esta distinção, tensão fora da curva aparecia como "sem calibração" e o
+  // painel culpava o cadastro, que estava certo.
+  const abaixoDaCurva = tensao !== null && tensao < CURVA_SEN0257.min;
+  const acimaDaCurva = tensao !== null && tensao > CURVA_SEN0257.max;
+  const foraDaCurva = bar === null && (abaixoDaCurva || acimaDaCurva);
   const j5: Rascunho = {
     leitura:
       tensao === null
         ? SEM_LEITURA
         : bar !== null
           ? `${fmt(tensao, 2)} V → ${fmt(bar, 1)} bar`
-          : `${fmt(tensao, 2)} V · sem calibração`,
-    estado: eJ5,
+          : `${fmt(tensao, 2)} V · ${foraDaCurva ? "fora da curva" : "sem calibração"}`,
+    estado: eJ5 === "ok" && foraDaCurva ? "aguardando" : eJ5,
     motivo:
       eJ5 === "falha"
         ? "tensão fora da faixa elétrica do SEN0257: fio solto ou J5 sem 5 V (só USB não alimenta o J5)"
-        : null,
+        : foraDaCurva && abaixoDaCurva
+          ? "abaixo do início da curva do SEN0257 (0,5 V = 0 bar), sem bar para converter: sensor sem pressão aplicada ou J5 sem 5 V"
+          : foraDaCurva
+            ? "acima do fim da curva do SEN0257 (4,5 V = 16 bar), sem bar para converter"
+            : null,
     temLeitura: bar !== null,
   };
 
@@ -568,7 +591,7 @@ function rascunhosDasColunas(linha: LinhaPlaca): Record<IdComponente, Rascunho> 
         linha.pressao_bar !== null
           ? `${linha.pressao_entrada_v !== null ? `${fmt(linha.pressao_entrada_v, 2)} V → ` : ""}${fmt(linha.pressao_bar, 1)} bar`
           : linha.pressao_entrada_v !== null
-            ? `${fmt(linha.pressao_entrada_v, 2)} V · sem calibração`
+            ? `${fmt(linha.pressao_entrada_v, 2)} V · sem conversão em bar`
             : SEM_LEITURA,
       estado: linha.pressao_entrada_v !== null || linha.pressao_bar !== null ? "ok" : "sem_dado",
       motivo: null,

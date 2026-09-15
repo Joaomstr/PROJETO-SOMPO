@@ -921,6 +921,26 @@ secao("Saúde da placa física");
     de(mudo, "j1")?.leitura === "sem leitura",
   );
 
+  // O caso de 15/09 de novo: 0,31 V com a placa dizendo ok e o servidor sem bar.
+  const foraDaCurva = diagnosticarPlaca(
+    linha(com("pressure", { valid: true, sensor_voltage_v: 0.31 }), { pressao_bar: null }),
+    [],
+    P,
+  );
+  ok(
+    "J5 abaixo da curva diz 'fora da curva', não culpa a calibração",
+    (de(foraDaCurva, "j5")?.leitura ?? "").includes("fora da curva") &&
+      (de(foraDaCurva, "j5")?.placa.motivo ?? "").includes("0,5 V"),
+  );
+  ok(
+    "e fica amarelo fixo: sem bar, mas sem falha elétrica",
+    de(foraDaCurva, "j5")?.luz === "amarelo" && de(foraDaCurva, "j5")?.piscando === false,
+  );
+  ok(
+    "o motivo da plataforma leva acento e grau colado",
+    (de(pressao, "j5")?.plataforma?.motivo ?? "").includes("crítico"),
+  );
+
   const antigo = diagnosticarPlaca(linha(null, { ds18b20_ok: false }), [], P);
   ok(
     "firmware sem bloco de saúde cai nas colunas e ainda acusa o sensor",
