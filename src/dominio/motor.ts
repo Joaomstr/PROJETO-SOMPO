@@ -33,7 +33,7 @@ import {
   type EstadoTempoReal,
   type StatusTempoReal,
 } from "./tempo-real";
-import { diagnosticarPlaca } from "./saude-placa";
+import { diagnosticarPlaca, ultimoPacoteFisico } from "./saude-placa";
 import type {
   AcaoIA,
   Alerta,
@@ -898,105 +898,145 @@ export class Motor {
       const disp = catalogo.dispositivos.find((d) => d.deviceId === deviceId);
       const eq = equipamentoDe(disp, deviceId);
       const ultima = linhas[0]!;
-      const tel = paraTelemetria(ultima);
 
       const geos = catalogo.geofences.filter(
         (g) => g.fazendaId === eq.fazendaId && g.tipo !== "declive",
       );
-      const temPosicao = ultima.lat !== null && ultima.lon !== null;
-      const distanciaAguaM =
-        temPosicao && geos.length
-          ? Math.min(...geos.map((g) => distanciaPoligono([tel.lat, tel.lon], g.pontos)))
-          : 999;
-
       const amb = this.estado.ambientes[eq.fazendaId];
-      const features: Features = {
-        distanciaAguaM: Number(distanciaAguaM.toFixed(0)),
-        precipitacao1hMm: amb?.precipitacao1hMm ?? 0,
-        precipitacao24hMm: amb?.precipitacao24hMm ?? 0,
-        umidadeSoloPct: amb?.umidadeSoloPct ?? 30,
-        declividadePct: 2,
-        ventoKmh: amb?.ventoKmh ?? 0,
-        picoImpactoG: tel.picoImpactoG,
-        velocidadeKmh: tel.velocidadeKmh,
-        horasOperacaoContinua: 0,
-      };
-
-      const temMecanica =
-        ultima.temperatura_motor_c !== null ||
-        ultima.pressao_bar !== null ||
-        ultima.inclinacao_graus !== null ||
-        ultima.vibracao_g !== null ||
-        ultima.rpm_motor !== null;
-      const mecanicas: FeaturesMecanicas | undefined = temMecanica
-        ? {
-            temperaturaMotorC: Number(
-              ultima.temperatura_motor_c ?? MECANICAS_NEUTRAS.temperaturaMotorC,
-            ),
-            pressaoOleoBar: Number(ultima.pressao_bar ?? MECANICAS_NEUTRAS.pressaoOleoBar),
-            inclinacaoGraus: Number(ultima.inclinacao_graus ?? MECANICAS_NEUTRAS.inclinacaoGraus),
-            vibracaoG: Number(ultima.vibracao_g ?? MECANICAS_NEUTRAS.vibracaoG),
-            rpmMotor: Number(ultima.rpm_motor ?? MECANICAS_NEUTRAS.rpmMotor),
-            cargaMotorPct: Number(ultima.carga_motor_pct ?? MECANICAS_NEUTRAS.cargaMotorPct),
-            temperaturaAmbienteC: Number(
-              ultima.temperatura_ambiente_c ?? MECANICAS_NEUTRAS.temperaturaAmbienteC,
-            ),
-            umidadeArPct: Number(ultima.umidade_ar_pct ?? MECANICAS_NEUTRAS.umidadeArPct),
-          }
-        : undefined;
-
       const intervaloS = disp?.intervaloReporteS ?? 30;
       const toleranciaMs = Math.max(politicas.minutosOffline * 60_000, intervaloS * 4 * 1000);
-      const online = agora - new Date(ultima.recebido_em).getTime() < toleranciaMs;
 
-      const degradado =
-        !online || !tel.fixValido || tel.posicaoFallback || geos.length === 0 || !!amb?.degradado;
-      const motivo = !online
-        ? "dispositivo sem contato dentro da janela esperada — última telemetria conhecida"
-        : !tel.fixValido
-          ? "fix GNSS inválido no último pacote"
-          : tel.posicaoFallback
-            ? "posição em fallback (sem GPS no rastreador ou sem fix)"
-            : geos.length === 0
-              ? "sem geofence real cadastrada para a fazenda — distância de água não avaliada"
-              : amb?.degradado
-                ? amb.fonte.fonte
-                : undefined;
+      /**
+       * Avalia UMA linha de telemetria com o modelo do servidor.
+       *
+       * Virou função porque agora roda duas vezes: uma para o último pacote —
+       * que dá o score, o card e o histórico do equipamento — e outra para o
+       * último pacote da placa física, quando os dois não são o mesmo. O
+       * diagnóstico da placa precisa dos drivers calculados em cima da leitura
+       * DELA: julgar o J1 com a temperatura que veio de outro pacote é
+       * exatamente o tipo de mistura que este recorte existe para acabar.
+       */
+      const avaliarLinha = (l: LinhaTelemetria) => {
+        const t = paraTelemetria(l);
+        const temPosicao = l.lat !== null && l.lon !== null;
+        const distanciaAguaM =
+          temPosicao && geos.length
+            ? Math.min(...geos.map((g) => distanciaPoligono([t.lat, t.lon], g.pontos)))
+            : 999;
 
-      const fontes: FonteAmbiental[] = [
-        amb?.fonte ?? {
-          fonte: "Clima ainda não carregado",
-          coletadoEm: new Date().toISOString(),
-          idadeSegundos: 0,
-          cache: "indisponivel",
-          celula: eq.fazendaId,
-        },
-        {
-          fonte: geos.length
-            ? "Geofences reais (Overpass/manual, /fazendas)"
-            : "Sem geofence cadastrada",
-          coletadoEm: new Date().toISOString(),
-          idadeSegundos: 0,
-          cache: geos.length ? "hit" : "indisponivel",
-          celula: eq.fazendaId,
-        },
-      ];
+        const features: Features = {
+          distanciaAguaM: Number(distanciaAguaM.toFixed(0)),
+          precipitacao1hMm: amb?.precipitacao1hMm ?? 0,
+          precipitacao24hMm: amb?.precipitacao24hMm ?? 0,
+          umidadeSoloPct: amb?.umidadeSoloPct ?? 30,
+          declividadePct: 2,
+          ventoKmh: amb?.ventoKmh ?? 0,
+          picoImpactoG: t.picoImpactoG,
+          velocidadeKmh: t.velocidadeKmh,
+          horasOperacaoContinua: 0,
+        };
 
-      const avaliacao = avaliar({
-        equipamentoId: eq.id,
-        nomeEquipamento: eq.nome,
-        features,
-        ...(mecanicas ? { featuresMecanicas: mecanicas } : {}),
-        ...(ultima.score_dispositivo !== null
-          ? { scoreDispositivo: Number(ultima.score_dispositivo) }
-          : {}),
-        fontes,
-        politicas,
-        origem: tel.origem,
-        degradado,
-        ...(motivo ? { motivoDegradacao: motivo } : {}),
-        timestamp: tel.timestamp,
-      });
+        const temMecanica =
+          l.temperatura_motor_c !== null ||
+          l.pressao_bar !== null ||
+          l.inclinacao_graus !== null ||
+          l.vibracao_g !== null ||
+          l.rpm_motor !== null;
+        const mecanicas: FeaturesMecanicas | undefined = temMecanica
+          ? {
+              temperaturaMotorC: Number(
+                l.temperatura_motor_c ?? MECANICAS_NEUTRAS.temperaturaMotorC,
+              ),
+              pressaoOleoBar: Number(l.pressao_bar ?? MECANICAS_NEUTRAS.pressaoOleoBar),
+              inclinacaoGraus: Number(l.inclinacao_graus ?? MECANICAS_NEUTRAS.inclinacaoGraus),
+              vibracaoG: Number(l.vibracao_g ?? MECANICAS_NEUTRAS.vibracaoG),
+              rpmMotor: Number(l.rpm_motor ?? MECANICAS_NEUTRAS.rpmMotor),
+              cargaMotorPct: Number(l.carga_motor_pct ?? MECANICAS_NEUTRAS.cargaMotorPct),
+              temperaturaAmbienteC: Number(
+                l.temperatura_ambiente_c ?? MECANICAS_NEUTRAS.temperaturaAmbienteC,
+              ),
+              umidadeArPct: Number(l.umidade_ar_pct ?? MECANICAS_NEUTRAS.umidadeArPct),
+            }
+          : undefined;
+
+        const online = agora - new Date(l.recebido_em).getTime() < toleranciaMs;
+
+        const degradado =
+          !online || !t.fixValido || t.posicaoFallback || geos.length === 0 || !!amb?.degradado;
+        const motivo = !online
+          ? "dispositivo sem contato dentro da janela esperada — última telemetria conhecida"
+          : !t.fixValido
+            ? "fix GNSS inválido no último pacote"
+            : t.posicaoFallback
+              ? "posição em fallback (sem GPS no rastreador ou sem fix)"
+              : geos.length === 0
+                ? "sem geofence real cadastrada para a fazenda — distância de água não avaliada"
+                : amb?.degradado
+                  ? amb.fonte.fonte
+                  : undefined;
+
+        const fontes: FonteAmbiental[] = [
+          amb?.fonte ?? {
+            fonte: "Clima ainda não carregado",
+            coletadoEm: new Date().toISOString(),
+            idadeSegundos: 0,
+            cache: "indisponivel",
+            celula: eq.fazendaId,
+          },
+          {
+            fonte: geos.length
+              ? "Geofences reais (Overpass/manual, /fazendas)"
+              : "Sem geofence cadastrada",
+            coletadoEm: new Date().toISOString(),
+            idadeSegundos: 0,
+            cache: geos.length ? "hit" : "indisponivel",
+            celula: eq.fazendaId,
+          },
+        ];
+
+        return {
+          tel: t,
+          online,
+          avaliacao: avaliar({
+            equipamentoId: eq.id,
+            nomeEquipamento: eq.nome,
+            features,
+            ...(mecanicas ? { featuresMecanicas: mecanicas } : {}),
+            ...(l.score_dispositivo !== null
+              ? { scoreDispositivo: Number(l.score_dispositivo) }
+              : {}),
+            fontes,
+            politicas,
+            origem: t.origem,
+            degradado,
+            ...(motivo ? { motivoDegradacao: motivo } : {}),
+            timestamp: t.timestamp,
+          }),
+        };
+      };
+
+      const { tel, online, avaliacao } = avaliarLinha(ultima);
+
+      /**
+       * Último pacote da PLACA FÍSICA — `perfil = 'physical'`, o valor que só o
+       * firmware no ESP32 grava. `linhas` já vem do mais novo para o mais
+       * velho, então o primeiro que casar é a leitura corrente da placa.
+       *
+       * Pode ser mais antigo que `ultima`: basta alguém ter ligado o /campo-3d
+       * depois. Nesse caso o painel da placa mostra esta leitura com o carimbo
+       * de tempo dela, em vez de acender as luzes dos componentes com números
+       * que o simulador inventou.
+       */
+      const ultimaFisica = ultimoPacoteFisico(linhas);
+      const daPlaca =
+        ultimaFisica === null
+          ? null
+          : ultimaFisica === ultima
+            ? { online, drivers: avaliacao.drivers }
+            : (() => {
+                const r = avaliarLinha(ultimaFisica);
+                return { online: r.online, drivers: r.avaliacao.drivers };
+              })();
 
       const historico = linhas
         .slice(0, HISTORICO_POR_DISPOSITIVO)
@@ -1012,7 +1052,15 @@ export class Motor {
         avaliacao,
         historicoScore: historico,
         tendencia: tendenciaDe(historico),
-        placa: diagnosticarPlaca(ultima, avaliacao.drivers, politicas),
+        placa:
+          ultimaFisica && daPlaca
+            ? {
+                saude: diagnosticarPlaca(ultimaFisica, daPlaca.drivers, politicas),
+                medidaEm: ultimaFisica.medido_em ?? ultimaFisica.recebido_em,
+                recebidaEm: ultimaFisica.recebido_em,
+                online: daPlaca.online,
+              }
+            : null,
       });
     }
 

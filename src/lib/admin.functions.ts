@@ -353,13 +353,26 @@ export const alternarDispositivo = createServerFn({ method: "POST" })
 /* Telemetria real recebida                                            */
 /* ------------------------------------------------------------------ */
 
+/**
+ * Telemetria recebida. Por padrão devolve APENAS o que a placa física gerou —
+ * `perfil = 'physical'`, valor que só o firmware rodando no ESP32 grava.
+ *
+ * O filtro é o padrão, e não uma opção, porque quem lê esta lista está
+ * conferindo hardware: ela alimenta o painel "Telemetria física recebida" em
+ * /dispositivos, que até aqui trazia junto os pacotes do simulador 3D e da
+ * bancada Wokwi. Numa lista misturada, o sensor que aparenta funcionar pode ser
+ * o simulado — e é exatamente essa a pergunta que a tela existe para responder.
+ *
+ * `incluirSimulados` traz de volta o comportamento antigo para quem quiser
+ * comparar as duas origens de propósito.
+ */
 export const listarTelemetriaReal = createServerFn({ method: "GET" })
   .middleware([requireSupabaseAuth])
-  .inputValidator((d: { limite?: number } | undefined) => d ?? {})
+  .inputValidator((d: { limite?: number; incluirSimulados?: boolean } | undefined) => d ?? {})
   .handler(async ({ data, context }) => {
-    const { data: linhas, error } = await context.supabase
-      .from("eventos_telemetria")
-      .select("*")
+    let consulta = context.supabase.from("eventos_telemetria").select("*");
+    if (!data.incluirSimulados) consulta = consulta.eq("perfil", "physical");
+    const { data: linhas, error } = await consulta
       .order("recebido_em", { ascending: false })
       .limit(data.limite ?? 50);
     if (error) throw new Error(error.message);

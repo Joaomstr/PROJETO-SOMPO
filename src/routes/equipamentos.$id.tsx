@@ -294,13 +294,30 @@ function Detalhe() {
             </ul>
           </Painel>
 
-          <PainelPlacaFisica
-            placa={est.placa}
-            online={est.online}
-            firmware={disp?.firmware ?? est.telemetria.firmware}
-            ultimoContato={est.ultimoContato}
-            medidoEm={est.telemetria.timestamp}
-          />
+          {/*
+            O painel só acende com pacote de perfil `physical`. Enquanto não
+            houver um, o vazio diz isso — antes, um pacote do /campo-3d pintava
+            as luzes dos componentes e a tela afirmava que o hardware estava
+            bem sem que placa nenhuma tivesse falado.
+          */}
+          {est.placa ? (
+            <PainelPlacaFisica
+              placa={est.placa.saude}
+              online={est.placa.online}
+              firmware={disp?.firmware ?? est.telemetria.firmware}
+              ultimoContato={est.placa.recebidaEm}
+              medidoEm={est.placa.medidaEm}
+            />
+          ) : (
+            <Painel titulo="SAM-001.3 · REV11">
+              <p className="text-xs text-muted-foreground">
+                Nenhum pacote da placa física para este equipamento ainda. O diagnóstico por
+                componente só usa telemetria de perfil <code className="numero">physical</code> —
+                pacotes do simulador 3D não acendem estas luzes, senão não haveria como saber que
+                peça do hardware está mesmo funcionando.
+              </p>
+            </Painel>
+          )}
         </div>
       </div>
     </Shell>

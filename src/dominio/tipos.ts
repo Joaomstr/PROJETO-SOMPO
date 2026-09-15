@@ -295,8 +295,25 @@ export interface EstadoEquipamento {
   avaliacao: Avaliacao;
   historicoScore: Array<{ em: string; score: number }>;
   tendencia: "piorando" | "estavel" | "melhorando";
-  /** Saúde da placa componente por componente, lida do último pacote. */
-  placa: SaudePlaca;
+  /**
+   * Saúde da placa componente por componente, lida do último pacote de perfil
+   * `physical` — nunca do simulador 3D nem da bancada Wokwi, mesmo quando um
+   * deles mandou depois. Este painel existe para dizer que peça do hardware
+   * está funcionando: uma luz verde acesa por pacote simulado responderia a
+   * pergunta errada, e de forma convincente.
+   *
+   * `null` enquanto nenhuma placa física reportou este equipamento. Carrega os
+   * próprios carimbos de tempo porque a leitura pode ser mais velha que
+   * `ultimoContato`, que é do último pacote de qualquer origem.
+   */
+  placa: {
+    saude: SaudePlaca;
+    /** Quando a placa mediu. Com a fila da RC2, pode ser bem antes do recebimento. */
+    medidaEm: string;
+    recebidaEm: string;
+    /** A PLACA está dentro da janela de contato — não o equipamento. */
+    online: boolean;
+  } | null;
 }
 
 export interface Politicas {

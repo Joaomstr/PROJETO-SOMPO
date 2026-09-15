@@ -332,6 +332,27 @@ interface Rascunho {
   temLeitura: boolean;
 }
 
+/**
+ * Qual pacote o diagnóstico da placa pode usar: o mais recente de perfil
+ * `physical`, e só ele.
+ *
+ * `physical` é o valor que apenas o firmware rodando no ESP32 grava. Tudo o
+ * mais — `simulador-3d`, `wokwi`, um perfil novo que alguém invente amanhã, ou
+ * a ausência do campo — é bancada e não pode acender luz de componente: a
+ * pergunta que este painel responde é que peça do hardware está funcionando, e
+ * uma luz verde acesa por dado simulado responde outra pergunta de forma
+ * convincente. Errar para "isto não é a placa" é reversível; o contrário não.
+ *
+ * Espera `linhas` do mais recente para o mais antigo, que é como as consultas
+ * de telemetria já ordenam. Devolve `null` quando nenhuma placa física falou —
+ * caso em que a tela mostra o vazio, em vez de um diagnóstico emprestado.
+ */
+export function ultimoPacoteFisico<T extends { perfil: string | null }>(
+  linhas: readonly T[],
+): T | null {
+  return linhas.find((l) => l.perfil === "physical") ?? null;
+}
+
 export function diagnosticarPlaca(
   linha: LinhaPlaca,
   drivers: readonly Driver[],

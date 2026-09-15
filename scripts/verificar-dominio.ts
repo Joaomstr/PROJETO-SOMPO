@@ -33,6 +33,7 @@ import {
   decidirLuz,
   diagnosticarPlaca,
   quadrosDoCodigo,
+  ultimoPacoteFisico,
   type LinhaPlaca,
 } from "../src/dominio/saude-placa";
 import { POLITICAS_PADRAO } from "../src/dominio/constantes";
@@ -1112,6 +1113,31 @@ secao("Saúde da placa física");
     decidirLuz("ok", "moderado").luz === "amarelo" && !decidirLuz("ok", "moderado").piscando,
   );
 }
+
+secao("Placa · so pacote physical acende o diagnostico");
+
+/**
+ * As consultas de telemetria entregam do mais novo para o mais velho, e e nessa
+ * ordem que a regra tem de valer: ligar o simulador nao pode apagar nem
+ * substituir a leitura da placa.
+ */
+const P = (perfil: string | null, id: string) => ({ perfil, id });
+
+ok(
+  "pacote do simulador na frente nao rouba o lugar da placa",
+  ultimoPacoteFisico([P(PERFIL_SIMULADOR, "sim"), P("physical", "placa")])?.id === "placa",
+);
+ok(
+  "com varios physical, vale o mais recente",
+  ultimoPacoteFisico([P("physical", "novo"), P("physical", "velho")])?.id === "novo",
+);
+ok("bancada wokwi nao conta como placa", ultimoPacoteFisico([P("wokwi", "b")]) === null);
+ok("perfil ausente nao conta como placa", ultimoPacoteFisico([P(null, "x")]) === null);
+ok(
+  "perfil novo que ninguem previu tambem nao conta",
+  ultimoPacoteFisico([P("perfil-que-alguem-inventar-amanha", "y")]) === null,
+);
+ok("sem nenhuma linha, nao ha placa", ultimoPacoteFisico([]) === null);
 
 console.log(
   falhas === 0
