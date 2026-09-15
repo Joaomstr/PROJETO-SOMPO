@@ -33,6 +33,8 @@ function Mapa() {
   const [sel, setSel] = useState<string | null>(null);
   /** Selecionado a partir da LISTA: o mapa voa até a máquina. */
   const [voar, setVoar] = useState(false);
+  /** Conta os cliques na lista: clicar de novo na mesma máquina volta a voar até ela. */
+  const [pedidoVoo, setPedidoVoo] = useState(0);
   const [rota, setRota] = useState<{
     pontos: Array<[number, number]>;
     distanciaM: number;
@@ -102,6 +104,7 @@ function Mapa() {
                 setVoar(false);
               }}
               focar={posSelecionado}
+              pedidoFocar={pedidoVoo}
               altura={620}
               tileUrl={estado.configMapa.tileUrl}
               atribuicao={estado.configMapa.atribuicao}
@@ -110,17 +113,7 @@ function Mapa() {
           </Painel>
         </div>
         <div className="col-span-12 space-y-4 lg:col-span-4">
-          <Painel
-            titulo="Frota"
-            acoes={
-              voar ? (
-                <button onClick={() => setVoar(false)} className="selo selo-neutro">
-                  enquadrar tudo
-                </button>
-              ) : undefined
-            }
-            semCorpo
-          >
+          <Painel titulo="Frota" semCorpo>
             {equipamentos.length === 0 ? (
               <p className="p-3 text-xs text-muted-foreground">Nenhum equipamento no escopo.</p>
             ) : (
@@ -134,6 +127,7 @@ function Mapa() {
                           setSel(e.id);
                           // Só voa se a máquina tem posição medida.
                           setVoar(!!estDele);
+                          setPedidoVoo((n) => n + 1);
                         }}
                         className={`flex w-full items-center gap-2 px-3 py-1.5 text-left hover:bg-superficie-alta ${sel === e.id ? "bg-superficie-alta" : ""}`}
                       >
