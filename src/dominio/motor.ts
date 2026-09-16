@@ -1075,13 +1075,19 @@ export class Motor {
     this.estado.estados = estados;
     this.estado.catalogo = { ...catalogo, equipamentos };
     this.estado.telemetriaRecente = this.linhasTelemetria.slice(0, 120).map(paraTelemetria);
-    this.estado.resumoIA = estados.length
-      ? resumirOperacao(estados, equipamentos, this.estado.alertas, politicas)
+    // Só máquinas cadastradas entram no resumo e nas ações: telemetria órfã
+    // (rastreador sem cadastro, máquina apagada) vira "sem cadastro" para a
+    // lista de dispositivos, mas não pode inflar o "N sem contato" do painel —
+    // os cartões do painel só contam o que está no catálogo, e os dois
+    // números precisam bater.
+    const cadastradas = estados.filter((e) => !e.equipamentoId.startsWith("sem-cadastro:"));
+    this.estado.resumoIA = cadastradas.length
+      ? resumirOperacao(cadastradas, equipamentos, this.estado.alertas, politicas)
       : null;
 
     const decididas = this.estado.acoesIA.filter((a) => a.estado !== "pendente").slice(0, 200);
-    const novas = estados.length
-      ? gerarAcoesProativas(estados, equipamentos, this.estado.alertas, politicas)
+    const novas = cadastradas.length
+      ? gerarAcoesProativas(cadastradas, equipamentos, this.estado.alertas, politicas)
       : [];
     this.estado.acoesIA = [...novas, ...decididas];
   }
