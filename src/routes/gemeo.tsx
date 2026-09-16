@@ -578,14 +578,17 @@ function GemeoDigital() {
           </Painel>
 
           {/*
-            Fica NESTA coluna, e nao embaixo da cena junto de "Camadas", por um
-            motivo pratico: a cena ocupa a altura toda da janela, entao qualquer
-            painel abaixo dela so existe para quem rola a pagina — e ninguem
-            rola atras de um controle que nao sabe que existe. Aqui ele nasce
-            visivel, e ao lado da Unidade, que e de onde sai a coordenada padrao.
+            Logo abaixo da Unidade porque e dela que o quarteirao vem: a rua
+            chega junto com a unidade selecionada, sem formulario. `LADO` e o
+            lado vivo do campo — o mesmo recorte que o relevo usa.
           */}
           <RecorteUrbano
-            sede={fazendaTerreno ? { lat: fazendaTerreno.lat, lon: fazendaTerreno.lon } : null}
+            fazenda={
+              fazendaTerreno
+                ? { id: fazendaTerreno.id, lat: fazendaTerreno.lat, lon: fazendaTerreno.lon }
+                : null
+            }
+            ladoM={LADO}
           />
 
           <Painel titulo="Frota" semCorpo={semFrotaCadastrada}>

@@ -44,6 +44,16 @@ export interface RespostaUrbano {
   degradado: boolean;
   /** Presente sempre que `degradado` — diz o que fazer, não só o que falhou. */
   motivo?: string;
+  /**
+   * A Overpass respondeu e não há edificação nem via neste recorte.
+   *
+   * É um campo próprio, e não um texto a ser comparado, porque quem chama
+   * precisa distinguir "zona rural" de "a busca falhou" — e a maioria das
+   * unidades do produto é fazenda no meio do mato, onde vazio é o esperado.
+   * Casar a mensagem por substring faria a distinção morrer em silêncio no dia
+   * em que alguém reescrevesse a frase.
+   */
+  vazio?: boolean;
 }
 
 const METROS_POR_GRAU_LAT = 111320; // mesma constante de sensores.ts
@@ -158,6 +168,7 @@ export const buscarRecorteUrbano = createServerFn({ method: "GET" })
         return {
           ...base,
           degradado: true,
+          vazio: true,
           motivo:
             "A Overpass respondeu, mas não há edificação nem via mapeada neste recorte. " +
             "Confira se o ponto caiu em área urbana mapeada no OpenStreetMap.",

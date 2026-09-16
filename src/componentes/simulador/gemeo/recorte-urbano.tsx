@@ -1,82 +1,125 @@
 /**
- * Painel de recorte urbano: escolhe um pedaço de rua e traz o 3D dela.
+ * Quarteirão urbano da unidade selecionada — buscado sozinho, sem formulário.
  *
- * POR QUE PONTO MAIS LADO, E NÃO RETÂNGULO ARRASTADO NO MAPA
- * O que a busca precisa é de um centro e um tamanho — é literalmente o que a
- * Overpass recebe. Arrastar um retângulo produz a mesma coisa com um
- * componente de desenho a mais no mapa compartilhado, que hoje não tem seleção
- * e é usado por outras quatro telas. O ganho é de conforto; o custo cai numa
- * peça que não é desta frente.
+ * POR QUE NÃO HÁ CAMPO DE LATITUDE AQUI
+ * A primeira versão deste painel pedia latitude, longitude e tamanho, e
+ * aplicava o recorte por cima da unidade atual. Estava errado de desenho: o
+ * portal já sabe criar um lugar a partir de uma coordenada — é o caminho sem
+ * CAR em `/fazendas`, que grava a unidade, busca relevo e foto de satélite e
+ * a coloca na lista de seleção. Pedir a coordenada de novo aqui criava um
+ * segundo conceito de "onde estou" que não virava lugar nenhum e não aparecia
+ * em lista alguma.
  *
- * O CENTRO PADRÃO É A SEDE DA UNIDADE
- * A sede já é a âncora que converte latitude/longitude em metros do campo em
- * todo o resto do gêmeo. Usar outro centro aqui colocaria o quarteirão
- * deslocado do relevo sem ninguém ver o porquê.
+ * Agora o fluxo é um só: cadastra-se a unidade pela coordenada em `/fazendas`,
+ * ela aparece na lista, e ao selecioná-la aqui a rua vem junto do relevo.
  *
- * O RESUMO NÃO É ENFEITE
- * Ele mostra quantos prédios têm altura MEDIDA contra derivada, e quantas vias
- * têm pavimento mapeado. É o que permite olhar a cena e saber o que ali é dado
- * e o que é estimativa — antes de tirar conclusão de um teste de campo.
+ * O CACHE É POR UNIDADE, E EXISTE POR EDUCAÇÃO
+ * A Overpass é um serviço público compartilhado. Alternar entre duas unidades
+ * não pode disparar uma consulta a cada clique — a resposta de cada unidade
+ * fica guardada na memória da aba, inclusive a resposta "não há nada aqui".
+ *
+ * ZONA RURAL NÃO É ERRO
+ * A maioria das unidades é fazenda no meio do mato, onde o OSM não tem
+ * edificação nem via. Isso não é falha: o painel diz que não há quarteirão e a
+ * cena segue sendo o campo. Só falha de rede aparece como falha.
  */
-import { useState } from "react";
-import { Boxes, Download, Trash2 } from "lucide-react";
-import { Painel, Botao } from "@/componentes/comuns";
+import { useEffect, useState } from "react";
+import { Boxes, LoaderCircle } from "lucide-react";
+import { Painel } from "@/componentes/comuns";
 import { latLonParaLocal } from "@/dominio/campo3d/sensores";
 import { buscarRecorteUrbano, LADO_MAXIMO_M } from "@/dominio/campo3d/urbano.functions";
 import {
   definirQuarteirao,
   montarQuarteirao,
   resumirQuarteirao,
-  quarteiraoAtual,
+  type Quarteirao,
   type ResumoQuarteirao,
 } from "@/dominio/campo3d/urbano";
 
-/** Tamanhos oferecidos. Acima do teto a Overpass recusa — ver LADO_MAXIMO_M. */
-const LADOS = [300, 600, 900, 1200];
+/**
+ * Resposta por unidade, viva enquanto a aba estiver aberta.
+ * `null` guardado é resposta legítima: significa "já perguntei, não há rua".
+ */
+const cache = new Map<string, Quarteirao | null>();
 
-export function RecorteUrbano({ sede }: { sede: { lat: number; lon: number } | null }) {
-  const [lat, setLat] = useState(sede ? String(sede.lat) : "");
-  const [lon, setLon] = useState(sede ? String(sede.lon) : "");
-  const [ladoM, setLadoM] = useState(600);
-  const [carregando, setCarregando] = useState(false);
-  const [erro, setErro] = useState<string | null>(null);
-  const [resumo, setResumo] = useState<ResumoQuarteirao | null>(() => {
-    const q = quarteiraoAtual();
-    return q ? resumirQuarteirao(q) : null;
-  });
+type Estado =
+  | { fase: "ocioso" }
+  | { fase: "buscando" }
+  | { fase: "pronto"; resumo: ResumoQuarteirao }
+  | { fase: "vazio" }
+  | { fase: "erro"; motivo: string };
 
-  const importar = async () => {
-    const la = Number(lat.replace(",", "."));
-    const lo = Number(lon.replace(",", "."));
-    if (!Number.isFinite(la) || !Number.isFinite(lo)) {
-      setErro("Latitude e longitude precisam ser números. Use ponto ou vírgula decimal.");
+export function RecorteUrbano({
+  fazenda,
+  ladoM,
+}: {
+  fazenda: { id: string; lat: number; lon: number } | null;
+  /** Lado do campo da unidade. A busca usa o mesmo recorte que o relevo. */
+  ladoM: number;
+}) {
+  const [estado, setEstado] = useState<Estado>({ fase: "ocioso" });
+
+  useEffect(() => {
+    if (!fazenda) {
+      definirQuarteirao(null);
+      setEstado({ fase: "ocioso" });
       return;
     }
-    setCarregando(true);
-    setErro(null);
-    try {
-      const r = await buscarRecorteUrbano({ data: { lat: la, lon: lo, ladoM } });
-      if (r.degradado) {
-        setErro(r.motivo ?? "A busca falhou sem dizer o motivo.");
-        return;
-      }
-      // A projeção passa daqui para dentro de propósito: `urbano.ts` não importa
-      // nada, e é isso que evita o ciclo com `terreno.ts`. Ver o cabeçalho de lá.
-      const q = montarQuarteirao(r.bruto, r.centro, r.ladoM, latLonParaLocal, r.fonte);
-      definirQuarteirao(q);
-      setResumo(resumirQuarteirao(q));
-    } catch (e) {
-      setErro(e instanceof Error ? e.message : "Falha ao falar com o servidor.");
-    } finally {
-      setCarregando(false);
-    }
-  };
 
-  const limpar = () => {
+    // O teto não é capricho: acima dele a Overpass recusa, e uma fazenda de
+    // 5 km de lado pediria o município inteiro. Recortar o centro é melhor do
+    // que a consulta voltar vazia.
+    const lado = Math.min(LADO_MAXIMO_M, Math.max(100, Math.round(ladoM)));
+    let vivo = true;
+
+    const aplicar = (q: Quarteirao | null) => {
+      if (!vivo) return;
+      definirQuarteirao(q);
+      setEstado(q ? { fase: "pronto", resumo: resumirQuarteirao(q) } : { fase: "vazio" });
+    };
+
+    if (cache.has(fazenda.id)) {
+      aplicar(cache.get(fazenda.id) ?? null);
+      return;
+    }
+
+    setEstado({ fase: "buscando" });
+    // Enquanto a resposta não chega, a cena não pode ficar com a rua da unidade
+    // ANTERIOR desenhada por cima do relevo desta.
     definirQuarteirao(null);
-    setResumo(null);
-    setErro(null);
-  };
+
+    void buscarRecorteUrbano({ data: { lat: fazenda.lat, lon: fazenda.lon, ladoM: lado } })
+      .then((r) => {
+        if (!vivo) return;
+        if (r.degradado) {
+          // Vazio é resposta, não falha: zona rural. Fica no cache para não
+          // perguntar de novo a cada troca de unidade.
+          if (r.vazio) {
+            cache.set(fazenda.id, null);
+            aplicar(null);
+          } else {
+            setEstado({ fase: "erro", motivo: r.motivo ?? "A busca falhou sem dizer o motivo." });
+          }
+          return;
+        }
+        const q = montarQuarteirao(r.bruto, r.centro, r.ladoM, latLonParaLocal, r.fonte);
+        cache.set(fazenda.id, q);
+        aplicar(q);
+      })
+      .catch((e: unknown) => {
+        if (vivo)
+          setEstado({
+            fase: "erro",
+            motivo: e instanceof Error ? e.message : "Falha ao falar com o servidor.",
+          });
+      });
+
+    return () => {
+      vivo = false;
+    };
+  }, [fazenda?.id, fazenda?.lat, fazenda?.lon, ladoM, fazenda]);
+
+  if (estado.fase === "ocioso") return null;
 
   const pct = (a: number, b: number) => (b ? `${Math.round((a / b) * 100)}%` : "—");
 
@@ -84,122 +127,71 @@ export function RecorteUrbano({ sede }: { sede: { lat: number; lon: number } | n
     <Painel
       titulo={
         <span className="flex items-center gap-1.5">
-          <Boxes className="size-3.5 text-primary" aria-hidden /> Recorte urbano
+          <Boxes className="size-3.5 text-primary" aria-hidden /> Quarteirão urbano
         </span>
       }
-      acoes={
-        resumo && (
-          <Botao tamanho="sm" variante="secundario" onClick={limpar}>
-            <Trash2 className="size-3.5" aria-hidden /> Limpar
-          </Botao>
-        )
-      }
     >
-      <p className="mb-2 text-[11px] text-muted-foreground">
-        Traz as edificações e as vias reais do OpenStreetMap para dentro da cena. O pavimento de
-        cada rua vira atrito e vibração de verdade — asfalto e paralelepípedo não se comportam igual
-        debaixo da roda.
-      </p>
-
-      <div className="grid grid-cols-2 gap-2">
-        <label className="text-[11px] text-muted-foreground">
-          Latitude
-          <input
-            value={lat}
-            onChange={(e) => setLat(e.target.value)}
-            placeholder="-23.5614"
-            className="numero mt-0.5 h-8 w-full rounded-md border border-linha bg-superficie-alta px-2 text-sm text-foreground"
-          />
-        </label>
-        <label className="text-[11px] text-muted-foreground">
-          Longitude
-          <input
-            value={lon}
-            onChange={(e) => setLon(e.target.value)}
-            placeholder="-46.6560"
-            className="numero mt-0.5 h-8 w-full rounded-md border border-linha bg-superficie-alta px-2 text-sm text-foreground"
-          />
-        </label>
-      </div>
-
-      <label className="mt-2 block text-[11px] text-muted-foreground">
-        Lado do recorte
-        <select
-          value={ladoM}
-          onChange={(e) => setLadoM(Number(e.target.value))}
-          className="mt-0.5 h-8 w-full rounded-md border border-linha bg-superficie-alta px-2 text-sm text-foreground"
-        >
-          {LADOS.map((l) => (
-            <option key={l} value={l}>
-              {l} m × {l} m
-            </option>
-          ))}
-        </select>
-      </label>
-
-      <div className="mt-2 flex flex-wrap gap-2">
-        <Botao tamanho="sm" onClick={() => void importar()} disabled={carregando}>
-          <Download className="size-3.5" aria-hidden />
-          {carregando ? "Buscando…" : "Importar quarteirão"}
-        </Botao>
-        {sede && (
-          <Botao
-            tamanho="sm"
-            variante="secundario"
-            onClick={() => {
-              setLat(String(sede.lat));
-              setLon(String(sede.lon));
-            }}
-          >
-            Usar a sede
-          </Botao>
-        )}
-      </div>
-
-      {erro && (
-        <p className="mt-2 rounded-md border border-risco-alto/40 bg-risco-alto-fraco px-2 py-1.5 text-[11px] text-risco-alto">
-          {erro}
+      {estado.fase === "buscando" && (
+        <p className="flex items-center gap-1.5 text-xs text-muted-foreground">
+          <LoaderCircle className="size-3.5 animate-spin" aria-hidden />
+          Buscando edificações e vias desta unidade…
         </p>
       )}
 
-      {resumo && (
-        <dl className="mt-3 space-y-1 border-t border-linha pt-2 text-[11px]">
+      {estado.fase === "vazio" && (
+        <p className="text-[11px] text-muted-foreground">
+          O OpenStreetMap não tem edificação nem via mapeada no recorte desta unidade — o que é o
+          esperado em zona rural. A cena segue sendo o campo.
+        </p>
+      )}
+
+      {estado.fase === "erro" && (
+        <p className="rounded-md border border-risco-alto/40 bg-risco-alto-fraco px-2 py-1.5 text-[11px] text-risco-alto">
+          {estado.motivo}
+        </p>
+      )}
+
+      {estado.fase === "pronto" && (
+        <dl className="space-y-1 text-[11px]">
           <div className="flex justify-between gap-2">
             <dt className="text-muted-foreground">Edificações</dt>
-            <dd className="numero">{resumo.predios}</dd>
+            <dd className="numero">{estado.resumo.predios}</dd>
           </div>
           <div className="flex justify-between gap-2">
             <dt className="text-muted-foreground">…com altura medida</dt>
             <dd className="numero">
-              {resumo.prediosComAlturaMedida} ({pct(resumo.prediosComAlturaMedida, resumo.predios)})
+              {estado.resumo.prediosComAlturaMedida} (
+              {pct(estado.resumo.prediosComAlturaMedida, estado.resumo.predios)})
             </dd>
           </div>
           <div className="flex justify-between gap-2">
             <dt className="text-muted-foreground">Mais alto</dt>
-            <dd className="numero">{resumo.maisAltoM.toFixed(0)} m</dd>
+            <dd className="numero">{estado.resumo.maisAltoM.toFixed(0)} m</dd>
           </div>
           <div className="flex justify-between gap-2">
             <dt className="text-muted-foreground">Vias dirigíveis</dt>
             <dd className="numero">
-              {resumo.viasDirigiveis} de {resumo.vias}
+              {estado.resumo.viasDirigiveis} de {estado.resumo.vias}
             </dd>
           </div>
           <div className="flex justify-between gap-2">
             <dt className="text-muted-foreground">…com pavimento mapeado</dt>
             <dd className="numero">
-              {resumo.viasComSuperficie} ({pct(resumo.viasComSuperficie, resumo.vias)})
+              {estado.resumo.viasComSuperficie} (
+              {pct(estado.resumo.viasComSuperficie, estado.resumo.vias)})
             </dd>
           </div>
           <p className="pt-1 text-muted-foreground">
-            O que não tem altura medida entra na cena mais escuro, e via sem pavimento mapeado
-            continua com o atrito do terreno — nenhum dos dois vira número inventado.
+            Prédio sem altura medida entra na cena mais escuro; via sem pavimento mapeado mantém o
+            atrito do terreno. Nenhum dos dois vira número inventado.
           </p>
         </dl>
       )}
 
       <p className="mt-2 text-[10px] text-muted-foreground">
-        Fonte: Overpass API / OpenStreetMap (ODbL), sem chave e sem cadastro. Recorte de 100 a{" "}
-        {LADO_MAXIMO_M} m.
+        Para testar uma rua, cadastre a unidade pela coordenada em <strong>/fazendas</strong> — o
+        caminho sem CAR — e selecione-a acima. Fonte: Overpass API / OpenStreetMap (ODbL), sem chave
+        e sem cadastro.
       </p>
     </Painel>
   );
