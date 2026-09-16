@@ -626,25 +626,11 @@ function GemeoDigital() {
           </Painel>
 
           {/*
-            Logo abaixo da Unidade porque e dela que o quarteirao vem: a rua
-            chega junto com a unidade selecionada, sem formulario. `LADO` e o
-            lado vivo do campo — o mesmo recorte que o relevo usa.
+            Só aparece na unidade com cena pré-montada (a Anália Franco): resume o
+            quarteirão que veio pronto. Fazenda não tem quarteirão, e a busca ao
+            vivo na Overpass saiu da tela — ver recorte-urbano.tsx.
           */}
-          <RecorteUrbano
-            fazenda={
-              // Toda unidade pergunta ao OSM se há quarteirão ali. É UMA consulta
-              // por unidade por aba (o resultado fica em cache, inclusive o
-              // vazio), e no meio do mato a resposta chega vazia em segundos.
-              // O cenário marcado em /fazendas continua valendo como informação,
-              // mas não como pré-requisito: a rua tem de aparecer sem que
-              // ninguém precise rodar SQL nem lembrar de trocar um seletor.
-              fazendaTerreno
-                ? { id: fazendaTerreno.id, lat: fazendaTerreno.lat, lon: fazendaTerreno.lon }
-                : null
-            }
-            ladoM={LADO}
-            pronto={cenaPronta?.quarteirao ?? null}
-          />
+          <RecorteUrbano pronto={cenaPronta?.quarteirao ?? null} />
 
           <Painel titulo="Frota" semCorpo={semFrotaCadastrada}>
             {semFrotaCadastrada ? (
