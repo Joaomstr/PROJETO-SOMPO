@@ -1,4 +1,4 @@
-import { ehAdministrador } from "@/dominio/escopo";
+import { ehAdministrador, veTudo } from "@/dominio/escopo";
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { useEffect, useMemo, useRef, useState } from "react";
 import {
@@ -19,7 +19,7 @@ import {
   Tractor,
   X,
 } from "lucide-react";
-import { useCatalogo, useEstado, useMotor } from "@/app/estado";
+import { useCatalogo, useEscopo, useEstado, useMotor } from "@/app/estado";
 import { Shell, Cabecalho } from "@/componentes/layout";
 import { Painel, Botao, Vazio } from "@/componentes/comuns";
 import { obterRegiao } from "@/dominio/ambiente.functions";
@@ -1269,6 +1269,14 @@ function Fazendas() {
   const estado = useEstado();
   const catalogo = useCatalogo();
   const motor = useMotor();
+  // O escopo do IAM (src/dominio/escopo.ts): quem não vê a carteira inteira só
+  // vê o próprio cliente e as unidades dele. A política do banco é a garantia
+  // final; a tela não pode mostrar o que a política um dia deixar passar.
+  const { permitidas } = useEscopo();
+  const carteiraInteira = estado.sessao
+    ? veTudo(estado.sessao.usuario, estado.sessao.origem)
+    : true;
+  const meuClienteId = estado.sessao?.usuario.clienteId;
   const [novoCliente, setNovoCliente] = useState(false);
   const [editCliente, setEditCliente] = useState<Cliente | null>(null);
   const [novaFazendaDe, setNovaFazendaDe] = useState<string | null>(null);
@@ -1294,8 +1302,18 @@ function Fazendas() {
    */
   const visiveis = useMemo(() => {
     const termo = normalizar(busca);
-    return catalogo.CLIENTES.flatMap((c) => {
-      const todas = catalogo.FAZENDAS.filter((f) => f.clienteId === c.id);
+    const noEscopo = new Set(permitidas);
+    const clientes = carteiraInteira
+      ? catalogo.CLIENTES
+      : catalogo.CLIENTES.filter(
+          (c) =>
+            c.id === meuClienteId ||
+            catalogo.FAZENDAS.some((f) => f.clienteId === c.id && noEscopo.has(f.id)),
+        );
+    return clientes.flatMap((c) => {
+      const todas = catalogo.FAZENDAS.filter(
+        (f) => f.clienteId === c.id && (carteiraInteira || noEscopo.has(f.id)),
+      );
       const doEstado = uf ? todas.filter((f) => f.uf.trim().toUpperCase() === uf) : todas;
       if (uf && doEstado.length === 0) return [];
       if (!termo) return [{ cliente: c, fazendas: doEstado }];
@@ -1305,7 +1323,7 @@ function Fazendas() {
         : doEstado.filter((f) => normalizar(`${f.nome} ${f.municipio} ${f.uf}`).includes(termo));
       return clienteBate || fazendas.length > 0 ? [{ cliente: c, fazendas }] : [];
     });
-  }, [catalogo.CLIENTES, catalogo.FAZENDAS, busca, uf]);
+  }, [catalogo.CLIENTES, catalogo.FAZENDAS, busca, uf, permitidas, carteiraInteira, meuClienteId]);
   const totalUnidades = visiveis.reduce((n, v) => n + v.fazendas.length, 0);
   const filtrando = busca.trim() !== "" || uf !== "";
 
@@ -1363,7 +1381,7 @@ function Fazendas() {
     <Shell>
       <Cabecalho
         titulo="Clientes, fazendas e frota"
-        descricao="O catálogo real da operação. Tudo cadastrado aqui alimenta o painel, o mapa, o provisionamento e a ingestão de telemetria — não há frota de demonstração no sistema."
+        descricao="O catálogo real da operação. Tudo cadastrado aqui alimenta o painel, o mapa, o provisionamento e a ingestão de telemetria."
         acoes={
           podeEditar ? (
             <span className="flex flex-wrap items-center gap-2">
@@ -1386,8 +1404,9 @@ function Fazendas() {
 
       {!podeEditar && (
         <p className="mb-3 rounded-md border border-risco-moderado/40 bg-risco-moderado-fraco px-3 py-2 text-xs text-risco-moderado">
-          Cadastro em modo leitura: é necessário entrar com o superadmin real (Supabase) para criar
-          ou alterar clientes, unidades e equipamentos.
+          {estado.sessao?.real
+            ? "Cadastro em modo leitura: você enxerga as unidades e a frota do seu cliente. Criar ou alterar clientes, unidades e equipamentos é tarefa do administrador."
+            : "Cadastro em modo leitura: é necessário entrar com o superadmin real (Supabase) para criar ou alterar clientes, unidades e equipamentos."}
         </p>
       )}
 

@@ -384,16 +384,22 @@ export const listarTelemetriaReal = createServerFn({ method: "GET" })
 /* ------------------------------------------------------------------ */
 
 /** Dados do próprio usuário autenticado — não exige admin, só enxerga a própria linha. */
+/**
+ * O próprio perfil e os próprios papéis do usuário autenticado.
+ *
+ * Lê com a chave de serviço, FILTRANDO pelo `userId` da sessão: é o dado do
+ * próprio usuário, e é dele que sai o escopo inteiro da interface (cliente,
+ * lista de fazendas, papel). Depender da política de leitura da tabela aqui
+ * era frágil — uma política mais restrita, correta para os outros perfis,
+ * deixaria o usuário sem enxergar o próprio cliente e a tela inteira vazia.
+ */
 export const meuPerfil = createServerFn({ method: "GET" })
   .middleware([requireSupabaseAuth])
   .handler(async ({ context }) => {
+    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
     const [{ data: perfil }, { data: papeis }] = await Promise.all([
-      context.supabase
-        .from("perfis_usuario")
-        .select("*")
-        .eq("user_id", context.userId)
-        .maybeSingle(),
-      context.supabase.from("papeis_usuario").select("role").eq("user_id", context.userId),
+      supabaseAdmin.from("perfis_usuario").select("*").eq("user_id", context.userId).maybeSingle(),
+      supabaseAdmin.from("papeis_usuario").select("role").eq("user_id", context.userId),
     ]);
     return { perfil, papeis: (papeis ?? []).map((r) => r.role) };
   });
@@ -431,6 +437,43 @@ export const convidarUsuario = createServerFn({ method: "POST" })
       entidade_id: convite.user?.id ?? data.email,
       resumo: `Convite enviado para ${data.email}`,
       chave: `convite-${data.email}-${Date.now()}`,
+    });
+    return { ok: true as const };
+  });
+
+/**
+ * Vincula (ou desvincula, com `clienteId: null`) um usuário a um cliente
+ * segurado. É o que faz o IAM funcionar para quem entra pelo cliente: com o
+ * vínculo, o usuário enxerga TODAS as unidades daquele cliente, inclusive as
+ * cadastradas depois — sem lista explícita para manter (src/dominio/escopo.ts).
+ *
+ * Existe porque o vínculo só nascia junto com o cliente, no formulário de
+ * cadastro; um usuário convidado por e-mail ou criado antes das unidades ficava
+ * sem cliente e via a plataforma vazia. O administrador conserta aqui, sem SQL.
+ */
+export const definirClienteDoUsuario = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((d: { userId: string; clienteId: string | null }) => d)
+  .handler(async ({ data, context }) => {
+    await exigirAdmin(context);
+    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+    const { error } = await supabaseAdmin
+      .from("perfis_usuario")
+      // `as never`: o tipo gerado do banco ainda não conhece `cliente_id`
+      // (migração 20260827100000), mesma convenção do cadastro do cliente.
+      .update({ cliente_id: data.clienteId } as never)
+      .eq("user_id", data.userId);
+    if (error) throw new Error(error.message);
+    await supabaseAdmin.from("auditoria").insert({
+      ator: context.userId,
+      perfil: "admin",
+      tipo: "acao_usuario",
+      entidade: "perfis_usuario",
+      entidade_id: data.userId,
+      resumo: data.clienteId
+        ? `Usuário vinculado ao cliente ${data.clienteId}`
+        : "Usuário desvinculado de cliente",
+      chave: `cliente-usuario-${data.userId}-${Date.now()}`,
     });
     return { ok: true as const };
   });

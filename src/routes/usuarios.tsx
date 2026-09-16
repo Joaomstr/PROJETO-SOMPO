@@ -3,7 +3,13 @@ import { useEffect, useState } from "react";
 import { Mail, ShieldCheck, UserPlus } from "lucide-react";
 import { Shell, Cabecalho } from "@/componentes/layout";
 import { Painel, Botao, Vazio, dataHora } from "@/componentes/comuns";
-import { listarUsuarios, definirPapel, convidarUsuario } from "@/lib/admin.functions";
+import { useCatalogo } from "@/app/estado";
+import {
+  listarUsuarios,
+  definirPapel,
+  convidarUsuario,
+  definirClienteDoUsuario,
+} from "@/lib/admin.functions";
 
 export const Route = createFileRoute("/usuarios")({
   head: () => ({
@@ -27,6 +33,8 @@ type Usuario = Awaited<ReturnType<typeof listarUsuarios>>[number];
 
 function Usuarios() {
   const [usuarios, setUsuarios] = useState<Usuario[]>([]);
+  const catalogo = useCatalogo();
+  const [vinculando, setVinculando] = useState<string | null>(null);
   const [erro, setErro] = useState<string | null>(null);
   const [carregando, setCarregando] = useState(true);
   const [alterando, setAlterando] = useState<string | null>(null);
@@ -54,6 +62,19 @@ function Usuarios() {
   useEffect(() => {
     void carregar();
   }, []);
+
+  /** Vínculo com cliente: quem entra pelo cliente enxerga todas as unidades dele. */
+  const definirCliente = async (userId: string, clienteId: string) => {
+    setVinculando(userId);
+    try {
+      await definirClienteDoUsuario({ data: { userId, clienteId: clienteId || null } });
+      await carregar();
+    } catch (e) {
+      setErro(e instanceof Error ? e.message : "Falha ao vincular o usuário ao cliente.");
+    } finally {
+      setVinculando(null);
+    }
+  };
 
   const alternarPapel = async (userId: string, role: Papel, tem: boolean) => {
     setAlterando(`${userId}:${role}`);
@@ -94,7 +115,7 @@ function Usuarios() {
     <Shell>
       <Cabecalho
         titulo="Usuários e perfis"
-        descricao="Não existe cadastro público. Novos acessos reais nascem de um convite por e-mail emitido aqui; o papel controla o que a conta pode fazer no backend, independentemente da lente de visualização usada no app."
+        descricao="Não existe cadastro público. Novos acessos reais nascem de um convite por e-mail emitido aqui. O papel controla o que a conta pode fazer; o cliente vinculado controla o que ela enxerga: usuário de cliente vê todas as unidades e a frota daquele cliente, e nada dos outros."
       />
 
       {erro && (
@@ -153,6 +174,7 @@ function Usuarios() {
                   <th>E-mail</th>
                   <th>Desde</th>
                   <th>Ativo</th>
+                  <th>Cliente</th>
                   <th>Papéis</th>
                 </tr>
               </thead>
@@ -168,6 +190,23 @@ function Usuarios() {
                       <span className={`selo ${u.ativo ? "selo-baixo" : "selo-neutro"}`}>
                         {u.ativo ? "ativo" : "inativo"}
                       </span>
+                    </td>
+                    <td>
+                      <select
+                        value={(u as { cliente_id?: string | null }).cliente_id ?? ""}
+                        onChange={(e) => void definirCliente(u.user_id, e.target.value)}
+                        disabled={vinculando === u.user_id}
+                        aria-label={`Cliente de ${u.nome}`}
+                        title="Usuário de cliente enxerga todas as unidades desse cliente; sem cliente, só o que os papéis e a lista de unidades permitirem"
+                        className="h-8 max-w-56 rounded-md border border-input bg-superficie px-2 text-xs"
+                      >
+                        <option value="">— sem cliente (interno) —</option>
+                        {catalogo.CLIENTES.map((c) => (
+                          <option key={c.id} value={c.id}>
+                            {c.nome}
+                          </option>
+                        ))}
+                      </select>
                     </td>
                     <td>
                       <div className="flex flex-wrap gap-1">
