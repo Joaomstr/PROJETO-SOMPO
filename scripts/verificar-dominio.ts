@@ -1592,6 +1592,24 @@ secao("Credencial da IA generativa");
       semChave.chaveApi === "sk-oa" &&
       semChave.variavel === "OPENAI_API_KEY",
   );
+  const { descreverChave } = await import("../src/dominio/ia-credencial.server");
+  ok(
+    "token de sessao do Claude Code e reconhecido como tal, sem revelar a chave",
+    descreverChave("sk-ant-oat01-segredo", "anthropic").includes("token de sessão") &&
+      !descreverChave("sk-ant-oat01-segredo", "anthropic").includes("segredo"),
+  );
+  ok(
+    "chave da OpenAI no provedor Anthropic e apontada como de outro provedor",
+    descreverChave("sk-proj-abc", "anthropic").includes("outro provedor"),
+  );
+  ok(
+    "chave da Anthropic no provedor OpenAI pede para trocar o provedor",
+    descreverChave("sk-ant-api03-abc", "openai").includes("Troque o provedor"),
+  );
+  ok(
+    "chave sem formato conhecido informa o tamanho e pede para conferir a colagem",
+    descreverChave("abc", "anthropic").includes("3 caracteres"),
+  );
   const cruzado = resolverCredencialIA({ provedor: "openai" }, { ANTHROPIC_API_KEY: "sk-ant" });
   ok(
     "chave de outro provedor no ambiente nao serve: OpenAI fica sem chave",

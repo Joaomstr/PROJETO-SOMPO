@@ -204,7 +204,7 @@ export const testarIntegracao = createServerFn({ method: "POST" })
         case "ia": {
           // Mesma resolução das chamadas reais: /configuracoes manda, e sem
           // chave lá vale a variável de ambiente (ia-credencial.server.ts).
-          const { resolverCredencialIA, semChaveTexto } =
+          const { resolverCredencialIA, semChaveTexto, descreverChave } =
             await import("@/dominio/ia-credencial.server");
           const cred = resolverCredencialIA({
             provedor: v["provedor"],
@@ -214,18 +214,30 @@ export const testarIntegracao = createServerFn({ method: "POST" })
             throw new Error(semChaveTexto(cred));
           }
           const chave = cred.chaveApi;
+          const provedorIA = cred.provedor;
           const de =
             cred.origem === "ambiente" ? `chave de ${cred.variavel}` : "chave de /configuracoes";
+          // Chave recusada (401/403): o provedor não diz por quê, mas o
+          // formato da chave costuma dizer — token de sessão, chave de outro
+          // provedor, chave cortada. A descrição nunca inclui a chave.
+          const nome = provedorIA === "openai" ? "OpenAI" : "Anthropic";
+          const explicarRecusa = (e: unknown): never => {
+            const msg = e instanceof Error ? e.message : "";
+            if (!/^HTTP 40[13]$/.test(msg)) throw e;
+            throw new Error(
+              `${nome} recusou a ${de} (${msg}). ${descreverChave(chave, provedorIA)}`,
+            );
+          };
           if (cred.provedor === "openai") {
             const r = await comTempo("https://api.openai.com/v1/models", {
               headers: { Authorization: `Bearer ${chave}` },
-            });
+            }).catch(explicarRecusa);
             const j = (await r.json()) as { data?: unknown[] };
             return `OpenAI autenticada (${de}): ${j.data?.length ?? 0} modelos disponíveis.`;
           }
           const r = await comTempo("https://api.anthropic.com/v1/models", {
             headers: { "x-api-key": chave, "anthropic-version": "2023-06-01" },
-          });
+          }).catch(explicarRecusa);
           const j = (await r.json()) as { data?: unknown[] };
           return `Anthropic autenticada (${de}): ${j.data?.length ?? 0} modelos disponíveis.`;
         }
