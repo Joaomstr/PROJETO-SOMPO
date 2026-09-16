@@ -12,11 +12,18 @@
  * prontos e transforma em three.js e em corpo do Rapier.
  *
  * O QUE A COR DIZ
- * Prédio com altura medida (`height` no OSM) sai em concreto claro; prédio cuja
- * altura foi derivada de `building:levels`, ou que caiu na altura de
- * referência, sai mais escuro e fosco. Não é decoração: é o operador
- * conseguindo ver, de dentro da cena, qual silhueta é dado e qual é estimativa
- * — a mesma regra que faz o selo "simulado" existir no resto do portal.
+ * Tudo é cinza de maquete (ver `COR`). A única distinção é por vértice: a laje
+ * sai mais escura que a fachada, para o olho separar topo de parede numa massa
+ * de mil caixas. Se a altura foi medida ou estimada está escrito no painel, em
+ * texto — na maquete essa distinção em cor seria ruído.
+ *
+ * DOIS MODOS, UM CÓDIGO
+ * Quarteirão VIVO (Overpass, unidade "urbano"): maquete — via como fita cinza
+ * por cima do relevo, sem árvore. CENA PRÉ-MONTADA (`cena-pronta.ts`,
+ * `relevoDaCena` presente): a textura desenhada já traz rua, calçada, quadra e
+ * parque na projeção exata do campo, então a fita não é desenhada (ficaria por
+ * cima da faixa pintada), e as árvores entram — a cena só as põe dentro de
+ * área verde, fora de rua, quadra e prédio.
  *
  * AS VIAS SÃO FITAS, E SÓ VISUAIS
  * O atrito e a sacudida da rua já entram pela física, em `atritoEm()` e
@@ -60,24 +67,34 @@ export interface CidadeVisual {
 /** Espessura da fita de via acima do relevo, em metros. */
 const ESPESSURA_VIA = 0.12;
 
+/**
+ * Paleta de MAQUETE, e a ausência de cor é o ponto.
+ *
+ * Isto não é a cena bonita: é o cenário de gravação. Quem assiste ao vídeo
+ * precisa entender em dois segundos o que é prédio, o que é rua e onde o carro
+ * está — e textura de satélite, telhado colorido e copa de árvore competem com
+ * o ponto que se move, que é a única coisa que importa ali.
+ *
+ * Então tudo é o mesmo cinza claro, e QUEM SEPARA AS FORMAS É A SOMBRA. É a
+ * mesma razão de uma maquete de arquitetura ser branca: sem cor para distrair,
+ * a luz rasante entrega volume, distância e profundidade sozinha.
+ *
+ * A rua é só um degrau mais escura — o bastante para ler o traçado, não o
+ * bastante para virar assunto.
+ */
 const COR = {
-  medido: 0xc9c6bd,
-  estimado: 0x8d8880,
-  copaMapeada: 0x4a7c3f,
-  copaEspalhada: 0x5d7e52,
-  tronco: 0x5a4632,
-  telhado: 0x6f6a63,
-  asfalto: 0x35322f,
-  pedra: 0x5b544c,
-  calcada: 0x9a958c,
+  predio: 0xd8d6d2,
+  via: 0xa9a6a1,
+  calcada: 0xc2bfba,
+  chao: 0xcfccc7,
+  /** Só na cena pré-montada, dentro de área verde: a única cor além do cinza. */
+  copa: 0x5f8a4a,
+  tronco: 0x6b5a48,
 };
 
+/** Calçada um tom acima da pista, para a borda da rua existir sem virar cor. */
 function corDaVia(v: Via): number {
-  if (v.tipo === "pedestre") return COR.calcada;
-  const s = v.superficie ?? "";
-  if (s === "cobblestone" || s === "sett" || s === "paving_stones" || s === "unhewn_cobblestone")
-    return COR.pedra;
-  return COR.asfalto;
+  return v.tipo === "pedestre" ? COR.calcada : COR.via;
 }
 
 /**
@@ -126,12 +143,12 @@ export function geometriaPredio(p: Predio, base: number): THREE.ExtrudeGeometry 
 /**
  * Cor por vértice: laje mais escura que a fachada, e cada prédio num tom.
  *
- * Tudo continua cinza — é a cor do material que diz "medido" ou "estimado", e
- * a cor por vértice só a MULTIPLICA. O que isto resolve é legibilidade: mil
- * caixas do mesmo cinza chapado viram uma massa sem borda; com a laje 40% mais
- * escura o olho separa topo de parede, e a variação de tom por prédio (±8%,
- * determinística pelo contorno) separa um lote do vizinho. Continua sendo UM
- * material por grupo — a cor por vértice não custa chamada de desenho.
+ * Tudo continua cinza — a cor por vértice só MULTIPLICA a do material. O que
+ * isto resolve é legibilidade: mil caixas do mesmo cinza chapado viram uma
+ * massa sem borda; com a laje 40% mais escura o olho separa topo de parede, e
+ * a variação de tom por prédio (±8%, determinística pelo contorno) separa um
+ * lote do vizinho. Continua sendo UM material — cor por vértice não custa
+ * chamada de desenho.
  */
 function pintarTelhadoEFachada(geo: THREE.ExtrudeGeometry, p: Predio): void {
   const normais = geo.attributes["normal"] as THREE.BufferAttribute | undefined;
@@ -162,18 +179,15 @@ function pintarTelhadoEFachada(geo: THREE.ExtrudeGeometry, p: Predio): void {
  * estimada, e essa distinção vale o material extra.
  */
 function materiaisPredio() {
-  return {
-    medido: new THREE.MeshLambertMaterial({
-      color: COR.medido,
-      flatShading: true,
-      vertexColors: true,
-    }),
-    estimado: new THREE.MeshLambertMaterial({
-      color: COR.estimado,
-      flatShading: true,
-      vertexColors: true,
-    }),
-  };
+  // Um material para o quarteirão inteiro: uma chamada de desenho, e a
+  // distinção medido/estimado sai da cor porque na maquete ela seria ruído.
+  // Quem precisa desse número tem ele escrito no painel, em texto.
+  const unico = new THREE.MeshLambertMaterial({
+    color: COR.predio,
+    flatShading: true,
+    vertexColors: true,
+  });
+  return { medido: unico, estimado: unico };
 }
 
 function malhaPredio(
@@ -282,68 +296,6 @@ function malhaVia(v: Via): THREE.Mesh | null {
 }
 
 /**
- * As árvores, em DUAS chamadas de desenho para o recorte inteiro.
- *
- * `InstancedMesh` e não uma malha por árvore: um parque de 1500 troncos seriam
- * 3000 objetos e a cena morreria calada — o mesmo modo de falha do material por
- * prédio, que já aconteceu uma vez nesta frente. Com instância, copa e tronco
- * viram duas chamadas, independentemente de serem 10 ou 1500 árvores.
- *
- * A cor separa a árvore que o OSM marcou (`natural=tree`) da que foi espalhada
- * dentro de um polígono de parque — pela mesma razão que a cor do prédio separa
- * altura medida de estimada: ninguém deve olhar a cena e achar que cada tronco
- * de uma praça foi levantado em campo.
- */
-function malhasArvores(arvores: Arvore[]): THREE.Object3D[] {
-  if (arvores.length === 0) return [];
-  const mapeadas = arvores.filter((a) => a.medida);
-  const espalhadas = arvores.filter((a) => !a.medida);
-
-  const partes: THREE.Object3D[] = [];
-  for (const [lote, cor] of [
-    [mapeadas, COR.copaMapeada],
-    [espalhadas, COR.copaEspalhada],
-  ] as const) {
-    if (lote.length === 0) continue;
-
-    // Copa: esfera de poucos segmentos. De longe lê como árvore, e de perto o
-    // facetado combina com o resto da cena, que é toda de superfície chapada.
-    const copa = new THREE.InstancedMesh(
-      new THREE.SphereGeometry(1, 6, 4),
-      new THREE.MeshLambertMaterial({ color: cor, flatShading: true }),
-      lote.length,
-    );
-    const tronco = new THREE.InstancedMesh(
-      new THREE.CylinderGeometry(0.16, 0.22, 1, 5),
-      new THREE.MeshLambertMaterial({ color: COR.tronco, flatShading: true }),
-      lote.length,
-    );
-    copa.castShadow = true;
-    tronco.castShadow = true;
-
-    const m = new THREE.Matrix4();
-    for (let i = 0; i < lote.length; i++) {
-      const a = lote[i]!;
-      const base = alturaEm(a.x, a.z);
-      // O tronco ocupa os 40% de baixo; a copa senta em cima dele.
-      const hTronco = a.alturaM * 0.4;
-      m.makeScale(1, hTronco, 1).setPosition(a.x, base + hTronco / 2, a.z);
-      tronco.setMatrixAt(i, m);
-      m.makeScale(a.raioM, (a.alturaM - hTronco) / 2, a.raioM).setPosition(
-        a.x,
-        base + hTronco + (a.alturaM - hTronco) / 2,
-        a.z,
-      );
-      copa.setMatrixAt(i, m);
-    }
-    copa.instanceMatrix.needsUpdate = true;
-    tronco.instanceMatrix.needsUpdate = true;
-    partes.push(tronco, copa);
-  }
-  return partes;
-}
-
-/**
  * Monta o quarteirão carregado. Devolve `null` quando não há recorte urbano —
  * o gêmeo continua sendo a fazenda, sem nada a acrescentar na cena.
  */
@@ -365,14 +317,59 @@ function malhasArvores(arvores: Arvore[]): THREE.Object3D[] {
  * lendo o rótulo por substring seria pior — quebraria calado no dia em que
  * alguém reescrevesse o texto. Na prática o recorte urbano só é buscado em
  * unidade marcada como urbana, onde a grade carregada é a do LiDAR.
- *
- * A EXCEÇÃO DECLARADA: uma cena pré-montada (`cena-pronta.ts`) chega com grade
- * e quarteirão casados e DIZ como se relacionam em `relevoDaCena`. Aí não há o
- * que deduzir — a grade dela é só o chão, e os prédios vão extrudados por cima.
  */
 function relevoTemVolumes(q: Quarteirao): boolean {
+  // Cena pré-montada declara a relação; não há o que deduzir.
   if (q.relevoDaCena) return q.relevoDaCena === "superficie";
   return gradeAtual().fonte === "mde";
+}
+
+/**
+ * As árvores da cena pré-montada, em DUAS chamadas de desenho.
+ *
+ * `InstancedMesh` e não uma malha por árvore: um parque de 900 troncos seriam
+ * 1800 objetos e a cena morreria calada — o mesmo modo de falha do material por
+ * prédio. Com instância, copa e tronco viram duas chamadas, sejam 10 ou 900.
+ *
+ * Só a cena pré-montada as desenha: ela as pôs dentro de área verde e fora de
+ * rua, quadra e prédio. No quarteirão vivo da maquete, árvore não entra — copa
+ * é a forma que mais esconde rua e fachada vista de cima.
+ */
+function malhasArvores(arvores: Arvore[]): THREE.Object3D[] {
+  if (arvores.length === 0) return [];
+  // Copa: esfera de poucos segmentos. De longe lê como árvore, e de perto o
+  // facetado combina com o resto da cena, que é toda de superfície chapada.
+  const copa = new THREE.InstancedMesh(
+    new THREE.SphereGeometry(1, 6, 4),
+    new THREE.MeshLambertMaterial({ color: COR.copa, flatShading: true }),
+    arvores.length,
+  );
+  const tronco = new THREE.InstancedMesh(
+    new THREE.CylinderGeometry(0.16, 0.22, 1, 5),
+    new THREE.MeshLambertMaterial({ color: COR.tronco, flatShading: true }),
+    arvores.length,
+  );
+  copa.castShadow = true;
+  tronco.castShadow = true;
+
+  const m = new THREE.Matrix4();
+  for (let i = 0; i < arvores.length; i++) {
+    const a = arvores[i]!;
+    const base = alturaEm(a.x, a.z);
+    // O tronco ocupa os 40% de baixo; a copa senta em cima dele.
+    const hTronco = a.alturaM * 0.4;
+    m.makeScale(1, hTronco, 1).setPosition(a.x, base + hTronco / 2, a.z);
+    tronco.setMatrixAt(i, m);
+    m.makeScale(a.raioM, (a.alturaM - hTronco) / 2, a.raioM).setPosition(
+      a.x,
+      base + hTronco + (a.alturaM - hTronco) / 2,
+      a.z,
+    );
+    copa.setMatrixAt(i, m);
+  }
+  copa.instanceMatrix.needsUpdate = true;
+  tronco.instanceMatrix.needsUpdate = true;
+  return [tronco, copa];
 }
 
 export function construirCidadeVisual(): CidadeVisual | null {
@@ -382,18 +379,24 @@ export function construirCidadeVisual(): CidadeVisual | null {
   const grupo = new THREE.Group();
   grupo.name = "quarteirao-urbano";
   const mats = materiaisPredio();
-  const soVias = relevoTemVolumes(q);
+  const cenaPronta = q.relevoDaCena !== undefined;
 
-  for (const via of q.vias) {
-    const m = malhaVia(via);
-    if (m) grupo.add(m);
+  // Na cena pré-montada a rua já está pintada na textura do chão, com faixa e
+  // calçada, na projeção exata do campo: a fita por cima só a esconderia.
+  if (!cenaPronta) {
+    for (const via of q.vias) {
+      const m = malhaVia(via);
+      if (m) grupo.add(m);
+    }
   }
-  if (!soVias) {
+  // Sem prédio extrudado quando o relevo já traz os volumes (LiDAR MDS):
+  // seria cada edifício duas vezes, um dentro do outro.
+  if (!relevoTemVolumes(q)) {
     for (const predio of q.predios) {
       grupo.add(malhaPredio(predio, baseDoPredio(predio.anel), mats));
     }
-    for (const parte of malhasArvores(q.arvores)) grupo.add(parte);
   }
+  if (cenaPronta) for (const parte of malhasArvores(q.arvores)) grupo.add(parte);
 
   return { grupo, descartar: () => descartarGrupo(grupo) };
 }
