@@ -3,6 +3,7 @@ import { useMemo } from "react";
 import { Download } from "lucide-react";
 import { z } from "zod";
 import { useCatalogo, useEscopo, useEstado, useMotor } from "@/app/estado";
+import { veTudo } from "@/dominio/escopo";
 import { Shell, Cabecalho } from "@/componentes/layout";
 import { Painel, Vazio, Botao, baixarCSV, dataHora, tempoRelativo } from "@/componentes/comuns";
 import { SeloDegradado, SeloSeveridade, SeloOrigem } from "@/componentes/selos";
@@ -49,11 +50,19 @@ function Alertas() {
   // simulada em memória, outra real) — o operador tinha que saber qual olhar.
   const idsEscopo = useMemo(() => new Set(equipamentos.map((e) => e.id)), [equipamentos]);
   const fazendasPermitidas = useMemo(() => new Set(permitidas), [permitidas]);
+  // Quem vê a carteira inteira (administração, analista) também vê o alerta de
+  // dispositivo ainda sem equipamento nem unidade — ele não pode sumir da fila.
+  // Para usuário de cliente esse alerta não é dele: sem unidade, não há como
+  // atribuí-lo, e mostrá-lo era exatamente o vazamento de "alertas dos outros".
+  const carteiraInteira = estado.sessao
+    ? veTudo(estado.sessao.usuario, estado.sessao.origem)
+    : true;
 
   const lista = estado.alertas
-    // Alerta de dispositivo ainda sem equipamento cadastrado não pode sumir da fila.
-    .filter((a) => !a.equipamentoId || idsEscopo.has(a.equipamentoId) || !a.fazendaId)
-    .filter((a) => !a.fazendaId || fazendasPermitidas.has(a.fazendaId))
+    .filter((a) => {
+      const noEscopo = idsEscopo.has(a.equipamentoId) || fazendasPermitidas.has(a.fazendaId);
+      return noEscopo || (carteiraInteira && (!a.equipamentoId || !a.fazendaId));
+    })
     .filter((a) => !filtros.severidade || a.severidade === filtros.severidade)
     .filter((a) => !filtros.estado || a.estado === filtros.estado)
     .filter((a) => !filtros.fazenda || a.fazendaId === filtros.fazenda)
