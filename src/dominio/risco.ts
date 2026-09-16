@@ -67,7 +67,7 @@ export const DEFINICOES: Record<NomeFeature, Def> = {
     explicaBaixo: "Sem chuva significativa na última hora.",
   },
   umidadeSoloPct: {
-    rotulo: "Umidade do solo",
+    rotulo: "Umidade do ar",
     unidade: "%",
     peso: 14,
     norm: (v) => clamp((v - 25) / 45, 0, 1),
