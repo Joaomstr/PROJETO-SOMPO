@@ -28,7 +28,7 @@ import * as THREE from "three";
 import { Body, Convexo, Vec3 } from "../sketchbook/physics/motor";
 import type { World } from "../sketchbook/world/World";
 import { alturaEm, gradeAtual } from "@/dominio/campo3d/terreno";
-import { quarteiraoAtual, type Arvore, type Predio, type Via } from "@/dominio/campo3d/urbano";
+import { quarteiraoAtual, type Predio, type Via } from "@/dominio/campo3d/urbano";
 
 export interface Cidade {
   grupo: THREE.Group;
@@ -54,24 +54,31 @@ export interface CidadeVisual {
 /** Espessura da fita de via acima do relevo, em metros. */
 const ESPESSURA_VIA = 0.12;
 
+/**
+ * Paleta de MAQUETE, e a ausência de cor é o ponto.
+ *
+ * Isto não é a cena bonita: é o cenário de gravação. Quem assiste ao vídeo
+ * precisa entender em dois segundos o que é prédio, o que é rua e onde o carro
+ * está — e textura de satélite, telhado colorido e copa de árvore competem com
+ * o ponto que se move, que é a única coisa que importa ali.
+ *
+ * Então tudo é o mesmo cinza claro, e QUEM SEPARA AS FORMAS É A SOMBRA. É a
+ * mesma razão de uma maquete de arquitetura ser branca: sem cor para distrair,
+ * a luz rasante entrega volume, distância e profundidade sozinha.
+ *
+ * A rua é só um degrau mais escura — o bastante para ler o traçado, não o
+ * bastante para virar assunto.
+ */
 const COR = {
-  medido: 0xc9c6bd,
-  estimado: 0x8d8880,
-  copaMapeada: 0x4a7c3f,
-  copaEspalhada: 0x5d7e52,
-  tronco: 0x5a4632,
-  telhado: 0x6f6a63,
-  asfalto: 0x35322f,
-  pedra: 0x5b544c,
-  calcada: 0x9a958c,
+  predio: 0xd8d6d2,
+  via: 0xa9a6a1,
+  calcada: 0xc2bfba,
+  chao: 0xcfccc7,
 };
 
+/** Calçada um tom acima da pista, para a borda da rua existir sem virar cor. */
 function corDaVia(v: Via): number {
-  if (v.tipo === "pedestre") return COR.calcada;
-  const s = v.superficie ?? "";
-  if (s === "cobblestone" || s === "sett" || s === "paving_stones" || s === "unhewn_cobblestone")
-    return COR.pedra;
-  return COR.asfalto;
+  return v.tipo === "pedestre" ? COR.calcada : COR.via;
 }
 
 /**
@@ -128,10 +135,11 @@ export function geometriaPredio(p: Predio, base: number): THREE.ExtrudeGeometry 
  * estimada, e essa distinção vale o material extra.
  */
 function materiaisPredio() {
-  return {
-    medido: new THREE.MeshLambertMaterial({ color: COR.medido, flatShading: true }),
-    estimado: new THREE.MeshLambertMaterial({ color: COR.estimado, flatShading: true }),
-  };
+  // Um material para o quarteirão inteiro: uma chamada de desenho, e a
+  // distinção medido/estimado sai da cor porque na maquete ela seria ruído.
+  // Quem precisa desse número tem ele escrito no painel, em texto.
+  const unico = new THREE.MeshLambertMaterial({ color: COR.predio, flatShading: true });
+  return { medido: unico, estimado: unico };
 }
 
 function malhaPredio(
@@ -240,68 +248,6 @@ function malhaVia(v: Via): THREE.Mesh | null {
 }
 
 /**
- * As árvores, em DUAS chamadas de desenho para o recorte inteiro.
- *
- * `InstancedMesh` e não uma malha por árvore: um parque de 1500 troncos seriam
- * 3000 objetos e a cena morreria calada — o mesmo modo de falha do material por
- * prédio, que já aconteceu uma vez nesta frente. Com instância, copa e tronco
- * viram duas chamadas, independentemente de serem 10 ou 1500 árvores.
- *
- * A cor separa a árvore que o OSM marcou (`natural=tree`) da que foi espalhada
- * dentro de um polígono de parque — pela mesma razão que a cor do prédio separa
- * altura medida de estimada: ninguém deve olhar a cena e achar que cada tronco
- * de uma praça foi levantado em campo.
- */
-function malhasArvores(arvores: Arvore[]): THREE.Object3D[] {
-  if (arvores.length === 0) return [];
-  const mapeadas = arvores.filter((a) => a.medida);
-  const espalhadas = arvores.filter((a) => !a.medida);
-
-  const partes: THREE.Object3D[] = [];
-  for (const [lote, cor] of [
-    [mapeadas, COR.copaMapeada],
-    [espalhadas, COR.copaEspalhada],
-  ] as const) {
-    if (lote.length === 0) continue;
-
-    // Copa: esfera de poucos segmentos. De longe lê como árvore, e de perto o
-    // facetado combina com o resto da cena, que é toda de superfície chapada.
-    const copa = new THREE.InstancedMesh(
-      new THREE.SphereGeometry(1, 6, 4),
-      new THREE.MeshLambertMaterial({ color: cor, flatShading: true }),
-      lote.length,
-    );
-    const tronco = new THREE.InstancedMesh(
-      new THREE.CylinderGeometry(0.16, 0.22, 1, 5),
-      new THREE.MeshLambertMaterial({ color: COR.tronco, flatShading: true }),
-      lote.length,
-    );
-    copa.castShadow = true;
-    tronco.castShadow = true;
-
-    const m = new THREE.Matrix4();
-    for (let i = 0; i < lote.length; i++) {
-      const a = lote[i]!;
-      const base = alturaEm(a.x, a.z);
-      // O tronco ocupa os 40% de baixo; a copa senta em cima dele.
-      const hTronco = a.alturaM * 0.4;
-      m.makeScale(1, hTronco, 1).setPosition(a.x, base + hTronco / 2, a.z);
-      tronco.setMatrixAt(i, m);
-      m.makeScale(a.raioM, (a.alturaM - hTronco) / 2, a.raioM).setPosition(
-        a.x,
-        base + hTronco + (a.alturaM - hTronco) / 2,
-        a.z,
-      );
-      copa.setMatrixAt(i, m);
-    }
-    copa.instanceMatrix.needsUpdate = true;
-    tronco.instanceMatrix.needsUpdate = true;
-    partes.push(tronco, copa);
-  }
-  return partes;
-}
-
-/**
  * Monta o quarteirão carregado. Devolve `null` quando não há recorte urbano —
  * o gêmeo continua sendo a fazenda, sem nada a acrescentar na cena.
  */
@@ -335,17 +281,16 @@ export function construirCidadeVisual(): CidadeVisual | null {
   const grupo = new THREE.Group();
   grupo.name = "quarteirao-urbano";
   const mats = materiaisPredio();
-  const soVias = relevoTemVolumes();
 
   for (const via of q.vias) {
     const m = malhaVia(via);
     if (m) grupo.add(m);
   }
-  if (!soVias) {
-    for (const predio of q.predios) {
-      grupo.add(malhaPredio(predio, baseDoPredio(predio.anel), mats));
-    }
-    for (const parte of malhasArvores(q.arvores)) grupo.add(parte);
+  // Arvore NAO entra na maquete. O pedido foi explicito, e a razao e boa: copa
+  // e a forma que mais esconde rua e fachada vista de cima, que e de onde o
+  // video vai ser gravado.
+  for (const predio of q.predios) {
+    grupo.add(malhaPredio(predio, baseDoPredio(predio.anel), mats));
   }
 
   return { grupo, descartar: () => descartarGrupo(grupo) };

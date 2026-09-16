@@ -33,6 +33,7 @@ import {
   zonaEm,
   type Zona,
 } from "@/dominio/campo3d/terreno";
+import { temQuarteirao } from "@/dominio/campo3d/urbano";
 
 /** Paleta por zona — a mesma leitura do minimapa, em três dimensões. */
 const COR_ZONA: Record<Zona, string> = {
@@ -100,7 +101,18 @@ function malhaTerreno(): THREE.Mesh {
 
   // Com imagem de satélite, o chão é a fotografia real drapejada; sem ela, a
   // pintura por zona. flipY=false: a linha 0 do canvas é o norte, como o v=0.
-  const foto = texturaSatelite();
+  /**
+   * Quarteirão urbano carregado = modo MAQUETE: chão cinza liso, sem foto.
+   *
+   * A foto de satélite drapejada no relevo é o que fez o teste anterior virar
+   * um borrão — e num vídeo de demonstração ela atrapalha duas vezes: compete
+   * com o ponto do veículo, que é o assunto, e estica na parede. Na maquete o
+   * chão é neutro e quem desenha a forma é a sombra.
+   *
+   * Fora do urbano nada muda: fazenda continua com a foto real por cima do
+   * relevo, que é onde ela ajuda de verdade.
+   */
+  const foto = temQuarteirao() ? null : texturaSatelite();
   let material: THREE.MeshStandardMaterial;
   if (foto) {
     const tex = new THREE.TextureLoader().load(foto.dataUrl);
@@ -121,6 +133,16 @@ function malhaTerreno(): THREE.Mesh {
       g.setAttribute("color", new THREE.BufferAttribute(sombras, 3));
       material.vertexColors = true;
     }
+  } else if (temQuarteirao()) {
+    // Cinza de maquete. `flatShading` deixa cada face do relevo com a própria
+    // normal, e é o que faz meio-fio, rampa e talude aparecerem na sombra em
+    // vez de derreterem num degradê.
+    material = new THREE.MeshStandardMaterial({
+      color: 0xcfccc7,
+      roughness: 1,
+      metalness: 0,
+      flatShading: true,
+    });
   } else {
     material = new THREE.MeshStandardMaterial({
       vertexColors: true,
