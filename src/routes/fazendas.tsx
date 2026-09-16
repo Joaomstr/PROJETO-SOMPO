@@ -167,7 +167,7 @@ const rotulo = "block text-[11px] text-muted-foreground";
 function normalizar(s: string): string {
   return s
     .normalize("NFD")
-    .replace(/[̀-ͯ]/g, "")
+    .replace(/[\u0300-\u036f]/g, "")
     .toLowerCase()
     .trim();
 }
@@ -204,7 +204,6 @@ const NOME_UF: Record<string, string> = {
 };
 /** Consulta Pública do SICAR: onde o produtor pesquisa o imóvel e baixa o shapefile (ZIP) do CAR. */
 const SICAR_CONSULTA_URL = "https://consultapublica.car.gov.br/publico/imoveis/index";
-/** Até este tamanho a frota do cartão já aparece expandida; acima, nasce recolhida. */
 function FormCliente({ inicial, aoFechar }: { inicial?: Cliente; aoFechar: () => void }) {
   const motor = useMotor();
   const [tipo, setTipo] = useState<"pf" | "pj">(inicial?.tipo ?? "pj");
