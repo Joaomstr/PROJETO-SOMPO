@@ -27,7 +27,7 @@ import { useEffect, useState } from "react";
 import { Boxes, LoaderCircle, RefreshCw } from "lucide-react";
 import { Painel, Botao } from "@/componentes/comuns";
 import { latLonParaLocal } from "@/dominio/campo3d/sensores";
-import { buscarRecorteUrbano, LADO_MAXIMO_M } from "@/dominio/campo3d/urbano.functions";
+import { buscarRecorteUrbano, LADO_MAXIMO_M } from "@/dominio/campo3d/urbano.busca";
 import {
   definirQuarteirao,
   montarQuarteirao,
@@ -107,7 +107,7 @@ export function RecorteUrbano({
     // ANTERIOR desenhada por cima do relevo desta.
     definirQuarteirao(null);
 
-    void buscarRecorteUrbano({ data: { lat: fazenda.lat, lon: fazenda.lon, ladoM: lado } })
+    void buscarRecorteUrbano({ lat: fazenda.lat, lon: fazenda.lon, ladoM: lado })
       .then((r) => {
         if (!vivo) return;
         if (r.degradado) {
@@ -238,8 +238,9 @@ export function RecorteUrbano({
 
       <p className="mt-2 text-[10px] text-muted-foreground">
         Para testar uma rua, cadastre a unidade pela coordenada em <strong>/fazendas</strong> — o
-        caminho sem CAR, com o cenário marcado como <strong>urbano</strong> — e selecione-a acima.
-        Fonte: Overpass API / OpenStreetMap (ODbL), sem chave e sem cadastro.
+        caminho sem CAR — e selecione-a acima. O quarteirão vem sozinho, em maquete: chão plano,
+        prédio e rua em cinza, forma dada pela sombra. Fonte: Overpass API / OpenStreetMap (ODbL),
+        sem chave e sem cadastro.
       </p>
     </Painel>
   );

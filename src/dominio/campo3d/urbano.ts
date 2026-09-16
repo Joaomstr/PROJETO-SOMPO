@@ -33,7 +33,7 @@
  * regra de "0 bar é emergência, não silêncio" que vale no resto do projeto.
  *
  * Puro: recebe dados, devolve dados. Sem rede e sem `window` — quem busca é
- * `urbano.functions.ts`, e é isso que permite conferir tudo em
+ * `urbano.busca.ts` (no navegador), e é isso que permite conferir tudo em
  * `bun run verificar`.
  *
  * SEM NENHUM IMPORT, E ISSO É DELIBERADO
@@ -536,6 +536,21 @@ export function temQuarteirao(): boolean {
     quarteirao !== null &&
     (quarteirao.vias.length > 0 || quarteirao.predios.length > 0 || quarteirao.arvores.length > 0)
   );
+}
+
+/**
+ * O quarteirão carregado é MAQUETE de chão plano?
+ *
+ * É o quarteirão vivo da Overpass, que chega sem saber nada do relevo: para o
+ * prédio extrudado não nascer enterrado numa ladeira nem dentro do próprio
+ * prédio do LiDAR, o chão vira plano, o céu vira fundo neutro e o campo se
+ * refaz. A cena pré-montada (`cena-pronta.ts`) é o oposto: ela DECLARA em
+ * `relevoDaCena` como o relevo e os prédios se relacionam, porque foi montada
+ * com os dois casados — o chão dela é o relevo medido, e a regra da maquete
+ * não se aplica.
+ */
+export function chaoPlanoDaMaquete(): boolean {
+  return temQuarteirao() && quarteirao!.relevoDaCena === undefined;
 }
 
 /* ------------------------------------------------------------------ */

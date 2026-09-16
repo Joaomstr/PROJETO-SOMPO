@@ -25,6 +25,7 @@ import { criarCameraGemeo, type ModoCamera } from "./camera-gemeo";
 import { aoMudarClima, rotaSegura, type RotaSegura } from "@/dominio/campo3d/solo";
 import { construirCampoVisual, type CampoVisual } from "./terreno-visual";
 import { construirCidadeVisual, type CidadeVisual } from "../fazenda/cidade";
+import { chaoPlanoDaMaquete } from "@/dominio/campo3d/urbano";
 import { MaquinaVisual } from "./maquina-visual";
 import type { MaquinaRemota } from "./frota";
 
@@ -120,8 +121,20 @@ export async function montarGemeo(opcoes: OpcoesGemeo): Promise<CenaGemeo> {
 
   /* ---------------- cena, câmera, luz ---------------- */
   const scene = new THREE.Scene();
-  scene.background = new THREE.Color("#8fb3cc");
-  scene.fog = new THREE.Fog("#8fb3cc", LADO * 0.55, LADO * 1.5);
+  /**
+   * Céu de fazenda ou fundo de maquete. Na maquete (quarteirão vivo da Overpass,
+   * chão plano) o fundo é um cinza-claro neutro e a névoa começa mais perto:
+   * prédio distante desbota, prédio perto fica nítido, e é esse contraste que dá
+   * profundidade num cenário sem cor. A cena pré-montada NÃO é maquete: tem
+   * relevo medido e fica com o céu de sempre. Recalculado a cada troca.
+   */
+  const pintarFundo = () => {
+    const maquete = chaoPlanoDaMaquete();
+    const cor = maquete ? "#e6e4e0" : "#8fb3cc";
+    scene.background = new THREE.Color(cor);
+    scene.fog = new THREE.Fog(cor, LADO * (maquete ? 0.35 : 0.55), LADO * (maquete ? 1.1 : 1.5));
+  };
+  pintarFundo();
   // Tudo o que vem do campo mora aqui, espelhado em z — ver mundo.ts. A câmera
   // e o alvo da órbita ficam fora e convertem com paraMundo/paraCampo.
   const mundo = new THREE.Group();
@@ -427,6 +440,7 @@ export async function montarGemeo(opcoes: OpcoesGemeo): Promise<CenaGemeo> {
       }
       quarteirao = construirCidadeVisual();
       if (quarteirao) mundo.add(quarteirao.grupo);
+      pintarFundo();
     },
     definirHora(h: number) {
       hora = Math.max(0, Math.min(24, h));

@@ -33,7 +33,7 @@ import {
   zonaEm,
   type Zona,
 } from "@/dominio/campo3d/terreno";
-import { temQuarteirao } from "@/dominio/campo3d/urbano";
+import { chaoPlanoDaMaquete } from "@/dominio/campo3d/urbano";
 
 /** Paleta por zona — a mesma leitura do minimapa, em três dimensões. */
 const COR_ZONA: Record<Zona, string> = {
@@ -117,7 +117,7 @@ function malhaTerreno(): THREE.Mesh {
   // rua, calçada, quadra e parque na projeção exata do campo — é o chão que a
   // cena existe para mostrar. Só o quarteirão vivo da Overpass, sem desenho,
   // fica no cinza liso.
-  const foto = textura?.estilo === "mapa" || !temQuarteirao() ? textura : null;
+  const foto = textura?.estilo === "mapa" || !chaoPlanoDaMaquete() ? textura : null;
   let material: THREE.MeshStandardMaterial;
   if (foto) {
     const tex = new THREE.TextureLoader().load(foto.dataUrl);
@@ -138,7 +138,7 @@ function malhaTerreno(): THREE.Mesh {
       g.setAttribute("color", new THREE.BufferAttribute(sombras, 3));
       material.vertexColors = true;
     }
-  } else if (temQuarteirao()) {
+  } else if (chaoPlanoDaMaquete()) {
     // Cinza de maquete. `flatShading` deixa cada face do relevo com a própria
     // normal, e é o que faz meio-fio, rampa e talude aparecerem na sombra em
     // vez de derreterem num degradê.

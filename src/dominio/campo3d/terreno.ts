@@ -41,7 +41,7 @@
  * sem fechar ciclo de módulo. As três consultas devolvem `null` sempre que não
  * há via mapeada sob o ponto, e aí o terreno responde como sempre respondeu.
  */
-import { atritoUrbanoEm, emViaUrbana, rugosidadeUrbanaEm } from "./urbano";
+import { atritoUrbanoEm, chaoPlanoDaMaquete, emViaUrbana, rugosidadeUrbanaEm } from "./urbano";
 
 export type Fonte = "procedural" | "mde";
 
@@ -550,6 +550,15 @@ function garantirGrade(): Float32Array {
  * É a função que a física e o render compartilham.
  */
 export function alturaEm(x: number, z: number): number {
+  // MAQUETE: com quarteirão urbano carregado, o chão é PLANO, por decisão e por
+  // código — não por linha de banco. O prédio é volume extrudado do contorno;
+  // se o relevo por baixo tivesse os mesmos prédios (LiDAR MDS) ou uma ladeira
+  // de 40 m, cada bloco nasceria enterrado de um lado e flutuando do outro.
+  // Como TUDO lê a altura daqui — chão, rua, prédio e a pose da máquina — um
+  // único retorno mantém os quatro no mesmo plano. Fora do urbano nada muda.
+  // A cena pré-montada (cena-pronta.ts) é a exceção declarada: o quarteirão dela
+  // diz em `relevoDaCena` que veio casado com o relevo medido, e o chão é o LiDAR.
+  if (chaoPlanoDaMaquete()) return 0;
   const g = garantirGrade();
   const fx = (x + METADE) / PASSO_M;
   const fz = (z + METADE) / PASSO_M;
