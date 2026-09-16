@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { Link } from "@tanstack/react-router";
 import { Crosshair, EyeOff, MapPin, TriangleAlert } from "lucide-react";
 import { tempoRelativo } from "@/componentes/comuns";
 import { aoTrocarGrade, LADO } from "@/dominio/campo3d/terreno";
@@ -93,7 +94,14 @@ export function ListaFrota({
               >
                 <div className="flex items-start justify-between gap-2">
                   <div className="min-w-0">
-                    <p className="truncate text-sm font-medium text-foreground">{m.nome}</p>
+                    <Link
+                      to="/equipamentos/$id"
+                      params={{ id: m.equipamentoId }}
+                      className="block truncate text-sm font-medium text-foreground underline-offset-4 hover:text-primary hover:underline"
+                      title="Abrir a ficha do equipamento"
+                    >
+                      {m.nome}
+                    </Link>
                     <p className="truncate text-[11px] text-muted-foreground">
                       {m.tipo} · {m.deviceId}
                     </p>
@@ -166,7 +174,14 @@ export function ListaFrota({
               >
                 <div className="flex items-start justify-between gap-2">
                   <div className="min-w-0">
-                    <p className="truncate text-sm font-medium text-muted-foreground">{e.nome}</p>
+                    <Link
+                      to="/equipamentos/$id"
+                      params={{ id: e.equipamentoId }}
+                      className="block truncate text-sm font-medium text-muted-foreground underline-offset-4 hover:text-primary hover:underline"
+                      title="Abrir a ficha do equipamento"
+                    >
+                      {e.nome}
+                    </Link>
                     <p className="truncate text-[11px] text-muted-foreground">
                       {e.tipo}
                       {e.deviceId ? ` · ${e.deviceId}` : " · sem rastreador ligado"}
