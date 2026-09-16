@@ -1433,10 +1433,15 @@ ok("asfalto e liso", Math.abs(rugosidadeEm(0, 0) - rugosidadeDaSuperficie("aspha
 // atrito dela continua sendo o do solo: pavimento desconhecido nao vira asfalto
 // por conveniencia.
 ok("via sem surface mapeada continua sendo via", zonaEm(0, -100) === "estrada");
+// A base de comparacao e um ponto FORA de via, medido no mesmo instante: com
+// quarteirao carregado a maquete aplaina o chao (alturaEm devolve zero), entao
+// o atrito de solo muda para todo mundo — o que se testa aqui e que a via sem
+// pavimento fica igual ao solo ao lado dela, e nao igual ao asfalto.
 ok(
-  "e ainda assim NAO vira asfalto: o atrito do ponto nao mudou",
-  Math.abs(atritoEm(0, -100) - SOLO_EM.zMenos100) < 1e-9,
+  "e ainda assim NAO vira asfalto: tem o mesmo atrito do solo ao lado",
+  Math.abs(atritoEm(0, -100) - atritoEm(0, 50)) < 1e-9 && Math.abs(atritoEm(0, -100) - 1.05) > 0.05,
 );
+ok("na maquete o chao e plano", alturaEm(0, 50) === 0 && alturaEm(123, -77) === 0);
 
 definirQuarteirao(null);
 ok(

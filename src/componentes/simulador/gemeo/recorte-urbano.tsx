@@ -216,8 +216,9 @@ export function RecorteUrbano({
 
       <p className="mt-2 text-[10px] text-muted-foreground">
         Para testar uma rua, cadastre a unidade pela coordenada em <strong>/fazendas</strong> — o
-        caminho sem CAR, com o cenário marcado como <strong>urbano</strong> — e selecione-a acima.
-        Fonte: Overpass API / OpenStreetMap (ODbL), sem chave e sem cadastro.
+        caminho sem CAR — e selecione-a acima. O quarteirão vem sozinho, em maquete: chão plano,
+        prédio e rua em cinza, forma dada pela sombra. Fonte: Overpass API / OpenStreetMap (ODbL),
+        sem chave e sem cadastro.
       </p>
     </Painel>
   );

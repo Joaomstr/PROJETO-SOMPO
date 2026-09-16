@@ -584,11 +584,13 @@ function GemeoDigital() {
           */}
           <RecorteUrbano
             fazenda={
-              // Só unidade marcada como "urbano" em /fazendas dispara a busca.
-              // A Overpass e um servico publico compartilhado: consultar por
-              // uma fazenda no meio do mato gasta a cota de todo mundo para
-              // receber vazio, e foi assim que o primeiro teste tomou 429.
-              fazendaTerreno && fazendaTerreno.cenario === "urbano"
+              // Toda unidade pergunta ao OSM se há quarteirão ali. É UMA consulta
+              // por unidade por aba (o resultado fica em cache, inclusive o
+              // vazio), e no meio do mato a resposta chega vazia em segundos.
+              // O cenário marcado em /fazendas continua valendo como informação,
+              // mas não como pré-requisito: a rua tem de aparecer sem que
+              // ninguém precise rodar SQL nem lembrar de trocar um seletor.
+              fazendaTerreno
                 ? { id: fazendaTerreno.id, lat: fazendaTerreno.lat, lon: fazendaTerreno.lon }
                 : null
             }

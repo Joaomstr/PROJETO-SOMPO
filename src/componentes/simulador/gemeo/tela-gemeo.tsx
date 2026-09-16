@@ -120,7 +120,19 @@ export function TelaGemeo({
   // Recorte urbano trocado (outra unidade selecionada): refaz so o quarteirao.
   // Nao mexe no campo nem na frota — sao fontes independentes, e refazer o
   // relevo aqui jogaria fora a malha do terreno por nada.
-  useEffect(() => aoTrocarQuarteirao(() => cena.current?.reconstruirQuarteirao()), []);
+  // Quarteirão trocado: refaz o quarteirão E o campo, e reassenta a frota. O
+  // campo entra porque a maquete é plana — `alturaEm` passa a devolver zero
+  // com quarteirão carregado e volta ao relevo sem ele — então a malha do
+  // chão e a altura de cada máquina mudam junto.
+  useEffect(
+    () =>
+      aoTrocarQuarteirao(() => {
+        cena.current?.reconstruirCampo();
+        cena.current?.reconstruirQuarteirao();
+        cena.current?.sincronizar(frota.current);
+      }),
+    [],
+  );
 
   useEffect(() => {
     cena.current?.sincronizar(maquinas);

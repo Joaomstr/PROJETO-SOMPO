@@ -24,6 +24,7 @@ import { criarCameraGemeo, type ModoCamera } from "./camera-gemeo";
 import { aoMudarClima, rotaSegura, type RotaSegura } from "@/dominio/campo3d/solo";
 import { construirCampoVisual, type CampoVisual } from "./terreno-visual";
 import { construirCidadeVisual, type CidadeVisual } from "../fazenda/cidade";
+import { temQuarteirao } from "@/dominio/campo3d/urbano";
 import { MaquinaVisual } from "./maquina-visual";
 import type { MaquinaRemota } from "./frota";
 
@@ -119,8 +120,19 @@ export async function montarGemeo(opcoes: OpcoesGemeo): Promise<CenaGemeo> {
 
   /* ---------------- cena, câmera, luz ---------------- */
   const scene = new THREE.Scene();
-  scene.background = new THREE.Color("#8fb3cc");
-  scene.fog = new THREE.Fog("#8fb3cc", LADO * 0.55, LADO * 1.5);
+  /**
+   * Céu de fazenda ou fundo de maquete. Na maquete o fundo é um cinza-claro
+   * neutro e a névoa começa mais perto: prédio distante desbota, prédio perto
+   * fica nítido, e é esse contraste que dá a sensação de profundidade num
+   * cenário sem cor. Recalculado a cada troca de quarteirão.
+   */
+  const pintarFundo = () => {
+    const maquete = temQuarteirao();
+    const cor = maquete ? "#e6e4e0" : "#8fb3cc";
+    scene.background = new THREE.Color(cor);
+    scene.fog = new THREE.Fog(cor, LADO * (maquete ? 0.35 : 0.55), LADO * (maquete ? 1.1 : 1.5));
+  };
+  pintarFundo();
 
   const camera = new THREE.PerspectiveCamera(52, 16 / 9, 0.5, LADO * 4);
   camera.position.set(SEDE.x + 90, alturaEm(SEDE.x, SEDE.z) + 110, SEDE.z + 150);
@@ -412,6 +424,7 @@ export async function montarGemeo(opcoes: OpcoesGemeo): Promise<CenaGemeo> {
       }
       quarteirao = construirCidadeVisual();
       if (quarteirao) scene.add(quarteirao.grupo);
+      pintarFundo();
     },
     definirHora(h: number) {
       hora = Math.max(0, Math.min(24, h));
