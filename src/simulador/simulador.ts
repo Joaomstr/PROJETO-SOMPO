@@ -21,6 +21,7 @@ import { MaquinaAgricola } from "./fazenda/maquina-agricola";
 import { Chuva, construirFazenda, type Fazenda } from "./fazenda/cenario";
 import { CATALOGO_MAQUINAS, montarMaquina } from "./fazenda/maquinas";
 import { alturaEm, aoTrocarGrade, PARTIDA } from "@/dominio/campo3d/terreno";
+import { aoTrocarQuarteirao } from "@/dominio/campo3d/urbano";
 import { garantirFisica } from "./fisica";
 import type { EstadoVeiculo } from "@/dominio/campo3d/veiculo";
 
@@ -122,6 +123,7 @@ export class Simulador {
   private relogioAmostra = 0;
   private destruido = false;
   private cancelarTrocaGrade: (() => void) | null = null;
+  private cancelarTrocaQuarteirao: (() => void) | null = null;
 
   /**
    * Fabrica do simulador.
@@ -155,6 +157,15 @@ export class Simulador {
       this.fazenda.reconstruirTerreno();
       this.maquina?.spawnPoint.position.set(PARTIDA.x, alturaEm(PARTIDA.x, PARTIDA.z), PARTIDA.z);
       this.voltarASede();
+    });
+
+    // Recorte urbano trocado ao vivo (area selecionada no mapa do /gemeo):
+    // refaz so o quarteirao. Nao devolve a maquina a partida como a troca de
+    // grade faz — o relevo continua o mesmo, e teletransportar quem esta
+    // dirigindo porque a rua chegou seria gratuito.
+    this.cancelarTrocaQuarteirao = aoTrocarQuarteirao(() => {
+      if (this.destruido) return;
+      this.fazenda.reconstruirCidade();
     });
 
     this.chuva = new Chuva(this.world.camera);
@@ -319,6 +330,8 @@ export class Simulador {
     this.destruido = true;
     this.cancelarTrocaGrade?.();
     this.cancelarTrocaGrade = null;
+    this.cancelarTrocaQuarteirao?.();
+    this.cancelarTrocaQuarteirao = null;
     if (this.maquina) this.world.remove(this.maquina);
     if (this.personagem) this.world.remove(this.personagem);
     this.fazenda.descartar();

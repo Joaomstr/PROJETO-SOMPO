@@ -20,6 +20,7 @@
 
 import * as THREE from "three";
 import { Body, CampoDeAlturas, Caixa, Vec3 } from "../sketchbook/physics/motor";
+import { construirCidade, type Cidade } from "./cidade";
 import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 import {
   CORREGO,
@@ -72,6 +73,14 @@ export interface Fazenda {
    * continua de pe: quem decide reconstruir o cenario inteiro e a integracao.
    */
   reconstruirTerreno(): void;
+  /**
+   * Refaz o quarteirao urbano quando o recorte do OSM troca.
+   *
+   * Separado de `reconstruirTerreno` de proposito: carregar uma rua nova nao
+   * exige refazer relevo, agua e vegetacao, e refazer o relevo nao deve apagar
+   * a rua que ja estava carregada. Sao duas fontes independentes.
+   */
+  reconstruirCidade(): void;
   descartar(): void;
 }
 
@@ -768,6 +777,9 @@ export function construirFazenda(world: World): Fazenda {
   if (coberturaViva) grupo.add(coberturaViva.grupo);
   let camadasCar: CamadasCar | null = construirCamadasCar();
   if (camadasCar) grupo.add(camadasCar.grupo);
+  // O quarteirao urbano entra no mundo por conta propria (predio tem colisor),
+  // entao NAO e filho de `grupo`: ele se registra e se descarta sozinho.
+  let cidade: Cidade | null = construirCidade(world);
 
   // Placa de entrada: a primeira coisa que se vê ao sair do galpão.
   const placa = new THREE.Group();
@@ -922,7 +934,15 @@ export function construirFazenda(world: World): Fazenda {
       world.registerUpdatable(oceano);
     },
 
+    reconstruirCidade() {
+      // Descartar primeiro: dois quarteiroes sobrepostos deixariam o carro
+      // batendo num predio invisivel do recorte anterior.
+      cidade?.descartar();
+      cidade = construirCidade(world);
+    },
+
     descartar() {
+      cidade?.descartar();
       for (const corpo of corpos) world.physicsWorld.removeBody(corpo);
       world.unregisterUpdatable(oceano);
       world.graphicsWorld.remove(grupo);

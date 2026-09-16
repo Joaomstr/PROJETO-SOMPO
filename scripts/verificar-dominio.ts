@@ -50,6 +50,7 @@ import {
   ALTURA_POR_NIVEL_M,
   ALTURA_REFERENCIA_M,
 } from "../src/dominio/campo3d/urbano";
+import { geometriaPredio } from "../src/simulador/fazenda/cidade";
 import { POLITICAS_PADRAO } from "../src/dominio/constantes";
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
@@ -1442,6 +1443,42 @@ ok(
   Math.abs(atritoEm(0, 0) - SOLO_EM.z0) < 1e-9 && zonaEm(0, 0) !== "estrada",
 );
 voltarAoProcedural();
+
+secao("Recorte urbano · predio nasce no lugar certo");
+
+/**
+ * Quadrado de 10 m com x de 2 a 12 e z de 5 a 15, 30 m de altura, base em 100.
+ * Assimetrico de proposito: com um quadrado centrado na origem, espelhar o z
+ * daria exatamente o mesmo resultado e o teste passaria com o bug dentro.
+ */
+const GEO = geometriaPredio(
+  {
+    anel: [
+      [2, 5],
+      [12, 5],
+      [12, 15],
+      [2, 15],
+    ],
+    alturaM: 30,
+    alturaMedida: true,
+    origemAltura: "height",
+    nome: null,
+  },
+  100,
+);
+GEO.computeBoundingBox();
+const CAIXA = GEO.boundingBox!;
+const perto = (a: number, b: number) => Math.abs(a - b) < 1e-3;
+
+ok("o contorno chega em x sem deformar", perto(CAIXA.min.x, 2) && perto(CAIXA.max.x, 12));
+// O que este caso existe para pegar: girar o Shape com o sinal errado nega o z
+// e espelha o quarteirao inteiro norte-sul. Nao lanca excecao, nao quebra o
+// build, e na tela parece so "os predios estao do lado errado da rua".
+ok("e em z TAMBEM, sem espelhar", perto(CAIXA.min.z, 5) && perto(CAIXA.max.z, 15));
+ok(
+  "a base assenta no terreno e a altura sobe dali",
+  perto(CAIXA.min.y, 100) && perto(CAIXA.max.y, 130),
+);
 
 console.log(
   falhas === 0

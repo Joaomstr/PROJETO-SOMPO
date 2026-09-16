@@ -1,0 +1,265 @@
+/**
+ * O quarteirão urbano na cena: prédio que se vê é prédio em que se bate.
+ *
+ * Mesmo compromisso do terreno em `cenario.ts` — lá a malha visual e o campo de
+ * alturas da física saem da MESMA grade, e aqui a caixa que o carro acerta sai
+ * do MESMO contorno que virou parede. Se fossem duas fontes, o gêmeo mostraria
+ * uma calçada livre onde a física tem muro, e a demonstração perderia o sentido.
+ *
+ * DE ONDE VEM A GEOMETRIA
+ * `urbano.ts`, que traduziu o recorte do OpenStreetMap para metros locais. Este
+ * módulo não busca nada e não interpreta tag nenhuma: recebe contorno e altura
+ * prontos e transforma em three.js e em corpo do Rapier.
+ *
+ * O QUE A COR DIZ
+ * Prédio com altura medida (`height` no OSM) sai em concreto claro; prédio cuja
+ * altura foi derivada de `building:levels`, ou que caiu na altura de
+ * referência, sai mais escuro e fosco. Não é decoração: é o operador
+ * conseguindo ver, de dentro da cena, qual silhueta é dado e qual é estimativa
+ * — a mesma regra que faz o selo "simulado" existir no resto do portal.
+ *
+ * AS VIAS SÃO FITAS, E SÓ VISUAIS
+ * O atrito e a sacudida da rua já entram pela física, em `atritoEm()` e
+ * `rugosidadeEm()` do terreno. A fita desenhada aqui existe para a rua ser
+ * visível; ela não tem colisor, senão haveria duas superfícies disputando o
+ * mesmo ponto do chão.
+ */
+import * as THREE from "three";
+import { Body, Convexo, Vec3 } from "../sketchbook/physics/motor";
+import type { World } from "../sketchbook/world/World";
+import { alturaEm } from "@/dominio/campo3d/terreno";
+import { quarteiraoAtual, type Predio, type Via } from "@/dominio/campo3d/urbano";
+
+export interface Cidade {
+  grupo: THREE.Group;
+  corpos: Body[];
+  descartar(): void;
+}
+
+/** Espessura da fita de via acima do relevo, em metros. */
+const ESPESSURA_VIA = 0.12;
+
+const COR = {
+  medido: 0xc9c6bd,
+  estimado: 0x8d8880,
+  telhado: 0x6f6a63,
+  asfalto: 0x35322f,
+  pedra: 0x5b544c,
+  calcada: 0x9a958c,
+};
+
+function corDaVia(v: Via): number {
+  if (v.tipo === "pedestre") return COR.calcada;
+  const s = v.superficie ?? "";
+  if (s === "cobblestone" || s === "sett" || s === "paving_stones" || s === "unhewn_cobblestone")
+    return COR.pedra;
+  return COR.asfalto;
+}
+
+/**
+ * Altura do terreno sob o contorno, pelo ponto mais BAIXO.
+ *
+ * Assentar pela média deixaria metade do prédio flutuando numa ladeira — e rua
+ * de São Paulo é ladeira. Pelo mais baixo, o prédio enterra um pouco no lado de
+ * cima, que é o que um prédio de verdade faz com o corte do terreno.
+ */
+function baseDoPredio(anel: Array<[number, number]>): number {
+  let menor = Number.POSITIVE_INFINITY;
+  for (const [x, z] of anel) {
+    const h = alturaEm(x, z);
+    if (h < menor) menor = h;
+  }
+  return Number.isFinite(menor) ? menor : 0;
+}
+
+/**
+ * Malha de um prédio: o contorno extrudado para cima.
+ *
+ * O `Shape` do three.js vive no plano XY e a extrusão cresce em +Z; a cena quer
+ * o contorno em XZ crescendo em +Y.
+ *
+ * O SINAL DA ROTAÇÃO IMPORTA, E ERRAR NÃO DÁ ERRO NENHUM. Girar −90° em X leva
+ * (x, y, z) para (x, z, −y): o `y` do Shape, que carrega o z do contorno,
+ * chegaria ao mundo NEGADO, e o quarteirão inteiro nasceria espelhado
+ * norte-sul — prédios de um lado, ruas do outro, cada coisa desenhada com
+ * capricho no lugar errado. Girando +90° o mapa é (x, y, z) → (x, −z, y): o z
+ * do contorno chega intacto e a extrusão aponta para −Y, que o `translate`
+ * seguinte sobe para a base do prédio ficar no chão.
+ */
+export function geometriaPredio(p: Predio, base: number): THREE.ExtrudeGeometry {
+  const forma = new THREE.Shape();
+  forma.moveTo(p.anel[0]![0], p.anel[0]![1]);
+  for (let i = 1; i < p.anel.length; i++) forma.lineTo(p.anel[i]![0], p.anel[i]![1]);
+  forma.closePath();
+
+  const geo = new THREE.ExtrudeGeometry(forma, { depth: p.alturaM, bevelEnabled: false });
+  geo.rotateX(Math.PI / 2);
+  geo.translate(0, base + p.alturaM, 0);
+  return geo;
+}
+
+function malhaPredio(p: Predio, base: number): THREE.Mesh {
+  const geo = geometriaPredio(p, base);
+  const material = new THREE.MeshLambertMaterial({
+    color: p.alturaMedida ? COR.medido : COR.estimado,
+    flatShading: true,
+  });
+  const malha = new THREE.Mesh(geo, material);
+  malha.castShadow = true;
+  malha.receiveShadow = true;
+  malha.name = p.nome ?? "edificação";
+  return malha;
+}
+
+/**
+ * Colisor de um prédio: casco convexo do contorno extrudado.
+ *
+ * Casco e não caixa alinhada aos eixos: um prédio girado em relação ao norte —
+ * que em São Paulo é a regra, não a exceção — teria a caixa transbordando para
+ * dentro da faixa de rolamento, e o carro bateria no nada antes de chegar à
+ * parede.
+ *
+ * O teto do casco convexo é o prédio em L: a reentrância é fechada. Na prática
+ * a reentrância de um L é pátio ou recuo do próprio lote, não a rua; quando
+ * isso incomodar, o passo seguinte é `Malha` (trimesh) por prédio, que o motor
+ * já suporta e custa mais a montar.
+ */
+function corpoPredio(p: Predio, base: number): Body | null {
+  // O casco precisa de volume: contorno degenerado (todos os pontos colineares)
+  // faz o Rapier recusar, e recusar aqui é mais barato que tratar a exceção.
+  if (p.anel.length < 3) return null;
+
+  const v = new Float32Array(p.anel.length * 6);
+  let i = 0;
+  for (const [x, z] of p.anel) {
+    v[i++] = x;
+    v[i++] = base;
+    v[i++] = z;
+    v[i++] = x;
+    v[i++] = base + p.alturaM;
+    v[i++] = z;
+  }
+  try {
+    const corpo = new Body({ mass: 0, atrito: 0.6 });
+    corpo.addShape(new Convexo(v));
+    return corpo;
+  } catch {
+    // Contorno que o Rapier não consegue fechar: o prédio fica visível e sem
+    // colisão, o que é melhor do que derrubar a montagem do quarteirão inteiro.
+    return null;
+  }
+}
+
+/**
+ * Fita de uma via, acompanhando o relevo.
+ *
+ * Um plano só não serve: numa ladeira ele atravessaria o chão de um lado e
+ * flutuaria do outro. A fita é montada segmento a segmento, cada borda na
+ * altura do terreno naquele ponto, com uma folga para não brigar com o chão
+ * pelo mesmo pixel (z-fighting).
+ */
+function malhaVia(v: Via): THREE.Mesh | null {
+  if (v.eixo.length < 2) return null;
+  const meia = v.larguraM / 2;
+  const pos: number[] = [];
+  const idx: number[] = [];
+
+  for (let i = 0; i < v.eixo.length; i++) {
+    const [x, z] = v.eixo[i]!;
+    // Direção do segmento: no meio do traçado usa o vizinho de trás e o da
+    // frente, para a fita não quebrar a largura nas curvas.
+    const [ax, az] = v.eixo[Math.max(0, i - 1)]!;
+    const [bx, bz] = v.eixo[Math.min(v.eixo.length - 1, i + 1)]!;
+    const dx = bx - ax;
+    const dz = bz - az;
+    const comp = Math.hypot(dx, dz) || 1;
+    // Normal no plano: gira a direção 90°.
+    const nx = (-dz / comp) * meia;
+    const nz = (dx / comp) * meia;
+
+    const e: [number, number] = [x + nx, z + nz];
+    const d: [number, number] = [x - nx, z - nz];
+    pos.push(e[0], alturaEm(e[0], e[1]) + ESPESSURA_VIA, e[1]);
+    pos.push(d[0], alturaEm(d[0], d[1]) + ESPESSURA_VIA, d[1]);
+
+    if (i > 0) {
+      const a = (i - 1) * 2;
+      idx.push(a, a + 1, a + 2, a + 1, a + 3, a + 2);
+    }
+  }
+
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3));
+  geo.setIndex(idx);
+  geo.computeVertexNormals();
+
+  const malha = new THREE.Mesh(
+    geo,
+    new THREE.MeshLambertMaterial({ color: corDaVia(v), side: THREE.DoubleSide }),
+  );
+  malha.receiveShadow = true;
+  malha.name = v.nome ?? v.tipo;
+  return malha;
+}
+
+/**
+ * Monta o quarteirão carregado. Devolve `null` quando não há recorte urbano —
+ * o gêmeo continua sendo a fazenda, sem nada a acrescentar na cena.
+ */
+export function construirCidade(world: World): Cidade | null {
+  const q = quarteiraoAtual();
+  if (!q || (q.predios.length === 0 && q.vias.length === 0)) return null;
+
+  const grupo = new THREE.Group();
+  grupo.name = "quarteirao-urbano";
+  const corpos: Body[] = [];
+
+  for (const via of q.vias) {
+    const m = malhaVia(via);
+    if (m) grupo.add(m);
+  }
+
+  for (const predio of q.predios) {
+    const base = baseDoPredio(predio.anel);
+    grupo.add(malhaPredio(predio, base));
+    const corpo = corpoPredio(predio, base);
+    if (corpo) {
+      world.physicsWorld.addBody(corpo);
+      corpos.push(corpo);
+    }
+  }
+
+  // Sem isto a cascata de sombras não enxerga o objeto e o prédio fica sem
+  // sombra — a mesma exigência que `cenario.ts` documenta para toda malha nova.
+  const registrados = new Set<THREE.Material>();
+  grupo.traverse((o) => {
+    const malha = o as THREE.Mesh;
+    if (!malha.isMesh) return;
+    const mats = Array.isArray(malha.material) ? malha.material : [malha.material];
+    for (const mat of mats) {
+      if (!mat || registrados.has(mat)) continue;
+      registrados.add(mat);
+      world.sky.csm.setupMaterial(mat);
+    }
+  });
+
+  world.graphicsWorld.add(grupo);
+
+  return {
+    grupo,
+    corpos,
+    descartar() {
+      for (const c of corpos) world.physicsWorld.removeBody(c);
+      corpos.length = 0;
+      world.graphicsWorld.remove(grupo);
+      grupo.traverse((o) => {
+        const m = o as THREE.Mesh;
+        if (!m.isMesh) return;
+        m.geometry.dispose();
+        const mats = Array.isArray(m.material) ? m.material : [m.material];
+        for (const mat of mats) mat?.dispose();
+      });
+      grupo.clear();
+    },
+  };
+}

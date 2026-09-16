@@ -13,6 +13,7 @@ import { useCatalogo, useEscopo, useEstado } from "@/app/estado";
 import { Shell, Cabecalho } from "@/componentes/layout";
 import { Painel, Vazio, Botao, ErroBloco, tempoRelativo } from "@/componentes/comuns";
 import { ListaFrota } from "@/componentes/simulador/gemeo/lista-frota";
+import { RecorteUrbano } from "@/componentes/simulador/gemeo/recorte-urbano";
 import { montarFrotaGemeo, type MaquinaRemota } from "@/simulador/gemeo/frota";
 import type { ModoCamera } from "@/simulador/gemeo/camera-gemeo";
 import { LADO, aoTrocarGrade } from "@/dominio/campo3d/terreno";
@@ -526,6 +527,10 @@ function GemeoDigital() {
           <Painel titulo="Camadas">
             <CamadasDoGemeo aoAlternar={alternarCamada} versao={versaoCamadas} />
           </Painel>
+
+          <RecorteUrbano
+            sede={fazendaTerreno ? { lat: fazendaTerreno.lat, lon: fazendaTerreno.lon } : null}
+          />
         </div>
 
         {/* ---------------- frota ---------------- */}
