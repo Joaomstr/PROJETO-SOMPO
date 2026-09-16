@@ -75,15 +75,6 @@ export function EstadoInicial() {
       link: { para: "/fazendas", rotulo: "Abrir Fazendas" },
     },
     {
-      feito: catalogo.GEOFENCES.length > 0,
-      titulo: "Mapear corpos d'água (geofences)",
-      descricao:
-        catalogo.GEOFENCES.length > 0
-          ? `${catalogo.GEOFENCES.length} área(s) mapeada(s).`
-          : "Sem geofence, a distância de água não entra no score e toda avaliação sai degradada. Em /fazendas há busca automática via Overpass.",
-      link: { para: "/fazendas", rotulo: "Buscar corpos d'água" },
-    },
-    {
       feito: catalogo.DISPOSITIVOS.length > 0,
       titulo: "Provisionar o rastreador",
       descricao: `${catalogo.DISPOSITIVOS.length} dispositivo(s) provisionado(s). Gera o token que o firmware usa para enviar telemetria.`,

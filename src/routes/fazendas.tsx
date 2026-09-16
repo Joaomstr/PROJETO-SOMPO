@@ -1,6 +1,6 @@
 import { ehAdministrador } from "@/dominio/escopo";
 import { createFileRoute, Link } from "@tanstack/react-router";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import {
   ChevronDown,
   ChevronRight,
@@ -10,11 +10,11 @@ import {
   UserPlus,
   Wrench,
   Building2,
-  Droplets,
   MapPin,
   Pencil,
   Plus,
   RefreshCw,
+  Search,
   Trash2,
   Tractor,
   X,
@@ -22,9 +22,7 @@ import {
 import { useCatalogo, useEstado, useMotor } from "@/app/estado";
 import { Shell, Cabecalho } from "@/componentes/layout";
 import { Painel, Botao, Vazio } from "@/componentes/comuns";
-import { distanciaMetros } from "@/dominio/risco";
-import { obterCorposDeAgua, obterRegiao, type CorpoAguaOSM } from "@/dominio/ambiente.functions";
-import { listarGeofences, salvarGeofence, removerGeofence } from "@/dominio/mapa.functions";
+import { obterRegiao } from "@/dominio/ambiente.functions";
 import {
   excluirCliente,
   excluirEquipamento,
@@ -47,7 +45,7 @@ export const Route = createFileRoute("/fazendas")({
       {
         name: "description",
         content:
-          "Cadastro da operação real: clientes segurados, unidades monitoradas, frota e geofences de corpos d'água via Overpass API.",
+          "Cadastro da operação real: clientes segurados, unidades monitoradas, frota e rastreadores.",
       },
       { property: "og:title", content: "Clientes, fazendas e frota · Agro Risco" },
       {
@@ -58,8 +56,6 @@ export const Route = createFileRoute("/fazendas")({
   }),
   component: Fazendas,
 });
-
-type GeofenceReal = Awaited<ReturnType<typeof listarGeofences>>[number];
 
 /**
  * Gera e grava o terreno 3D real de uma unidade a partir do imóvel lido do
@@ -153,17 +149,6 @@ async function gerarTerrenoPorCoordenadas(dados: {
   });
 }
 
-function pontoComoPoligono(lat: number, lon: number, meiosM = 70): Array<[number, number]> {
-  const dLat = meiosM / 111320;
-  const dLon = meiosM / (111320 * Math.cos((lat * Math.PI) / 180));
-  return [
-    [lat - dLat, lon - dLon],
-    [lat - dLat, lon + dLon],
-    [lat + dLat, lon + dLon],
-    [lat + dLat, lon - dLon],
-  ];
-}
-
 /* ------------------------------------------------------------------ */
 /* Formulários                                                         */
 /* ------------------------------------------------------------------ */
@@ -177,11 +162,49 @@ const REAIS_FROTA = new Intl.NumberFormat("pt-BR", {
   maximumFractionDigits: 0,
 });
 const rotulo = "block text-[11px] text-muted-foreground";
+
+/** Sem acento e sem caixa: "São Paulo", "sao paulo" e "SAO PAULO" são a mesma busca. */
+function normalizar(s: string): string {
+  return s
+    .normalize("NFD")
+    .replace(/[̀-ͯ]/g, "")
+    .toLowerCase()
+    .trim();
+}
+
+/** Nome por extenso no filtro de estado — a sigla sozinha não diz nada a quem não é do lugar. */
+const NOME_UF: Record<string, string> = {
+  AC: "Acre",
+  AL: "Alagoas",
+  AP: "Amapá",
+  AM: "Amazonas",
+  BA: "Bahia",
+  CE: "Ceará",
+  DF: "Distrito Federal",
+  ES: "Espírito Santo",
+  GO: "Goiás",
+  MA: "Maranhão",
+  MT: "Mato Grosso",
+  MS: "Mato Grosso do Sul",
+  MG: "Minas Gerais",
+  PA: "Pará",
+  PB: "Paraíba",
+  PR: "Paraná",
+  PE: "Pernambuco",
+  PI: "Piauí",
+  RJ: "Rio de Janeiro",
+  RN: "Rio Grande do Norte",
+  RS: "Rio Grande do Sul",
+  RO: "Rondônia",
+  RR: "Roraima",
+  SC: "Santa Catarina",
+  SP: "São Paulo",
+  SE: "Sergipe",
+  TO: "Tocantins",
+};
 /** Consulta Pública do SICAR: onde o produtor pesquisa o imóvel e baixa o shapefile (ZIP) do CAR. */
 const SICAR_CONSULTA_URL = "https://consultapublica.car.gov.br/publico/imoveis/index";
 /** Até este tamanho a frota do cartão já aparece expandida; acima, nasce recolhida. */
-const FROTA_ABERTA_ATE = 6;
-
 function FormCliente({ inicial, aoFechar }: { inicial?: Cliente; aoFechar: () => void }) {
   const motor = useMotor();
   const [tipo, setTipo] = useState<"pf" | "pj">(inicial?.tipo ?? "pj");
@@ -818,94 +841,41 @@ function FormEquipamento({
 }
 
 /* ------------------------------------------------------------------ */
-/* Cartão da fazenda: frota + geofences                                */
+/* Cartão da fazenda: frota                                            */
 /* ------------------------------------------------------------------ */
 
 function CartaoFazenda({ fazenda, podeEditar }: { fazenda: Fazenda; podeEditar: boolean }) {
   const catalogo = useCatalogo();
   const motor = useMotor();
   const [regiao, setRegiao] = useState<string | null>(null);
-  const [reais, setReais] = useState<GeofenceReal[]>([]);
-  const [candidatos, setCandidatos] = useState<CorpoAguaOSM[] | null>(null);
-  const [buscando, setBuscando] = useState(false);
-  const [salvandoIdx, setSalvandoIdx] = useState<number | null>(null);
   const [erro, setErro] = useState<string | null>(null);
   const [editando, setEditando] = useState(false);
   const [novoEquip, setNovoEquip] = useState(false);
   const [editEquip, setEditEquip] = useState<Equipamento | null>(null);
   /** Linha da frota expandida — uma por vez, para a lista não virar paredão. */
   const [equipAberto, setEquipAberto] = useState<string | null>(null);
+  /**
+   * O cartão nasce RECOLHIDO: só o nome, o município e a área. Com dezenas de
+   * unidades por cliente, a lista aberta virava um paredão em que ninguém
+   * achava nada. Abrir é um clique no nome; dentro, a frota é outro clique.
+   */
+  const [aberta, setAberta] = useState(false);
 
   const frota = catalogo.EQUIPAMENTOS.filter((e) => e.fazendaId === fazenda.id);
-  // A lista inteira recolhe: com dezenas de máquinas por unidade o cartão
-  // virava um paredão. Frota pequena já nasce aberta; grande, fechada.
-  const [frotaAberta, setFrotaAberta] = useState<boolean | null>(null);
-  const mostrarFrota = frotaAberta ?? frota.length <= FROTA_ABERTA_ATE;
+  // A frota também nasce recolhida, do tamanho que for: o cartão aberto mostra
+  // o lugar e as ações; a lista de máquinas é o passo seguinte, a pedido.
+  const [frotaAberta, setFrotaAberta] = useState(false);
+  const mostrarFrota = frotaAberta;
 
-  const carregarReais = async () => {
-    try {
-      setReais(await listarGeofences({ data: { fazendaId: fazenda.id } }));
-    } catch {
-      /* sem sessão real: a lista fica vazia e o aviso do painel já explica */
-    }
-  };
-
+  // O endereço por extenso (Nominatim) só é pedido quando o cartão abre: com o
+  // cartão fechado ele não aparece, e cada pedido é uma ida a um serviço público.
   useEffect(() => {
-    void carregarReais();
+    if (!aberta || regiao !== null) return;
     void obterRegiao({ data: { lat: fazenda.lat, lon: fazenda.lon } })
       .then((r) => setRegiao(r.regiao))
       .catch(() => setRegiao(null));
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [fazenda.id, fazenda.lat, fazenda.lon]);
-
-  const buscarNoOverpass = async () => {
-    setBuscando(true);
-    setErro(null);
-    try {
-      const r = await obterCorposDeAgua({
-        data: { lat: fazenda.lat, lon: fazenda.lon, raioM: 5000 },
-      });
-      setCandidatos(r.corpos);
-      if (r.degradado) setErro(`Overpass respondeu com degradação: ${r.fonte}`);
-    } catch (e) {
-      setErro(e instanceof Error ? e.message : "Falha ao consultar a Overpass API.");
-    } finally {
-      setBuscando(false);
-    }
-  };
-
-  const salvarCandidato = async (c: CorpoAguaOSM, i: number) => {
-    setSalvandoIdx(i);
-    try {
-      const pontos =
-        c.geometria && c.geometria.length >= 3 ? c.geometria : pontoComoPoligono(c.lat, c.lon);
-      await salvarGeofence({
-        data: {
-          fazendaId: fazenda.id,
-          nome: c.nome,
-          tipo: c.tipo === "water" ? "corpo_agua" : c.tipo,
-          pontos,
-          fonte: "overpass",
-        },
-      });
-      await carregarReais();
-      await motor?.carregarTudo();
-    } catch (e) {
-      setErro(e instanceof Error ? e.message : "Falha ao salvar geofence.");
-    } finally {
-      setSalvandoIdx(null);
-    }
-  };
-
-  const remover = async (id: string) => {
-    try {
-      await removerGeofence({ data: { id } });
-      await carregarReais();
-      await motor?.carregarTudo();
-    } catch (e) {
-      setErro(e instanceof Error ? e.message : "Falha ao remover geofence.");
-    }
-  };
+  }, [aberta, fazenda.id, fazenda.lat, fazenda.lon]);
 
   const baixarZip = async () => {
     const r = await baixarCarZip({ data: { fazendaId: fazenda.id } });
@@ -1007,12 +977,23 @@ function CartaoFazenda({ fazenda, podeEditar }: { fazenda: Fazenda; podeEditar: 
   return (
     <Painel
       titulo={
-        <span className="flex items-center gap-2">
+        <button
+          type="button"
+          onClick={() => setAberta((v) => !v)}
+          className="flex items-center gap-2 text-left hover:text-primary"
+          aria-expanded={aberta}
+          title={aberta ? "Recolher a unidade" : "Abrir a unidade"}
+        >
+          {aberta ? (
+            <ChevronDown className="size-3.5 shrink-0 text-muted-foreground" aria-hidden />
+          ) : (
+            <ChevronRight className="size-3.5 shrink-0 text-muted-foreground" aria-hidden />
+          )}
           <Building2 className="size-4 text-muted-foreground" aria-hidden /> {fazenda.nome}
           <span className="selo selo-neutro">
             {fazenda.municipio}/{fazenda.uf}
           </span>
-        </span>
+        </button>
       }
       acoes={
         <div className="flex items-center gap-2">
@@ -1037,309 +1018,245 @@ function CartaoFazenda({ fazenda, podeEditar }: { fazenda: Fazenda; podeEditar: 
           )}
         </div>
       }
+      semCorpo={!aberta}
     >
-      <p className="flex items-start gap-1.5 text-xs text-muted-foreground">
-        <MapPin className="mt-0.5 size-3 shrink-0" aria-hidden />
-        {regiao ?? `${fazenda.lat.toFixed(4)}, ${fazenda.lon.toFixed(4)}`}
-        {fazenda.carArquivoNome && (
-          <button
-            onClick={() => void baixarZip()}
-            className="ml-2 inline-flex items-center gap-1 text-primary underline underline-offset-2"
-            title="Baixar o ZIP do CAR arquivado com esta unidade"
-          >
-            <Download className="size-3" aria-hidden /> ZIP do CAR
-          </button>
-        )}
-        {fazenda.carArquivoNome && podeEditar && (
-          <button
-            onClick={() => void regerarTerreno()}
-            disabled={gerandoTerreno !== null}
-            className="ml-2 inline-flex items-center gap-1 text-primary underline underline-offset-2 disabled:opacity-60"
-            title="Gerar de novo a grade 3D a partir do ZIP do CAR arquivado — para a unidade aproveitar melhorias do terreno feitas depois do cadastro"
-          >
-            <RefreshCw className={`size-3 ${gerandoTerreno ? "animate-spin" : ""}`} aria-hidden />{" "}
-            {gerandoTerreno ?? "Regerar terreno 3D"}
-          </button>
-        )}
-        {!fazenda.carArquivoNome && podeEditar && (
-          <button
-            onClick={() => void gerarPelasCoordenadas()}
-            disabled={gerandoTerreno !== null}
-            className="ml-2 inline-flex items-center gap-1 text-primary underline underline-offset-2 disabled:opacity-60"
-            title="Sem ZIP do CAR: gera o relevo real e a foto de satélite a partir da latitude, longitude e área cadastradas — serve para um bairro, um pátio ou um teste na cidade"
-          >
-            <RefreshCw className={`size-3 ${gerandoTerreno ? "animate-spin" : ""}`} aria-hidden />{" "}
-            {gerandoTerreno ?? "Gerar terreno 3D pelas coordenadas"}
-          </button>
-        )}
-      </p>
-      {terrenoInfo && <p className="mt-1 text-[11px] text-muted-foreground">{terrenoInfo}</p>}
-
-      {podeEditar && <TecnicosDaFazenda fazendaId={fazenda.id} clienteId={fazenda.clienteId} />}
-
-      {/* Frota da unidade */}
-      <div className="mt-3 border-t border-linha pt-3">
-        <div className="mb-1.5 flex items-center justify-between">
-          <button
-            type="button"
-            onClick={() => setFrotaAberta(!mostrarFrota)}
-            className="flex items-center gap-1.5 rounded text-[11px] font-semibold uppercase tracking-wide text-muted-foreground hover:text-foreground"
-            aria-expanded={mostrarFrota}
-            title={mostrarFrota ? "Recolher a frota" : "Expandir a frota"}
-          >
-            {mostrarFrota ? (
-              <ChevronDown className="size-3 shrink-0" aria-hidden />
-            ) : (
-              <ChevronRight className="size-3 shrink-0" aria-hidden />
+      {aberta && (
+        <>
+          <p className="flex items-start gap-1.5 text-xs text-muted-foreground">
+            <MapPin className="mt-0.5 size-3 shrink-0" aria-hidden />
+            {regiao ?? `${fazenda.lat.toFixed(4)}, ${fazenda.lon.toFixed(4)}`}
+            {fazenda.carArquivoNome && (
+              <button
+                onClick={() => void baixarZip()}
+                className="ml-2 inline-flex items-center gap-1 text-primary underline underline-offset-2"
+                title="Baixar o ZIP do CAR arquivado com esta unidade"
+              >
+                <Download className="size-3" aria-hidden /> ZIP do CAR
+              </button>
             )}
-            <Tractor className="size-3" aria-hidden /> Frota ({frota.length})
-          </button>
-          {podeEditar && !novoEquip && (
-            <Botao
-              tamanho="sm"
-              onClick={() => {
-                setFrotaAberta(true);
-                setNovoEquip(true);
-              }}
-            >
-              <Plus className="size-3" aria-hidden /> Equipamento
-            </Botao>
-          )}
-        </div>
-        {!mostrarFrota && frota.length > 0 && (
-          <p className="text-[11px] text-muted-foreground">
-            {frota.length}{" "}
-            {frota.length === 1 ? "equipamento recolhido" : "equipamentos recolhidos"} · clique em
-            Frota para expandir.
+            {fazenda.carArquivoNome && podeEditar && (
+              <button
+                onClick={() => void regerarTerreno()}
+                disabled={gerandoTerreno !== null}
+                className="ml-2 inline-flex items-center gap-1 text-primary underline underline-offset-2 disabled:opacity-60"
+                title="Gerar de novo a grade 3D a partir do ZIP do CAR arquivado — para a unidade aproveitar melhorias do terreno feitas depois do cadastro"
+              >
+                <RefreshCw
+                  className={`size-3 ${gerandoTerreno ? "animate-spin" : ""}`}
+                  aria-hidden
+                />{" "}
+                {gerandoTerreno ?? "Regerar terreno 3D"}
+              </button>
+            )}
+            {!fazenda.carArquivoNome && podeEditar && (
+              <button
+                onClick={() => void gerarPelasCoordenadas()}
+                disabled={gerandoTerreno !== null}
+                className="ml-2 inline-flex items-center gap-1 text-primary underline underline-offset-2 disabled:opacity-60"
+                title="Sem ZIP do CAR: gera o relevo real e a foto de satélite a partir da latitude, longitude e área cadastradas — serve para um bairro, um pátio ou um teste na cidade"
+              >
+                <RefreshCw
+                  className={`size-3 ${gerandoTerreno ? "animate-spin" : ""}`}
+                  aria-hidden
+                />{" "}
+                {gerandoTerreno ?? "Gerar terreno 3D pelas coordenadas"}
+              </button>
+            )}
           </p>
-        )}
-        {novoEquip && (
-          <div className="mb-2">
-            <FormEquipamento fazendaId={fazenda.id} aoFechar={() => setNovoEquip(false)} />
-          </div>
-        )}
-        {editEquip && (
-          <div className="mb-2">
-            <FormEquipamento
-              fazendaId={fazenda.id}
-              inicial={editEquip}
-              aoFechar={() => setEditEquip(null)}
-            />
-          </div>
-        )}
-        {frota.length === 0 && !novoEquip ? (
-          <p className="text-xs text-muted-foreground">
-            Nenhum equipamento cadastrado nesta unidade.
-          </p>
-        ) : !mostrarFrota ? null : (
-          <ul className="space-y-1">
-            {frota.map((e) => {
-              const disp = catalogo.DISPOSITIVOS.find((d) => d.equipamentoId === e.id);
-              const aberto = equipAberto === e.id;
-              return (
-                <li key={e.id} className="rounded border border-linha bg-superficie text-xs">
-                  <div className="flex items-center justify-between gap-2 px-2 py-1">
-                    <button
-                      onClick={() => setEquipAberto(aberto ? null : e.id)}
-                      className="flex min-w-0 flex-1 items-center gap-1.5 text-left"
-                      aria-expanded={aberto}
-                      title={aberto ? "Recolher" : "Abrir os detalhes"}
-                    >
-                      {aberto ? (
-                        <ChevronDown
-                          className="size-3 shrink-0 text-muted-foreground"
-                          aria-hidden
-                        />
-                      ) : (
-                        <ChevronRight
-                          className="size-3 shrink-0 text-muted-foreground"
-                          aria-hidden
-                        />
-                      )}
-                      <span className="min-w-0 truncate">
-                        {e.nome}
-                        <span className="text-muted-foreground">
-                          {" "}
-                          · {e.modelo || e.tipo}
-                          {e.ano ? ` · ${e.ano}` : ""}
-                        </span>
-                        {disp ? (
-                          <span className="ml-1.5 selo selo-baixo numero">{disp.deviceId}</span>
-                        ) : (
-                          <span className="ml-1.5 selo selo-moderado">sem rastreador</span>
-                        )}
-                      </span>
-                    </button>
-                    {podeEditar && (
-                      <span className="flex shrink-0 gap-1.5">
-                        <button
-                          onClick={() => setEditEquip(e)}
-                          className="text-muted-foreground hover:text-primary"
-                          title="Editar"
-                        >
-                          <Pencil className="size-3" aria-hidden />
-                        </button>
-                        <button
-                          onClick={() => void excluirMaquina(e.id, e.nome)}
-                          className="text-muted-foreground hover:text-risco-critico"
-                          title="Excluir"
-                        >
-                          <Trash2 className="size-3" aria-hidden />
-                        </button>
-                      </span>
-                    )}
-                  </div>
+          {terrenoInfo && <p className="mt-1 text-[11px] text-muted-foreground">{terrenoInfo}</p>}
 
-                  {aberto && (
-                    <div className="space-y-1.5 border-t border-linha px-2 py-2">
-                      <div className="grid grid-cols-2 gap-2 md:grid-cols-4">
-                        <p>
-                          <span className="text-muted-foreground">Tipo</span>
-                          <br />
-                          {e.tipo}
-                        </p>
-                        <p>
-                          <span className="text-muted-foreground">Modelo</span>
-                          <br />
-                          {e.modelo || "—"}
-                        </p>
-                        <p>
-                          <span className="text-muted-foreground">Ano</span>
-                          <br />
-                          <span className="numero">{e.ano || "—"}</span>
-                        </p>
-                        <p>
-                          <span className="text-muted-foreground">Valor segurado</span>
-                          <br />
-                          <span className="numero">
-                            {e.valorSeguradoBRL ? REAIS_FROTA.format(e.valorSeguradoBRL) : "—"}
-                          </span>
-                        </p>
-                      </div>
+          {podeEditar && <TecnicosDaFazenda fazendaId={fazenda.id} clienteId={fazenda.clienteId} />}
 
-                      <p>
-                        <span className="text-muted-foreground">Condutores</span>
-                        <br />
-                        {e.condutores.length
-                          ? e.condutores
-                              .map((c) => c.nome + (c.telefone ? ` (${c.telefone})` : ""))
-                              .join(" · ")
-                          : e.condutor || "nenhum cadastrado"}
-                      </p>
-
-                      <div className="flex flex-wrap items-center gap-2 border-t border-linha pt-1.5">
-                        <span className="text-muted-foreground">Rastreador:</span>
-                        {disp ? (
-                          <>
-                            <span className="selo selo-baixo numero">{disp.deviceId}</span>
-                            <Link
-                              to="/dispositivos"
-                              className="text-primary underline underline-offset-2"
-                            >
-                              ver em Dispositivos
-                            </Link>
-                          </>
-                        ) : (
-                          <Link
-                            to="/provisionamento"
-                            search={{ equipamento: e.id }}
-                            className="inline-flex items-center gap-1 text-primary underline underline-offset-2"
-                            title="Abrir o provisionamento já com este equipamento selecionado"
-                          >
-                            <Wrench className="size-3" aria-hidden /> Cadastrar rastreador
-                            (provisionamento)
-                          </Link>
-                        )}
-                      </div>
-                    </div>
-                  )}
-                </li>
-              );
-            })}
-          </ul>
-        )}
-      </div>
-
-      {/* Geofences */}
-      <div className="mt-3 border-t border-linha pt-3">
-        <p className="mb-1.5 flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">
-          <Droplets className="size-3" aria-hidden /> Corpos d&apos;água mapeados ({reais.length})
-        </p>
-        {reais.length === 0 ? (
-          <p className="text-xs text-muted-foreground">
-            Nenhum ainda. Sem geofence, a distância de água não entra no score e toda avaliação
-            desta unidade sai marcada como degradada.
-          </p>
-        ) : (
-          <ul className="space-y-1">
-            {reais.map((g) => (
-              <li key={g.id} className="flex items-center justify-between gap-1.5 text-xs">
-                <span className="flex min-w-0 items-center gap-1.5">
-                  <span className="selo selo-baixo">{g.fonte}</span>
-                  <span className="truncate">{g.nome}</span>
-                </span>
-                {podeEditar && (
-                  <button
-                    onClick={() => void remover(g.id)}
-                    className="shrink-0 text-muted-foreground hover:text-risco-critico"
-                    title="Desativar geofence"
-                  >
-                    <Trash2 className="size-3.5" aria-hidden />
-                  </button>
+          {/* Frota da unidade */}
+          <div className="mt-3 border-t border-linha pt-3">
+            <div className="mb-1.5 flex items-center justify-between">
+              <button
+                type="button"
+                onClick={() => setFrotaAberta(!mostrarFrota)}
+                className="flex items-center gap-1.5 rounded text-[11px] font-semibold uppercase tracking-wide text-muted-foreground hover:text-foreground"
+                aria-expanded={mostrarFrota}
+                title={mostrarFrota ? "Recolher a frota" : "Expandir a frota"}
+              >
+                {mostrarFrota ? (
+                  <ChevronDown className="size-3 shrink-0" aria-hidden />
+                ) : (
+                  <ChevronRight className="size-3 shrink-0" aria-hidden />
                 )}
-              </li>
-            ))}
-          </ul>
-        )}
-
-        {erro && (
-          <p className="mt-2 rounded-md border border-risco-critico/40 bg-risco-critico-fraco px-2 py-1.5 text-[11px] text-risco-critico">
-            {erro}
-          </p>
-        )}
-
-        <div className="mt-2">
-          <Botao tamanho="sm" onClick={() => void buscarNoOverpass()} disabled={buscando}>
-            <Droplets className="size-3.5" aria-hidden />{" "}
-            {buscando ? "Consultando Overpass…" : "Buscar corpos d'água reais (Overpass)"}
-            {!buscando && <RefreshCw className="size-3" aria-hidden />}
-          </Botao>
-
-          {candidatos &&
-            (candidatos.length === 0 ? (
-              <p className="mt-2 text-xs text-muted-foreground">
-                Nenhum corpo d&apos;água encontrado num raio de 5 km desta fazenda.
+                <Tractor className="size-3" aria-hidden /> Frota ({frota.length})
+              </button>
+              {podeEditar && !novoEquip && (
+                <Botao
+                  tamanho="sm"
+                  onClick={() => {
+                    setFrotaAberta(true);
+                    setNovoEquip(true);
+                  }}
+                >
+                  <Plus className="size-3" aria-hidden /> Equipamento
+                </Botao>
+              )}
+            </div>
+            {!mostrarFrota && frota.length > 0 && (
+              <p className="text-[11px] text-muted-foreground">
+                {frota.length}{" "}
+                {frota.length === 1 ? "equipamento recolhido" : "equipamentos recolhidos"} · clique
+                em Frota para expandir.
               </p>
-            ) : (
-              <ul className="mt-2 max-h-48 space-y-1.5 overflow-auto">
-                {candidatos.map((c, i) => (
-                  <li
-                    key={i}
-                    className="flex items-center justify-between gap-2 rounded border border-linha bg-superficie px-2 py-1.5 text-xs"
-                  >
-                    <span className="min-w-0 truncate">
-                      {c.nome}{" "}
-                      <span className="text-muted-foreground">
-                        · {c.tipo} ·{" "}
-                        {Math.round(distanciaMetros([fazenda.lat, fazenda.lon], [c.lat, c.lon]))} m
-                        do centro
-                      </span>
-                      {c.geometria && <span className="ml-1 selo selo-baixo">polígono real</span>}
-                    </span>
-                    <Botao
-                      tamanho="sm"
-                      onClick={() => void salvarCandidato(c, i)}
-                      disabled={salvandoIdx === i}
-                    >
-                      <Plus className="size-3" aria-hidden />{" "}
-                      {salvandoIdx === i ? "Salvando…" : "Salvar"}
-                    </Botao>
-                  </li>
-                ))}
+            )}
+            {novoEquip && (
+              <div className="mb-2">
+                <FormEquipamento fazendaId={fazenda.id} aoFechar={() => setNovoEquip(false)} />
+              </div>
+            )}
+            {editEquip && (
+              <div className="mb-2">
+                <FormEquipamento
+                  fazendaId={fazenda.id}
+                  inicial={editEquip}
+                  aoFechar={() => setEditEquip(null)}
+                />
+              </div>
+            )}
+            {frota.length === 0 && !novoEquip ? (
+              <p className="text-xs text-muted-foreground">
+                Nenhum equipamento cadastrado nesta unidade.
+              </p>
+            ) : !mostrarFrota ? null : (
+              <ul className="space-y-1">
+                {frota.map((e) => {
+                  const disp = catalogo.DISPOSITIVOS.find((d) => d.equipamentoId === e.id);
+                  const aberto = equipAberto === e.id;
+                  return (
+                    <li key={e.id} className="rounded border border-linha bg-superficie text-xs">
+                      <div className="flex items-center justify-between gap-2 px-2 py-1">
+                        <button
+                          onClick={() => setEquipAberto(aberto ? null : e.id)}
+                          className="flex min-w-0 flex-1 items-center gap-1.5 text-left"
+                          aria-expanded={aberto}
+                          title={aberto ? "Recolher" : "Abrir os detalhes"}
+                        >
+                          {aberto ? (
+                            <ChevronDown
+                              className="size-3 shrink-0 text-muted-foreground"
+                              aria-hidden
+                            />
+                          ) : (
+                            <ChevronRight
+                              className="size-3 shrink-0 text-muted-foreground"
+                              aria-hidden
+                            />
+                          )}
+                          <span className="min-w-0 truncate">
+                            {e.nome}
+                            <span className="text-muted-foreground">
+                              {" "}
+                              · {e.modelo || e.tipo}
+                              {e.ano ? ` · ${e.ano}` : ""}
+                            </span>
+                            {disp ? (
+                              <span className="ml-1.5 selo selo-baixo numero">{disp.deviceId}</span>
+                            ) : (
+                              <span className="ml-1.5 selo selo-moderado">sem rastreador</span>
+                            )}
+                          </span>
+                        </button>
+                        {podeEditar && (
+                          <span className="flex shrink-0 gap-1.5">
+                            <button
+                              onClick={() => setEditEquip(e)}
+                              className="text-muted-foreground hover:text-primary"
+                              title="Editar"
+                            >
+                              <Pencil className="size-3" aria-hidden />
+                            </button>
+                            <button
+                              onClick={() => void excluirMaquina(e.id, e.nome)}
+                              className="text-muted-foreground hover:text-risco-critico"
+                              title="Excluir"
+                            >
+                              <Trash2 className="size-3" aria-hidden />
+                            </button>
+                          </span>
+                        )}
+                      </div>
+
+                      {aberto && (
+                        <div className="space-y-1.5 border-t border-linha px-2 py-2">
+                          <div className="grid grid-cols-2 gap-2 md:grid-cols-4">
+                            <p>
+                              <span className="text-muted-foreground">Tipo</span>
+                              <br />
+                              {e.tipo}
+                            </p>
+                            <p>
+                              <span className="text-muted-foreground">Modelo</span>
+                              <br />
+                              {e.modelo || "—"}
+                            </p>
+                            <p>
+                              <span className="text-muted-foreground">Ano</span>
+                              <br />
+                              <span className="numero">{e.ano || "—"}</span>
+                            </p>
+                            <p>
+                              <span className="text-muted-foreground">Valor segurado</span>
+                              <br />
+                              <span className="numero">
+                                {e.valorSeguradoBRL ? REAIS_FROTA.format(e.valorSeguradoBRL) : "—"}
+                              </span>
+                            </p>
+                          </div>
+
+                          <p>
+                            <span className="text-muted-foreground">Condutores</span>
+                            <br />
+                            {e.condutores.length
+                              ? e.condutores
+                                  .map((c) => c.nome + (c.telefone ? ` (${c.telefone})` : ""))
+                                  .join(" · ")
+                              : e.condutor || "nenhum cadastrado"}
+                          </p>
+
+                          <div className="flex flex-wrap items-center gap-2 border-t border-linha pt-1.5">
+                            <span className="text-muted-foreground">Rastreador:</span>
+                            {disp ? (
+                              <>
+                                <span className="selo selo-baixo numero">{disp.deviceId}</span>
+                                <Link
+                                  to="/dispositivos"
+                                  className="text-primary underline underline-offset-2"
+                                >
+                                  ver em Dispositivos
+                                </Link>
+                              </>
+                            ) : (
+                              <Link
+                                to="/provisionamento"
+                                search={{ equipamento: e.id }}
+                                className="inline-flex items-center gap-1 text-primary underline underline-offset-2"
+                                title="Abrir o provisionamento já com este equipamento selecionado"
+                              >
+                                <Wrench className="size-3" aria-hidden /> Cadastrar rastreador
+                                (provisionamento)
+                              </Link>
+                            )}
+                          </div>
+                        </div>
+                      )}
+                    </li>
+                  );
+                })}
               </ul>
-            ))}
-        </div>
-      </div>
+            )}
+          </div>
+
+          {erro && (
+            <p className="mt-3 rounded-md border border-risco-critico/40 bg-risco-critico-fraco px-2 py-1.5 text-[11px] text-risco-critico">
+              {erro}
+            </p>
+          )}
+        </>
+      )}
     </Painel>
   );
 }
@@ -1356,6 +1273,37 @@ function Fazendas() {
   const [editCliente, setEditCliente] = useState<Cliente | null>(null);
   const [novaFazendaDe, setNovaFazendaDe] = useState<string | null>(null);
   const [erro, setErro] = useState<string | null>(null);
+  /** Busca por nome (cliente, unidade, município) e filtro por estado. */
+  const [busca, setBusca] = useState("");
+  const [uf, setUf] = useState("");
+
+  const ufs = useMemo(
+    () =>
+      [...new Set(catalogo.FAZENDAS.map((f) => f.uf.trim().toUpperCase()).filter(Boolean))].sort(),
+    [catalogo.FAZENDAS],
+  );
+
+  /**
+   * O que a busca mostra. Cliente cujo nome bate aparece com todas as unidades
+   * (do estado filtrado); cliente que não bate aparece só se alguma unidade
+   * dele bater pelo nome ou pelo município. Sem termo e sem estado, tudo.
+   */
+  const visiveis = useMemo(() => {
+    const termo = normalizar(busca);
+    return catalogo.CLIENTES.flatMap((c) => {
+      const todas = catalogo.FAZENDAS.filter((f) => f.clienteId === c.id);
+      const doEstado = uf ? todas.filter((f) => f.uf.trim().toUpperCase() === uf) : todas;
+      if (uf && doEstado.length === 0) return [];
+      if (!termo) return [{ cliente: c, fazendas: doEstado }];
+      const clienteBate = normalizar(`${c.nome} ${c.sobrenome} ${c.apolice}`).includes(termo);
+      const fazendas = clienteBate
+        ? doEstado
+        : doEstado.filter((f) => normalizar(`${f.nome} ${f.municipio} ${f.uf}`).includes(termo));
+      return clienteBate || fazendas.length > 0 ? [{ cliente: c, fazendas }] : [];
+    });
+  }, [catalogo.CLIENTES, catalogo.FAZENDAS, busca, uf]);
+  const totalUnidades = visiveis.reduce((n, v) => n + v.fazendas.length, 0);
+  const filtrando = busca.trim() !== "" || uf !== "";
 
   // Pelo PAPEL, não pela lente: a lente é só como a tela se apresenta.
   const podeEditar =
@@ -1406,6 +1354,54 @@ function Fazendas() {
         </div>
       )}
 
+      {catalogo.CLIENTES.length > 0 && (
+        <div className="mb-4 flex flex-wrap items-center gap-2">
+          <label className="relative block w-full sm:w-72">
+            <Search
+              className="pointer-events-none absolute top-1/2 left-2 size-3.5 -translate-y-1/2 text-muted-foreground"
+              aria-hidden
+            />
+            <input
+              type="search"
+              value={busca}
+              onChange={(e) => setBusca(e.target.value)}
+              placeholder="Buscar cliente, unidade ou município"
+              aria-label="Buscar cliente, unidade ou município"
+              className={`${campo} pl-7`}
+            />
+          </label>
+          <select
+            value={uf}
+            onChange={(e) => setUf(e.target.value)}
+            aria-label="Filtrar por estado"
+            className={`${campo} w-auto min-w-36`}
+          >
+            <option value="">Todos os estados</option>
+            {ufs.map((sigla) => (
+              <option key={sigla} value={sigla}>
+                {NOME_UF[sigla] ? `${NOME_UF[sigla]} (${sigla})` : sigla}
+              </option>
+            ))}
+          </select>
+          <span className="text-xs text-muted-foreground">
+            {visiveis.length} {visiveis.length === 1 ? "cliente" : "clientes"} · {totalUnidades}{" "}
+            {totalUnidades === 1 ? "unidade" : "unidades"}
+          </span>
+          {filtrando && (
+            <button
+              type="button"
+              onClick={() => {
+                setBusca("");
+                setUf("");
+              }}
+              className="inline-flex items-center gap-1 text-xs text-primary underline underline-offset-2"
+            >
+              <X className="size-3" aria-hidden /> limpar
+            </button>
+          )}
+        </div>
+      )}
+
       {catalogo.CLIENTES.length === 0 && !novoCliente ? (
         <Vazio
           titulo="Nenhum cliente cadastrado"
@@ -1418,9 +1414,12 @@ function Fazendas() {
             ) : undefined
           }
         />
+      ) : visiveis.length === 0 ? (
+        <p className="text-xs text-muted-foreground">
+          Nenhum cliente ou unidade bate com a busca{uf ? ` em ${NOME_UF[uf] ?? uf}` : ""}.
+        </p>
       ) : (
-        catalogo.CLIENTES.map((c) => {
-          const fazendas = catalogo.FAZENDAS.filter((f) => f.clienteId === c.id);
+        visiveis.map(({ cliente: c, fazendas }) => {
           return (
             <div key={c.id} className="mb-6">
               <div className="mb-2 flex flex-wrap items-center gap-2">
