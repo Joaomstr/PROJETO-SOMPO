@@ -115,6 +115,12 @@ duas existem). **Sem chave o sistema não quebra**: os resumos e recomendações
 continuam saindo pela lógica determinística, apenas sem texto livre gerado por
 modelo — e o painel diz o motivo embaixo do resumo.
 
+**Assistente de IA (chat).** Botão "Assistente" na barra do aplicativo, em toda tela,
+para sessões reais. O servidor monta o contexto a cada mensagem a partir do escopo
+do usuário (papéis, cliente e fazendas permitidas), então a IA só responde sobre o
+que aquela conta enxerga — e diz quando algo não está no escopo, em vez de
+inventar. Usa a mesma chave e o mesmo limite diário de /configuracoes.
+
 **Bloqueio remoto (desligar / ligar a máquina).** Na ficha do equipamento, para a
 administração e o gestor da fazenda, com confirmação digitada. O comando viaja na
 resposta da telemetria e a placa confirma no pacote seguinte (contrato em
