@@ -85,16 +85,19 @@ export const refinarCoberturaIA = createServerFn({ method: "POST" })
       .maybeSingle();
     const cfg = (linha?.valor ?? {}) as { provedor?: string; chaveApi?: string };
     if (linha?.ativo === false) return degradar("Provedor de IA desativado em /configuracoes.");
-    if (cfg.provedor !== "anthropic" || !cfg.chaveApi) {
+    // A chave de /configuracoes manda; sem ela vale ANTHROPIC_API_KEY do ambiente.
+    const { resolverCredencialIA } = await import("@/dominio/ia-credencial.server");
+    const cred = resolverCredencialIA(cfg);
+    if (cred.provedor !== "anthropic" || !cred.chaveApi) {
       return degradar(
         "O refino por visão usa a API da Anthropic: selecione o provedor Anthropic e cadastre " +
-          "a chave em /configuracoes → Provedores de IA.",
+          "a chave em /configuracoes → Provedores de IA, ou defina ANTHROPIC_API_KEY no ambiente.",
       );
     }
 
     const modelo = "claude-opus-5";
     try {
-      const anthropic = new Anthropic({ apiKey: cfg.chaveApi });
+      const anthropic = new Anthropic({ apiKey: cred.chaveApi });
       const resposta = await anthropic.messages.create({
         model: modelo,
         max_tokens: 16000,

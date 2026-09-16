@@ -1556,6 +1556,49 @@ ok(
   RES_VERDE.arvoresMapeadas === 1 && RES_VERDE.arvores === COM_VERDE.arvores.length,
 );
 
+/* ------------------------------------------------------------------ */
+/* Credencial da IA: /configuracoes manda, ambiente cobre               */
+/* ------------------------------------------------------------------ */
+secao("Credencial da IA generativa");
+{
+  const { resolverCredencialIA } = await import("../src/dominio/ia-credencial.server");
+  const soAmbiente = resolverCredencialIA({}, { ANTHROPIC_API_KEY: "sk-ant-x" });
+  ok(
+    "sem provedor no banco, a chave do ambiente liga a Anthropic",
+    soAmbiente.provedor === "anthropic" &&
+      soAmbiente.chaveApi === "sk-ant-x" &&
+      soAmbiente.origem === "ambiente",
+  );
+  const nada = resolverCredencialIA({ provedor: "determinístico" }, {});
+  ok(
+    "sem nada, fica deterministico e sem chave",
+    nada.provedor === "determinístico" && nada.chaveApi === null,
+  );
+  const banco = resolverCredencialIA(
+    { provedor: "anthropic", chaveApi: " sk-banco " },
+    { ANTHROPIC_API_KEY: "sk-ambiente" },
+  );
+  ok(
+    "a chave de /configuracoes manda sobre a do ambiente (e sai sem espacos)",
+    banco.chaveApi === "sk-banco" && banco.origem === "configuracoes",
+  );
+  const semChave = resolverCredencialIA(
+    { provedor: "openai", chaveApi: "" },
+    { OPENAI_API_KEY: "sk-oa" },
+  );
+  ok(
+    "provedor escolhido sem chave no banco pega a variavel do proprio provedor",
+    semChave.provedor === "openai" &&
+      semChave.chaveApi === "sk-oa" &&
+      semChave.variavel === "OPENAI_API_KEY",
+  );
+  const cruzado = resolverCredencialIA({ provedor: "openai" }, { ANTHROPIC_API_KEY: "sk-ant" });
+  ok(
+    "chave de outro provedor no ambiente nao serve: OpenAI fica sem chave",
+    cruzado.provedor === "openai" && cruzado.chaveApi === null && cruzado.origem === null,
+  );
+}
+
 console.log(
   falhas === 0
     ? `\n✓ Núcleo de domínio verificado — todos os casos passaram.\n`
