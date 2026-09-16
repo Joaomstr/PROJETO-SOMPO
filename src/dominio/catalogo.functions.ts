@@ -112,14 +112,23 @@ export const salvarCliente = createServerFn({ method: "POST" })
         .from("fazendas")
         .select("id")
         .eq("cliente_id", salvo.id);
-      await supabaseAdmin.from("perfis_usuario").insert({
-        user_id: userId,
-        nome: linha.tipo === "pf" ? `${linha.nome} ${linha.sobrenome}`.trim() : linha.nome,
-        email: linha.email,
-        perfil: "gestor",
-        fazendas_permitidas: (fazendasDoCliente ?? []).map((f) => f.id),
-        cliente_id: salvo.id,
-      } as never);
+      // UPSERT, não insert: o gatilho `on_auth_user_created` já criou o perfil no
+      // instante em que a conta nasceu (sem cliente). Um insert aqui batia na
+      // unicidade de `user_id`, falhava em silêncio, e o usuário do cliente ficava
+      // com o perfil vazio — sem cliente e sem unidade, enxergando a plataforma vazia.
+      const { error: erroPerfil } = await supabaseAdmin.from("perfis_usuario").upsert(
+        {
+          user_id: userId,
+          nome: linha.tipo === "pf" ? `${linha.nome} ${linha.sobrenome}`.trim() : linha.nome,
+          email: linha.email,
+          perfil: "gestor",
+          fazendas_permitidas: (fazendasDoCliente ?? []).map((f) => f.id),
+          cliente_id: salvo.id,
+        } as never,
+        { onConflict: "user_id" },
+      );
+      if (erroPerfil)
+        throw new Error(`Usuário criado, mas o perfil não gravou: ${erroPerfil.message}`);
       await supabaseAdmin.from("papeis_usuario").insert({ user_id: userId, role: "gestor" });
       await supabaseAdmin
         .from("clientes")
@@ -342,14 +351,21 @@ export const criarTecnico = createServerFn({ method: "POST" })
       user_metadata: { nome: data.nome.trim() },
     });
     if (error) throw new Error(error.message);
-    await supabaseAdmin.from("perfis_usuario").insert({
-      user_id: criado.user.id,
-      nome: data.nome.trim(),
-      email,
-      perfil: "tecnico",
-      fazendas_permitidas: [],
-      ...(data.clienteId ? { cliente_id: data.clienteId } : {}),
-    } as never);
+    // UPSERT pelo mesmo motivo do cadastro do cliente: o gatilho do banco já
+    // criou o perfil junto com a conta, e o insert falhava em silêncio.
+    const { error: erroPerfil } = await supabaseAdmin.from("perfis_usuario").upsert(
+      {
+        user_id: criado.user.id,
+        nome: data.nome.trim(),
+        email,
+        perfil: "tecnico",
+        fazendas_permitidas: [],
+        ...(data.clienteId ? { cliente_id: data.clienteId } : {}),
+      } as never,
+      { onConflict: "user_id" },
+    );
+    if (erroPerfil)
+      throw new Error(`Técnico criado, mas o perfil não gravou: ${erroPerfil.message}`);
     await supabaseAdmin.from("papeis_usuario").insert({ user_id: criado.user.id, role: "tecnico" });
     await auditar(
       supabaseAdmin,
