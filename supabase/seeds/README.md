@@ -48,3 +48,18 @@ Enquanto não houver um controle próprio para isso, a regra é escolher um:
   caixa extrudada, mas há rua com pavimento, atrito e árvore.
 
 Os dois juntos não é "melhor dos dois mundos": é prédio dobrado.
+
+## `frota-demo.sql`
+
+Tratores e telemetria de demonstração para as unidades que ainda não têm
+frota. Para cada unidade ativa sem equipamento: 2 a 4 tratores (pela área), um
+rastreador por trator e 6 pacotes nos últimos 30 minutos, com posição dentro de
+um círculo de 35% do raio equivalente à área, em volta da sede. Unidade com
+frota real (Angatuba, Anália Franco) não é tocada. Não cria alerta.
+
+**Como rodar:** cole no SQL Editor do Supabase e execute. Idempotente: apaga o
+que criou antes (tudo o que tem `device_id` começando com `DEMO-`) e recria com a
+hora de agora. Rode de novo pouco antes de apresentar, porque o portal marca
+"sem contato" depois de 15 minutos sem pacote.
+
+**Como remover:** o bloco LIMPEZA comentado no fim do arquivo.
