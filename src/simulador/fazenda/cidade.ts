@@ -27,7 +27,7 @@
 import * as THREE from "three";
 import { Body, Convexo, Vec3 } from "../sketchbook/physics/motor";
 import type { World } from "../sketchbook/world/World";
-import { alturaEm } from "@/dominio/campo3d/terreno";
+import { alturaEm, gradeAtual } from "@/dominio/campo3d/terreno";
 import { quarteiraoAtual, type Arvore, type Predio, type Via } from "@/dominio/campo3d/urbano";
 
 export interface Cidade {
@@ -305,6 +305,29 @@ function malhasArvores(arvores: Arvore[]): THREE.Object3D[] {
  * Monta o quarteirão carregado. Devolve `null` quando não há recorte urbano —
  * o gêmeo continua sendo a fazenda, sem nada a acrescentar na cena.
  */
+/**
+ * O relevo carregado já é uma SUPERFÍCIE medida, com os volumes dentro?
+ *
+ * Quando a grade vem de LiDAR MDS (o seed da Anália Franco, por exemplo), o
+ * prédio já existe no terreno com a forma e a altura reais. Desenhar por cima
+ * a caixa extrudada do OSM põe DUAS cópias de cada edifício, uma dentro da
+ * outra — foi exatamente o que apareceu no primeiro teste em tela.
+ *
+ * A VIA CONTINUA VINDO DO OSM, e isso é de propósito: ela é chão, não volume.
+ * Não briga com o relevo, e é dela que saem o pavimento, o atrito e a
+ * sacudida — coisas que nenhuma nuvem de pontos carrega.
+ *
+ * O TETO DESTA REGRA, DECLARADO: uma grade de MDE que seja só terreno (SRTM,
+ * Copernicus) não tem prédio nenhum, e aqui ela é tratada como se tivesse. O
+ * banco não guarda "isto é superfície ou terreno", e inventar a distinção
+ * lendo o rótulo por substring seria pior — quebraria calado no dia em que
+ * alguém reescrevesse o texto. Na prática o recorte urbano só é buscado em
+ * unidade marcada como urbana, onde a grade carregada é a do LiDAR.
+ */
+function relevoTemVolumes(): boolean {
+  return gradeAtual().fonte === "mde";
+}
+
 export function construirCidadeVisual(): CidadeVisual | null {
   const q = quarteiraoAtual();
   if (!q || (q.predios.length === 0 && q.vias.length === 0 && q.arvores.length === 0)) return null;
@@ -312,15 +335,18 @@ export function construirCidadeVisual(): CidadeVisual | null {
   const grupo = new THREE.Group();
   grupo.name = "quarteirao-urbano";
   const mats = materiaisPredio();
+  const soVias = relevoTemVolumes();
 
   for (const via of q.vias) {
     const m = malhaVia(via);
     if (m) grupo.add(m);
   }
-  for (const predio of q.predios) {
-    grupo.add(malhaPredio(predio, baseDoPredio(predio.anel), mats));
+  if (!soVias) {
+    for (const predio of q.predios) {
+      grupo.add(malhaPredio(predio, baseDoPredio(predio.anel), mats));
+    }
+    for (const parte of malhasArvores(q.arvores)) grupo.add(parte);
   }
-  for (const parte of malhasArvores(q.arvores)) grupo.add(parte);
 
   return { grupo, descartar: () => descartarGrupo(grupo) };
 }
@@ -352,11 +378,16 @@ export function construirCidade(world: World): Cidade | null {
   const grupo = visual.grupo;
   const corpos: Body[] = [];
 
-  for (const predio of q.predios) {
-    const corpo = corpoPredio(predio, baseDoPredio(predio.anel));
-    if (corpo) {
-      world.physicsWorld.addBody(corpo);
-      corpos.push(corpo);
+  // Sem casco convexo quando o relevo ja traz os volumes: o campo de alturas do
+  // terreno ja e a parede, e um segundo colisor no mesmo lugar faria o veiculo
+  // bater duas vezes.
+  if (!relevoTemVolumes()) {
+    for (const predio of q.predios) {
+      const corpo = corpoPredio(predio, baseDoPredio(predio.anel));
+      if (corpo) {
+        world.physicsWorld.addBody(corpo);
+        corpos.push(corpo);
+      }
     }
   }
 

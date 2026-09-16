@@ -108,6 +108,7 @@ function malhaTerreno(): THREE.Mesh {
     tex.colorSpace = THREE.SRGBColorSpace;
     tex.anisotropy = 16;
     material = new THREE.MeshStandardMaterial({ map: tex, roughness: 0.96, metalness: 0 });
+    pintarParedes(material);
     // Fora do contorno do imóvel o chão escurece — a fazenda "cortadinha".
     if (temContornoConhecido()) {
       const sombras = new Float32Array(pos.count * 3);
@@ -130,6 +131,61 @@ function malhaTerreno(): THREE.Mesh {
   const malha = new THREE.Mesh(g, material);
   malha.receiveShadow = true;
   return malha;
+}
+
+/**
+ * Pinta de parede as faces quase verticais do relevo.
+ *
+ * O PROBLEMA QUE ISTO RESOLVE
+ * A foto de satélite é tirada de CIMA e drapejada no campo de alturas. Onde o
+ * relevo é plano, cada pixel cai onde deve. Onde ele é uma parede de prédio —
+ * e com o LiDAR MDS a cidade é feita de paredes — a mesma fileira de pixels é
+ * esticada por trinta metros de altura. O resultado na tela é o borrão vertical
+ * listrado que fez o quarteirão parecer derretido.
+ *
+ * Nenhuma foto de satélite conserta isso, porque a fachada simplesmente não foi
+ * fotografada: o avião olhava para baixo. O Google Earth tem fachada porque voa
+ * câmera obliqua, que não existe como dado aberto.
+ *
+ * Então, em vez de esticar um pixel que não descreve a parede, a parede recebe
+ * uma cor de concreto — que é honesta (não afirma textura que ninguém mediu) e
+ * lê muito melhor: o prédio vira um bloco com topo fotografado e lateral lisa,
+ * em vez de um borrão.
+ *
+ * A mistura é gradual (`smoothstep`) para o telhado não ganhar contorno duro na
+ * beirada, e guarda um resto da luminância da foto para a parede acompanhar a
+ * cor do quarteirão em vez de virar um cinza uniforme.
+ */
+function pintarParedes(material: THREE.MeshStandardMaterial): void {
+  material.onBeforeCompile = (shader) => {
+    shader.vertexShader = shader.vertexShader
+      .replace("#include <common>", "#include <common>\nvarying vec3 vNormalMundo;")
+      // `objectNormal` existe a partir de <beginnormal_vertex>; a normal do
+      // MUNDO é o que interessa aqui, e não a de vista que o three.js já passa:
+      // "vertical" tem de ser vertical no campo, não na câmera.
+      .replace(
+        "#include <beginnormal_vertex>",
+        "#include <beginnormal_vertex>\nvNormalMundo = normalize(mat3(modelMatrix) * objectNormal);",
+      );
+
+    shader.fragmentShader = shader.fragmentShader
+      .replace("#include <common>", "#include <common>\nvarying vec3 vNormalMundo;")
+      .replace(
+        "#include <map_fragment>",
+        `#include <map_fragment>
+        {
+          float deitado = abs(normalize(vNormalMundo).y);
+          // 1.0 no plano, 0.0 na vertical. A faixa 0.62..0.30 é a transição:
+          // telhado e rua ficam com a foto, a parede vira concreto.
+          float parede = 1.0 - smoothstep(0.30, 0.62, deitado);
+          float luz = dot(diffuseColor.rgb, vec3(0.299, 0.587, 0.114));
+          vec3 concreto = vec3(0.58, 0.57, 0.55) * (0.72 + 0.45 * luz);
+          diffuseColor.rgb = mix(diffuseColor.rgb, concreto, parede);
+        }`,
+      );
+  };
+  // Trocar o shader depois de compilado exige avisar o three.js.
+  material.customProgramCacheKey = () => "solo-com-parede";
 }
 
 /** Lâmina de água do lago e do córrego, no nível em que a máquina submerge. */
