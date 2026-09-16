@@ -34,6 +34,8 @@ export interface PropsTelaGemeo {
   /** Órbita (mouse + D-pad) ou drone (WASD + gimbal). A tecla V também troca. */
   modoCamera?: ModoCamera;
   aoMudarModoCamera?: (modo: ModoCamera) => void;
+  /** Clique numa máquina (modelo, baliza ou rótulo). Ausente, a cena não escuta clique. */
+  aoClicarMaquina?: (equipamentoId: string) => void;
   /** Sobreposições desenhadas por cima do canvas. */
   children?: ReactNode;
 }
@@ -46,6 +48,7 @@ export function TelaGemeo({
   aoRota,
   modoCamera = "orbita",
   aoMudarModoCamera,
+  aoClicarMaquina,
   children,
 }: PropsTelaGemeo) {
   const hospedeiro = useRef<HTMLDivElement>(null);
@@ -63,6 +66,14 @@ export function TelaGemeo({
   rotaCb.current = aoRota;
   const modoCb = useRef(aoMudarModoCamera);
   modoCb.current = aoMudarModoCamera;
+  const cliqueCb = useRef(aoClicarMaquina);
+  cliqueCb.current = aoClicarMaquina;
+  // A máquina a seguir pode já vir definida antes de a cena existir (a ficha
+  // do equipamento abre seguindo): aplicada logo que a cena nasce.
+  const seguindoAtual = useRef(seguindo);
+  seguindoAtual.current = seguindo;
+  // Decidido na montagem: a cena não ganha nem perde o clique depois.
+  const [comClique] = useState(() => !!aoClicarMaquina);
 
   useEffect(() => {
     const alvo = hospedeiro.current;
@@ -75,6 +86,7 @@ export function TelaGemeo({
       hora,
       aoRota: (r) => rotaCb.current?.(r),
       aoMudarModoCamera: (m) => modoCb.current?.(m),
+      ...(comClique ? { aoClicarMaquina: (id: string) => cliqueCb.current?.(id) } : {}),
     })
       .then((c) => {
         if (!vivo) {
@@ -85,6 +97,7 @@ export function TelaGemeo({
         cena.current = c;
         c.sincronizar(frota.current);
         c.enquadrar();
+        if (seguindoAtual.current) c.seguir(seguindoAtual.current);
         setPronto(true);
       })
       .catch((e: unknown) => {

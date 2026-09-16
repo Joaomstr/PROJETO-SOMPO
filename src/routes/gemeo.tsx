@@ -1,5 +1,5 @@
-import { createFileRoute, Link } from "@tanstack/react-router";
-import { lazy, Suspense, useEffect, useMemo, useRef, useState } from "react";
+import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
+import { lazy, Suspense, useEffect, useMemo, useState } from "react";
 import {
   Boxes,
   CloudRain,
@@ -16,15 +16,9 @@ import { ListaFrota } from "@/componentes/simulador/gemeo/lista-frota";
 import { RecorteUrbano } from "@/componentes/simulador/gemeo/recorte-urbano";
 import { montarFrotaGemeo, type MaquinaRemota } from "@/simulador/gemeo/frota";
 import type { ModoCamera } from "@/simulador/gemeo/camera-gemeo";
-import { LADO, aoTrocarGrade } from "@/dominio/campo3d/terreno";
-import {
-  aoMudarClima,
-  climaCena,
-  definirClimaCena,
-  type ClimaCena,
-  type RotaSegura,
-} from "@/dominio/campo3d/solo";
-import { obterClima } from "@/dominio/ambiente.functions";
+import { LADO } from "@/dominio/campo3d/terreno";
+import { useCenarioDaUnidade } from "@/componentes/simulador/gemeo/use-cenario-unidade";
+import { aoMudarClima, climaCena, type ClimaCena, type RotaSegura } from "@/dominio/campo3d/solo";
 
 // O three.js não roda no SSR e é pesado: carrega só no cliente, sob demanda.
 const TelaGemeo = lazy(() =>
@@ -54,37 +48,16 @@ function GemeoDigital() {
   const estado = useEstado();
   const catalogo = useCatalogo();
   const escopo = useEscopo();
+  const navigate = useNavigate({ from: "/gemeo" });
 
   const [fazendaId, setFazendaId] = useState("");
   const [seguindo, setSeguindo] = useState<string | null>(null);
   const [enquadrarEm, setEnquadrarEm] = useState(0);
   const [modoCamera, setModoCamera] = useState<ModoCamera>("orbita");
-  /** "Relevo ajustado por N medições da máquina" — o selo do gêmeo fiel. */
-  const [ajusteRelevo, setAjusteRelevo] = useState<string | null>(null);
-  const [refinoIA, setRefinoIA] = useState<string | null>(null);
-  /** Cena pré-montada em uso nesta unidade (`cena-pronta.ts`), ou null. */
-  const [cenaPronta, setCenaPronta] = useState<{
-    nome: string;
-    centro: { lat: number; lon: number };
-    quarteirao: import("@/dominio/campo3d/urbano").Quarteirao;
-    desvioM: number;
-  } | null>(null);
-  const [versaoCamadas, setVersaoCamadas] = useState(0);
   /** Clima na sede (Open-Meteo) — é o que molha o chão da cena. */
   const [clima, setClima] = useState<ClimaCena>(() => climaCena());
   /** Rota segura da máquina seguida até a sede, vinda da cena. */
   const [rota, setRota] = useState<RotaSegura | null>(null);
-  /** A grade CRUA do banco: o refino parte sempre dela, nunca de si mesmo. */
-  const baseRelevo = useRef<{
-    alturas: Float32Array;
-    res: number;
-    ladoM: number;
-    cotaMediaM: number;
-    rotulo: string;
-  } | null>(null);
-  const medicoesUsadas = useRef(0);
-  /** A unidade anterior usava cena pré-montada? Aí o quarteirão dela sai antes da próxima entrar. */
-  const cenaAplicada = useRef(false);
 
   // A unidade da sessão é o padrão; a troca aqui é local, para comparar
   // unidades sem mexer no escopo do resto do portal.
@@ -93,269 +66,17 @@ function GemeoDigital() {
   }, [escopo.fazendaId, fazendaId]);
 
   /**
-   * O terreno da unidade: mesmo contrato do /campo-3d. Ao trocar de fazenda,
-   * o campo ganha o tamanho real dela; se houver relevo salvo (upload do CAR
-   * ou de MDE feito em qualquer tela), ele volta a valer aqui também — e a
-   * imagem de satélite vem por cima, buscada ao vivo. `aoTrocarGrade` (na
-   * TelaGemeo) reconstrói a cena sozinho quando qualquer parte disso muda.
+   * O terreno da unidade — relevo salvo, foto de satélite, CAR, cena
+   * pré-montada, clima e o ajuste do relevo pelas medições da máquina — vem
+   * do carregador compartilhado com a ficha do equipamento
+   * (`use-cenario-unidade.ts`): ir daqui para a ficha e voltar não baixa
+   * nada de novo. `aoTrocarGrade` (na TelaGemeo) reconstrói a cena sozinho
+   * quando qualquer parte disso muda.
    */
-  const fazendaTerreno = catalogo.FAZENDAS.find((f) => f.id === fazendaId);
-  const areaHaTerreno = fazendaTerreno?.areaHa ?? 0;
+  const { cenaPronta, ajusteRelevo, refinoIA, versaoCamadas, alternarCamada } =
+    useCenarioDaUnidade(fazendaId);
 
   useEffect(() => aoMudarClima(() => setClima(climaCena())), []);
-
-  // O cabeçalho cita `LADO`, que muda quando a grade real chega do banco
-  // (depois do primeiro render). Sem isto ele mostrava o lado provisório —
-  // "550 m" para um campo que já tinha 1.864 m.
-  useEffect(() => aoTrocarGrade(() => setVersaoCamadas((v) => v + 1)), []);
-
-  /**
-   * Clima da cena: o MESMO que a ingestão usa. O motor carrega o clima da sede
-   * de cada fazenda (Open-Meteo) junto com a telemetria — é dele que saem as
-   * features de chuva e umidade de cada pacote. A cena lê daí; só se o motor
-   * não tiver clima desta unidade ela busca direto. Não é controle do
-   * operador: é dado, e a tela diz de onde veio.
-   */
-  const ambiente = fazendaId ? estado.ambientes[fazendaId] : undefined;
-  useEffect(() => {
-    if (ambiente) {
-      definirClimaCena({
-        chuva24hMm: ambiente.precipitacao24hMm,
-        chuva1hMm: ambiente.precipitacao1hMm,
-        umidadeSoloPct: ambiente.umidadeSoloPct,
-        fonte: "open-meteo",
-        coletadoEm: new Date().toISOString(),
-      });
-      return;
-    }
-    if (!fazendaTerreno) return;
-    let vivo = true;
-    void obterClima({ data: { lat: fazendaTerreno.lat, lon: fazendaTerreno.lon } })
-      .then((c) => {
-        if (!vivo) return;
-        definirClimaCena({
-          chuva24hMm: c.precipitacao24hMm,
-          chuva1hMm: c.precipitacao1hMm,
-          umidadeSoloPct: c.umidadeSoloPct,
-          fonte: "open-meteo",
-          coletadoEm: new Date().toISOString(),
-        });
-      })
-      .catch(() => {
-        if (vivo) definirClimaCena({ fonte: "indisponivel" });
-      });
-    return () => {
-      vivo = false;
-    };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [ambiente, fazendaTerreno?.lat, fazendaTerreno?.lon]);
-  useEffect(() => {
-    if (!fazendaId || !fazendaTerreno) return;
-    let vivo = true;
-    void (async () => {
-      const terreno = await import("@/dominio/campo3d/terreno");
-      if (!vivo) return;
-      // Fazenda nova, mundo limpo — a divisa/cobertura da anterior não pode
-      // sobrar em cima do mapa novo (estado do terreno é global).
-      terreno.voltarAoProcedural();
-      baseRelevo.current = null;
-      medicoesUsadas.current = 0;
-      setAjusteRelevo(null);
-      setRefinoIA(null);
-      terreno.ajustarCampoAArea(areaHaTerreno);
-      // Unidade com cena pré-montada (bairro de demonstração): grade, textura e
-      // quarteirão vêm prontos de /public/cenas — sem banco, sem Esri, sem
-      // Overpass e sem IA. Ver cena-pronta.ts para o porquê.
-      if (cenaAplicada.current) {
-        const { definirQuarteirao } = await import("@/dominio/campo3d/urbano");
-        definirQuarteirao(null);
-        cenaAplicada.current = false;
-      }
-      setCenaPronta(null);
-      try {
-        const cp = await import("@/dominio/campo3d/cena-pronta");
-        const achada = await cp.procurarCenaPronta(fazendaTerreno.lat, fazendaTerreno.lon);
-        if (!vivo) return;
-        if (achada) {
-          const cena = await cp.carregarCenaPronta(achada.entrada.pasta);
-          if (!vivo) return;
-          cp.aplicarCenaPronta(cena, achada.entrada.pasta);
-          cenaAplicada.current = true;
-          setCenaPronta({
-            nome: cena.nome,
-            centro: cena.centro,
-            quarteirao: cena.quarteirao,
-            desvioM: achada.desvioM,
-          });
-          return;
-        }
-      } catch (e) {
-        console.warn("Cena pré-montada indisponível:", e);
-      }
-      try {
-        const { obterGradeTerreno } = await import("@/dominio/campo3d/terreno.functions");
-        const r = await obterGradeTerreno({ data: { fazendaId } });
-        if (!vivo || r.degradado || !r.grade) return;
-        const { base64ParaAlturas } = await import("@/dominio/campo3d/mde");
-        const grade = r.grade;
-        const alturasBanco = base64ParaAlturas(grade.alturasB64);
-        baseRelevo.current = {
-          alturas: alturasBanco,
-          res: grade.res,
-          ladoM: grade.ladoM,
-          cotaMediaM: grade.cotaMediaM,
-          rotulo: grade.rotulo,
-        };
-        medicoesUsadas.current = 0;
-        setAjusteRelevo(null);
-        terreno.definirGradeReal({
-          fonte: "mde",
-          lado: grade.ladoM,
-          res: grade.res,
-          alturas: alturasBanco,
-          rotulo: grade.rotulo,
-        });
-        void (async () => {
-          try {
-            const { baixarCarZip } = await import("@/dominio/catalogo.functions");
-            const z = await baixarCarZip({ data: { fazendaId } });
-            if (!vivo || !z.b64) return;
-            const { lerCar, poligonosEmMetros } = await import("@/dominio/campo3d/car");
-            const bytes = Uint8Array.from(atob(z.b64), (c) => c.charCodeAt(0));
-            const { imovel } = await lerCar(bytes);
-            if (!vivo) return;
-            terreno.definirRecorteCar({ codigo: imovel.codigo, ...poligonosEmMetros(imovel) });
-          } catch (e) {
-            console.warn("Recorte do CAR indisponível:", e);
-          }
-        })();
-        try {
-          const { montarTexturaSatelite } = await import("@/dominio/campo3d/satelite");
-          const foto = await montarTexturaSatelite({
-            lat: fazendaTerreno.lat,
-            lon: fazendaTerreno.lon,
-            ladoM: grade.ladoM,
-          });
-          if (!vivo) return;
-          const { montarCobertura } = await import("@/dominio/campo3d/cobertura");
-          terreno.definirCobertura(montarCobertura(foto, "satélite"), false);
-          // O ZIP re-parseado em paralelo geralmente já definiu o recorte —
-          // se sim, as camadas vão pintadas no chão também.
-          const recorteAgora = terreno.recorteCarAtual();
-          if (recorteAgora) {
-            const { pintarCamadasNaTextura } = await import("@/dominio/campo3d/satelite");
-            terreno.definirTexturaSatelite(await pintarCamadasNaTextura(foto, recorteAgora));
-          } else {
-            terreno.definirTexturaSatelite(foto);
-          }
-          // Automático E correto: portão de cor transforma o retângulo da IA
-          // em forma — só pinta onde a foto concorda.
-          void (async () => {
-            const { refinarCoberturaAutomatica } = await import("@/dominio/campo3d/refino-auto");
-            const r = await refinarCoberturaAutomatica({
-              fazendaId,
-              salvas: grade.deteccoesIA.length
-                ? { deteccoes: grade.deteccoesIA, modelo: grade.modeloIA }
-                : null,
-            });
-            if (!vivo || !r.ok) return;
-            setRefinoIA(
-              `IA: ${r.resumo.construcoes} construção(ões), ${r.resumo.agua} água(s), ${r.resumo.mata} mata(s)`,
-            );
-          })();
-        } catch (e) {
-          console.warn("Imagem de satélite indisponível:", e);
-        }
-      } catch {
-        // Sem servidor (ou sem tabela): o campo procedural no tamanho real basta.
-      }
-    })();
-    return () => {
-      vivo = false;
-    };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [fazendaId, areaHaTerreno]);
-
-  /**
-   * RELEVO MEDIDO PELA MÁQUINA — a ideia do operador virou laço: cada pacote
-   * REAL traz a altitude do GPS, e por onde o trator passa o relevo do gêmeo
-   * é corrigido para o que a máquina mediu (viés de GPS removido pela
-   * mediana, picos descartados, correção morrendo longe do rastro —
-   * `relevo-medido.ts`). Reprocessa a cada 10 medições novas, sempre a
-   * partir da grade crua do banco.
-   */
-  useEffect(() => {
-    const base = baseRelevo.current;
-    if (!base || !fazendaTerreno) return;
-    const dispositivosDaFazenda = new Set(
-      catalogo.DISPOSITIVOS.filter((d) => d.fazendaId === fazendaId).map((d) => d.deviceId),
-    );
-    if (!dispositivosDaFazenda.size) return;
-    const reais = estado.telemetriaRecente.filter(
-      (t) =>
-        dispositivosDaFazenda.has(t.deviceId) &&
-        !t.simulado &&
-        t.fixValido &&
-        !t.posicaoFallback &&
-        Number.isFinite(t.altitudeM) &&
-        t.altitudeM !== 0,
-    );
-    if (reais.length < 8 || reais.length < medicoesUsadas.current + 10) return;
-    let vivo = true;
-    void (async () => {
-      const { latLonParaLocal } = await import("@/dominio/campo3d/sensores");
-      const { refinarGradePorMedicoes } = await import("@/dominio/campo3d/relevo-medido");
-      const terreno = await import("@/dominio/campo3d/terreno");
-      if (!vivo) return;
-      const medicoes = reais.map((t) => {
-        const pLocal = latLonParaLocal(t.lat, t.lon, fazendaTerreno.lat, fazendaTerreno.lon);
-        return { x: pLocal.x, z: pLocal.z, altitudeM: t.altitudeM };
-      });
-      const r = refinarGradePorMedicoes(
-        base.alturas,
-        base.res,
-        base.ladoM,
-        base.cotaMediaM,
-        medicoes,
-      );
-      if (!r || !vivo) return;
-      medicoesUsadas.current = reais.length;
-      terreno.definirGradeReal({
-        fonte: "mde",
-        lado: base.ladoM,
-        res: base.res,
-        alturas: r.alturas,
-        rotulo: base.rotulo + ` · ajustado por ${r.pontosUsados} medições da máquina`,
-      });
-      setAjusteRelevo(
-        `relevo ajustado por ${r.pontosUsados} medições (até ${r.maiorAjusteM.toFixed(1)} m)`,
-      );
-    })();
-    return () => {
-      vivo = false;
-    };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [estado.telemetriaRecente, fazendaId, fazendaTerreno]);
-
-  /** Alterna uma camada: guarda a escolha, repinta o chão e avisa a cena. */
-  const alternarCamada = async (
-    chave: import("@/dominio/campo3d/terreno").VisibilidadeCamadas extends infer V
-      ? keyof V
-      : never,
-    visivel: boolean,
-  ) => {
-    const terreno = await import("@/dominio/campo3d/terreno");
-    terreno.definirCamadaVisivel(chave, visivel);
-    const foto = terreno.texturaSateliteMesmoOculta();
-    const recorte = terreno.recorteCarAtual();
-    if (foto && recorte) {
-      const { pintarCamadasNaTextura } = await import("@/dominio/campo3d/satelite");
-      terreno.definirTexturaSatelite(await pintarCamadasNaTextura(foto, recorte));
-    } else {
-      terreno.notificarCamadas();
-    }
-    setVersaoCamadas((v) => v + 1);
-  };
 
   const fazendasVisiveis = useMemo(
     () => catalogo.FAZENDAS.filter((f) => escopo.permitidas.includes(f.id)),
@@ -498,12 +219,22 @@ function GemeoDigital() {
                 aoRota={setRota}
                 modoCamera={modoCamera}
                 aoMudarModoCamera={setModoCamera}
+                // Clique no trator: a ficha dele abre com esta cena numa janela
+                // ao lado, seguindo a máquina — ver equipamentos.$id.tsx.
+                aoClicarMaquina={(id) =>
+                  void navigate({
+                    to: "/equipamentos/$id",
+                    params: { id },
+                    search: { gemeo: true },
+                  })
+                }
               >
                 <div className="pointer-events-none absolute bottom-3 left-1/2 hidden -translate-x-1/2 rounded bg-painel/80 px-2 py-1 text-[10px] text-muted-foreground md:block">
                   {modoCamera === "drone"
                     ? "drone: WASD anda · Space/Q sobe e desce · Shift acelera · setas ou arrastar giram · V volta à órbita"
                     : "arrastar gira · roda aproxima · botão direito desloca · setas/WASD deslocam · V liga o drone"}{" "}
-                  · a baliza verde é telemetria de campo, a roxa é do simulador
+                  · clique numa máquina para abrir a ficha dela · a baliza verde é telemetria de
+                  campo, a roxa é do simulador
                 </div>
                 {seguindo && rota && (
                   <div className="pointer-events-none absolute left-3 top-3 rounded bg-painel/85 px-2.5 py-1.5 text-[11px] text-foreground">
@@ -674,6 +405,12 @@ function GemeoDigital() {
               <li className="flex gap-2">
                 <Boxes className="mt-px size-3.5 shrink-0" aria-hidden />
                 Equipamento sem posição medida não é desenhado. Ele aparece na lista, com o motivo.
+              </li>
+              <li className="flex gap-2">
+                <Crosshair className="mt-px size-3.5 shrink-0" aria-hidden />
+                Clique numa máquina no campo (ou no rótulo dela) para abrir a ficha do equipamento
+                com esta cena ao lado, seguindo a máquina enquanto a telemetria chega. Pela lista, o
+                nome abre a ficha comum.
               </li>
               {cenaPronta && (
                 <li className="flex gap-2">

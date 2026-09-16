@@ -41,6 +41,11 @@ export interface OpcoesGemeo {
   aoRota?: (rota: RotaSegura | null) => void;
   /** A câmera trocou de modo (tecla V ou botão) — para a tela refletir. */
   aoMudarModoCamera?: (modo: ModoCamera) => void;
+  /**
+   * O operador clicou numa máquina (no modelo, na baliza ou no rótulo). Sem
+   * isto a cena não escuta clique nenhum — e o cursor não muda de forma.
+   */
+  aoClicarMaquina?: (equipamentoId: string) => void;
 }
 
 export interface CenaGemeo {
@@ -255,15 +260,87 @@ export async function montarGemeo(opcoes: OpcoesGemeo): Promise<CenaGemeo> {
   const maquinas = new Map<string, MaquinaVisual>();
   const rotulos = new Map<string, HTMLDivElement>();
   let seguindo: string | null = null;
+  let vistosAntes = new Set<string>();
+  /**
+   * Seguir uma máquina que está longe é ir até ela: enquanto este vetor
+   * existe, a câmera corre para (máquina + vetor) a cada quadro e solta quando
+   * chega. O vetor guarda o azimute que a câmera já tinha, para a chegada não
+   * girar o mundo — só aproxima e desce.
+   */
+  let aproximacao: THREE.Vector3 | null = null;
+  const DISTANCIA_PERTO = 110;
+  function aproximarDe(id: string): void {
+    const m = maquinas.get(id);
+    if (!m) return;
+    const alvo = paraMundo(new THREE.Vector3().copy(m.posicao));
+    if (camera.position.distanceTo(alvo) <= DISTANCIA_PERTO) return;
+    const direcao = new THREE.Vector3().subVectors(camera.position, alvo);
+    direcao.y = 0;
+    if (direcao.lengthSq() < 1) direcao.set(1, 0, 1);
+    aproximacao = direcao.normalize().multiplyScalar(34).setY(19);
+  }
 
-  function criarRotulo(): HTMLDivElement {
+  function criarRotulo(id: string): HTMLDivElement {
     const el = document.createElement("div");
     el.style.cssText =
       "position:absolute;transform:translate(-50%,-100%);white-space:nowrap;padding:2px 6px;" +
       "border-radius:6px;border:1px solid rgba(255,255,255,0.22);background:rgba(12,16,22,0.78);" +
       "color:#e8eef5;backdrop-filter:blur(2px);line-height:1.3;";
+    // Com clique ligado, o rótulo é um alvo maior e mais fácil que o trator.
+    if (opcoes.aoClicarMaquina) {
+      el.style.pointerEvents = "auto";
+      el.style.cursor = "pointer";
+      el.title = "Abrir a ficha do equipamento";
+      el.addEventListener("click", (e) => {
+        e.stopPropagation();
+        opcoes.aoClicarMaquina?.(id);
+      });
+    }
     camadaRotulos.appendChild(el);
     return el;
+  }
+
+  /* ---------------- clique na máquina ---------------- */
+  // Um raio da câmera pelo ponto do clique, contra cada máquina (modelo e
+  // baliza). O grupo do campo é espelhado em z, mas o raio é testado no
+  // espaço local de cada malha, então a escala negativa não confunde o teste.
+  const raio = new THREE.Raycaster();
+  const ndc = new THREE.Vector2();
+  function maquinaSob(clientX: number, clientY: number): MaquinaVisual | null {
+    const r = renderer.domElement.getBoundingClientRect();
+    if (r.width < 1 || r.height < 1) return null;
+    ndc.set(((clientX - r.left) / r.width) * 2 - 1, -((clientY - r.top) / r.height) * 2 + 1);
+    raio.setFromCamera(ndc, camera);
+    let melhor: { m: MaquinaVisual; d: number } | null = null;
+    for (const m of maquinas.values()) {
+      const toques = raio.intersectObject(m.raiz, true);
+      const perto = toques[0];
+      if (perto && (!melhor || perto.distance < melhor.d)) melhor = { m, d: perto.distance };
+    }
+    return melhor?.m ?? null;
+  }
+  // Clique = apertar e soltar no mesmo lugar, rápido. Arrastar é girar a
+  // câmera e não pode abrir ficha nenhuma.
+  let toque: { x: number; y: number; t: number } | null = null;
+  const aoApertar = (e: PointerEvent) => {
+    toque = e.button === 0 ? { x: e.clientX, y: e.clientY, t: performance.now() } : null;
+  };
+  const aoSoltar = (e: PointerEvent) => {
+    const t = toque;
+    toque = null;
+    if (!t || e.button !== 0) return;
+    if (Math.hypot(e.clientX - t.x, e.clientY - t.y) > 6 || performance.now() - t.t > 450) return;
+    const m = maquinaSob(e.clientX, e.clientY);
+    if (m) opcoes.aoClicarMaquina?.(m.equipamentoId);
+  };
+  const aoMover = (e: PointerEvent) => {
+    if (e.buttons !== 0) return;
+    renderer.domElement.style.cursor = maquinaSob(e.clientX, e.clientY) ? "pointer" : "";
+  };
+  if (opcoes.aoClicarMaquina) {
+    renderer.domElement.addEventListener("pointerdown", aoApertar);
+    renderer.domElement.addEventListener("pointerup", aoSoltar);
+    renderer.domElement.addEventListener("pointermove", aoMover);
   }
 
   function textoRotulo(d: MaquinaRemota): string {
@@ -297,11 +374,17 @@ export async function montarGemeo(opcoes: OpcoesGemeo): Promise<CenaGemeo> {
       }
       let rot = rotulos.get(d.equipamentoId);
       if (!rot) {
-        rot = criarRotulo();
+        rot = criarRotulo(d.equipamentoId);
         rotulos.set(d.equipamentoId, rot);
       }
       rot.innerHTML = textoRotulo(d);
     }
+    // A máquina seguida acabou de aparecer (a cena nasceu antes do pacote):
+    // a câmera vai até ela agora.
+    if (seguindo && !aproximacao && maquinas.has(seguindo) && !vistosAntes.has(seguindo)) {
+      aproximarDe(seguindo);
+    }
+    vistosAntes = vistos;
     // Quem saiu da lista some da cena: equipamento sem posição não fica um
     // fantasma parado no último lugar conhecido.
     for (const [id, m] of maquinas) {
@@ -316,8 +399,12 @@ export async function montarGemeo(opcoes: OpcoesGemeo): Promise<CenaGemeo> {
 
   function seguir(id: string | null): void {
     seguindo = id;
+    aproximacao = null;
     // Seguir é orbitar em volta da máquina; o drone não segue ninguém.
-    if (id) camara.definirModo("orbita");
+    if (id) {
+      camara.definirModo("orbita");
+      aproximarDe(id);
+    }
     tracarRota(id ? maquinas.get(id) : undefined);
   }
 
@@ -334,15 +421,21 @@ export async function montarGemeo(opcoes: OpcoesGemeo): Promise<CenaGemeo> {
     for (const m of alvos) caixa.expandByPoint(m.posicao);
     // As máquinas estão em coordenadas do campo; o alvo da órbita, no mundo.
     const centro = paraMundo(caixa.getCenter(new THREE.Vector3()));
-    const raio = Math.max(40, caixa.getSize(new THREE.Vector3()).length() * 0.6);
+    const alcance = Math.max(40, caixa.getSize(new THREE.Vector3()).length() * 0.6);
     seguindo = null;
+    aproximacao = null;
     controles.target.copy(centro);
-    camera.position.set(centro.x + raio * 0.7, centro.y + raio * 0.9, centro.z + raio * 1.1);
+    camera.position.set(
+      centro.x + alcance * 0.7,
+      centro.y + alcance * 0.9,
+      centro.z + alcance * 1.1,
+    );
   }
 
   /* ---------------- laço ---------------- */
   const projetado = new THREE.Vector3();
   const alvoSeguir = new THREE.Vector3();
+  const desejada = new THREE.Vector3();
   const pontoInteresse = new THREE.Vector3();
   let ultimo = performance.now();
   let largura = 1;
@@ -370,12 +463,17 @@ export async function montarGemeo(opcoes: OpcoesGemeo): Promise<CenaGemeo> {
     for (const m of maquinas.values()) m.aplicarPose(dt);
 
     if (seguindo) {
+      // Máquina seguida ainda sem pose (a cena nasceu antes do pacote): a
+      // câmera espera; `sincronizar` chama a aproximação quando ela chegar.
       const alvo = maquinas.get(seguindo);
       if (alvo) {
         paraMundo(alvoSeguir.copy(alvo.posicao));
         controles.target.lerp(alvoSeguir, 1 - Math.exp(-dt / 0.35));
-      } else {
-        seguindo = null;
+        if (aproximacao) {
+          desejada.copy(alvoSeguir).add(aproximacao);
+          camera.position.lerp(desejada, 1 - Math.exp(-dt / 0.45));
+          if (camera.position.distanceTo(desejada) < 0.8) aproximacao = null;
+        }
       }
     }
     camara.atualizar(dt);
@@ -449,6 +547,9 @@ export async function montarGemeo(opcoes: OpcoesGemeo): Promise<CenaGemeo> {
     destruir() {
       renderer.setAnimationLoop(null);
       observador.disconnect();
+      renderer.domElement.removeEventListener("pointerdown", aoApertar);
+      renderer.domElement.removeEventListener("pointerup", aoSoltar);
+      renderer.domElement.removeEventListener("pointermove", aoMover);
       cancelarModo();
       camara.destruir();
       cancelarClima();
