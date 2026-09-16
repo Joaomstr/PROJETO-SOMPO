@@ -202,27 +202,32 @@ export const testarIntegracao = createServerFn({ method: "POST" })
           return `Traccar acessível${j.version ? ` (versão ${j.version})` : ""}.`;
         }
         case "ia": {
-          const provedor = String(v["provedor"] ?? "determinístico");
-          if (provedor !== "openai" && provedor !== "anthropic") {
-            throw new Error(
-              "Nenhum provedor de IA generativa configurado. Escolha OpenAI ou Anthropic, " +
-                "com chave própria, para que haja o que testar.",
-            );
+          // Mesma resolução das chamadas reais: /configuracoes manda, e sem
+          // chave lá vale a variável de ambiente (ia-credencial.server.ts).
+          const { resolverCredencialIA, semChaveTexto } =
+            await import("@/dominio/ia-credencial.server");
+          const cred = resolverCredencialIA({
+            provedor: v["provedor"],
+            chaveApi: v["chaveApi"],
+          });
+          if (cred.provedor === "determinístico" || !cred.chaveApi) {
+            throw new Error(semChaveTexto(cred));
           }
-          const chave = String(v["chaveApi"] ?? "");
-          if (!chave) throw new Error(`Chave de API do provedor ${provedor} não cadastrada.`);
-          if (provedor === "openai") {
+          const chave = cred.chaveApi;
+          const de =
+            cred.origem === "ambiente" ? `chave de ${cred.variavel}` : "chave de /configuracoes";
+          if (cred.provedor === "openai") {
             const r = await comTempo("https://api.openai.com/v1/models", {
               headers: { Authorization: `Bearer ${chave}` },
             });
             const j = (await r.json()) as { data?: unknown[] };
-            return `OpenAI autenticada: ${j.data?.length ?? 0} modelos disponíveis.`;
+            return `OpenAI autenticada (${de}): ${j.data?.length ?? 0} modelos disponíveis.`;
           }
           const r = await comTempo("https://api.anthropic.com/v1/models", {
             headers: { "x-api-key": chave, "anthropic-version": "2023-06-01" },
           });
           const j = (await r.json()) as { data?: unknown[] };
-          return `Anthropic autenticada: ${j.data?.length ?? 0} modelos disponíveis.`;
+          return `Anthropic autenticada (${de}): ${j.data?.length ?? 0} modelos disponíveis.`;
         }
         case "hardware": {
           const { count } = await supabaseAdmin

@@ -108,9 +108,12 @@ sem recarregar a página.
 | Traccar (opcional)        | URL do servidor   | `/configuracoes` → hardware |
 
 Para a IA, cole a chave da **Anthropic** ou da **OpenAI** em `/configuracoes` e
-clique em _Testar_ — o teste faz uma chamada real e mostra a latência. **Sem
-chave o sistema não quebra**: os resumos e recomendações continuam saindo pela
-lógica determinística, apenas sem texto livre gerado por modelo.
+clique em _Testar_ — o teste faz uma chamada real e mostra a latência. A chave
+também pode ficar na Vercel, como `ANTHROPIC_API_KEY` ou `OPENAI_API_KEY`: ela
+vale sempre que `/configuracoes` estiver sem chave (a do banco manda quando as
+duas existem). **Sem chave o sistema não quebra**: os resumos e recomendações
+continuam saindo pela lógica determinística, apenas sem texto livre gerado por
+modelo — e o painel diz o motivo embaixo do resumo.
 
 Segredos de servidor (Vercel → Settings → Environment Variables):
 

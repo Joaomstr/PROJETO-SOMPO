@@ -153,18 +153,14 @@ async function executar(
   const cfg = (linha?.valor ?? {}) as ConfigIA;
   if (linha?.ativo === false) return fallback("Provedor de IA desativado em /configuracoes.");
 
-  const provedor = cfg.provedor ?? "determinístico";
-  if (provedor !== "openai" && provedor !== "anthropic") {
-    return fallback(
-      "Nenhum provedor de IA generativa configurado. Escolha OpenAI ou Anthropic, com chave " +
-        "própria, em /configuracoes → Provedores de IA.",
-    );
-  }
-  if (!cfg.chaveApi) {
-    return fallback(
-      `Nenhuma chave de API cadastrada para ${provedor}. Configure em /configuracoes → Provedores de IA.`,
-    );
-  }
+  // A chave de /configuracoes manda; sem ela vale ANTHROPIC_API_KEY ou
+  // OPENAI_API_KEY do ambiente (ia-credencial.server.ts).
+  const { resolverCredencialIA, semChaveTexto } = await import("@/dominio/ia-credencial.server");
+  const cred = resolverCredencialIA(cfg);
+  if (cred.provedor === "determinístico" || !cred.chaveApi) return fallback(semChaveTexto(cred));
+  const provedor = cred.provedor;
+  cfg.provedor = provedor;
+  cfg.chaveApi = cred.chaveApi;
 
   const limite = cfg.limiteDiaBRL ?? 20;
   const custoChamada = cfg.custoEstimadoPorChamadaBRL ?? 0.05;
@@ -182,8 +178,8 @@ async function executar(
     await registrarChamada(supabaseAdmin, userId, custoChamada, tipo);
     return {
       texto,
-      provedor: provedor as ResultadoIA["provedor"],
-      modelo: cfg.modelo || "padrão do provedor",
+      provedor,
+      modelo: cfg.modelo || (provedor === "anthropic" ? "claude-sonnet-5" : "gpt-4.1"),
       real: true,
     };
   } catch (e) {
