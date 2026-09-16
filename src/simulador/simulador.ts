@@ -119,6 +119,8 @@ export class Simulador {
   private controleCamera: ControleCamera;
   private opcoes: OpcoesSimulador;
   private implementoLigado = false;
+  /** Bloqueio remoto recebido na resposta da telemetria: sobrevive à troca de máquina. */
+  private bloqueio = false;
   private hora = 14;
   private relogioAmostra = 0;
   private destruido = false;
@@ -207,6 +209,7 @@ export class Simulador {
       RUMO_PARTIDA,
     );
     maquina.definirImplemento(this.implementoLigado);
+    maquina.definirBloqueio(this.bloqueio);
     maquina.definirLuzes(this.hora < 6.6 || this.hora > 17.6);
 
     this.maquina = maquina;
@@ -306,6 +309,16 @@ export class Simulador {
   definirImplemento(ligado: boolean): void {
     this.implementoLigado = ligado;
     this.maquina?.definirImplemento(ligado);
+  }
+
+  /**
+   * Bloqueio remoto: a plataforma mandou desligar (ou ligar) na resposta de um
+   * pacote de telemetria. É o simulador fazendo o papel do relé de ignição que
+   * a placa física ainda não tem — o motor morre, o acelerador não responde.
+   */
+  definirBloqueio(ativo: boolean): void {
+    this.bloqueio = ativo;
+    this.maquina?.definirBloqueio(ativo);
   }
 
   pausar(pausado: boolean): void {

@@ -115,6 +115,13 @@ duas existem). **Sem chave o sistema não quebra**: os resumos e recomendações
 continuam saindo pela lógica determinística, apenas sem texto livre gerado por
 modelo — e o painel diz o motivo embaixo do resumo.
 
+**Bloqueio remoto (desligar / ligar a máquina).** Na ficha do equipamento, para a
+administração e o gestor da fazenda, com confirmação digitada. O comando viaja na
+resposta da telemetria e a placa confirma no pacote seguinte (contrato em
+`docs/hardware-sam-001.md` → Comandos). O simulador `/campo-3d` executa e confirma;
+a SAM-001.3 REV10/REV11 recebe mas ainda não tem relé — o estado para em "entregue
+ao rastreador". O log fica na auditoria (`tipo = bloqueio`), sem tabela nova.
+
 Segredos de servidor (Vercel → Settings → Environment Variables):
 
 - `SUPABASE_SERVICE_ROLE_KEY` — **obrigatória**. Sem ela nenhuma ação de

@@ -30,6 +30,8 @@ export interface PropsTela {
   brilho: number;
   pausado: boolean;
   implemento: boolean;
+  /** Bloqueio remoto recebido da plataforma: motor morto. */
+  bloqueio?: boolean;
   /** Marca de tempo: mudar este valor devolve a máquina à sede. */
   reiniciarEm: number;
   aoAmostrar: (estado: EstadoVeiculo) => void;
@@ -74,6 +76,7 @@ export function TelaSimulador({
   brilho,
   pausado,
   implemento,
+  bloqueio = false,
   reiniciarEm,
   aoAmostrar,
   children,
@@ -142,6 +145,7 @@ export function TelaSimulador({
           criado.definirBrilho(brilho);
           criado.definirCamera(camera);
           criado.definirImplemento(implemento);
+          criado.definirBloqueio(bloqueio);
           setPronto(true);
         } catch (e) {
           console.error(e);
@@ -188,6 +192,10 @@ export function TelaSimulador({
   useEffect(() => {
     if (pronto) simulador.current?.definirImplemento(implemento);
   }, [implemento, pronto]);
+
+  useEffect(() => {
+    if (pronto) simulador.current?.definirBloqueio(bloqueio);
+  }, [bloqueio, pronto]);
 
   useEffect(() => {
     if (pronto) simulador.current?.pausar(pausado);

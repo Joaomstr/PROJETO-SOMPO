@@ -302,6 +302,22 @@ export const Route = createFileRoute("/api/public/telemetria")({
           const fazendaId = disp.fazenda_id || "";
           const equipamentoId = disp.equipamento_id || "";
 
+          /* ---------------- bloqueio remoto ---------------- */
+          // O comando de desligar/ligar viaja na RESPOSTA deste pacote
+          // (`comandos`), e a placa confirma no pacote seguinte com
+          // `cmd_ack=<id>` ou `bloqueio=1|0` — ver bloqueio.ts. Nunca derruba
+          // a ingestão: falha aqui vira resposta sem comandos.
+          const { atenderRastreador } = await import("@/dominio/bloqueio.server");
+          const { comandos } = equipamentoId
+            ? await atenderRastreador({
+                admin: supabaseAdmin,
+                deviceId,
+                equipamentoId,
+                ack: pega("cmd_ack"),
+                estadoPlaca: pega("bloqueio"),
+              })
+            : { comandos: [] };
+
           /* ---------------- tradução do formato REV J ---------------- */
           // Só agora, porque a conversão de pressão depende da calibração gravada
           // neste dispositivo. O resultado é despejado em `corpo`, de onde o resto
@@ -337,6 +353,7 @@ export const Route = createFileRoute("/api/public/telemetria")({
             json(200, {
               ok: true,
               duplicate: true,
+              comandos,
               device_id: deviceId,
               boot_id: bootId,
               received_sequence: sequencia,
@@ -948,6 +965,9 @@ export const Route = createFileRoute("/api/public/telemetria")({
             ],
             degradado,
             motivoDegradacao: motivo ?? null,
+            // Comando de bloqueio em curso para esta placa executar e confirmar
+            // no próximo pacote (`cmd_ack=<id>`). Vazio quando não há.
+            comandos,
           });
         } catch (e) {
           console.error("[ingestao-telemetria]", e);
