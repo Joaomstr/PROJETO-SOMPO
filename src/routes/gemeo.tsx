@@ -527,10 +527,6 @@ function GemeoDigital() {
           <Painel titulo="Camadas">
             <CamadasDoGemeo aoAlternar={alternarCamada} versao={versaoCamadas} />
           </Painel>
-
-          <RecorteUrbano
-            sede={fazendaTerreno ? { lat: fazendaTerreno.lat, lon: fazendaTerreno.lon } : null}
-          />
         </div>
 
         {/* ---------------- frota ---------------- */}
@@ -580,6 +576,17 @@ function GemeoDigital() {
               </p>
             )}
           </Painel>
+
+          {/*
+            Fica NESTA coluna, e nao embaixo da cena junto de "Camadas", por um
+            motivo pratico: a cena ocupa a altura toda da janela, entao qualquer
+            painel abaixo dela so existe para quem rola a pagina — e ninguem
+            rola atras de um controle que nao sabe que existe. Aqui ele nasce
+            visivel, e ao lado da Unidade, que e de onde sai a coordenada padrao.
+          */}
+          <RecorteUrbano
+            sede={fazendaTerreno ? { lat: fazendaTerreno.lat, lon: fazendaTerreno.lon } : null}
+          />
 
           <Painel titulo="Frota" semCorpo={semFrotaCadastrada}>
             {semFrotaCadastrada ? (
