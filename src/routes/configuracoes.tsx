@@ -320,7 +320,8 @@ function Configuracoes() {
                   Modelo — exemplos: OpenAI <code className="numero">gpt-4.1</code> ou{" "}
                   <code className="numero">gpt-5</code>; Anthropic{" "}
                   <code className="numero">claude-sonnet-5</code> ou{" "}
-                  <code className="numero">claude-opus-5</code>. O limite diário é uma estimativa
+                  <code className="numero">claude-opus-5</code>. A temperatura vale só para a OpenAI
+                  (os modelos Claude 5 não aceitam o parâmetro). O limite diário é uma estimativa
                   (nº de chamadas × custo estimado por chamada), não o faturamento exato do
                   provedor.
                 </p>

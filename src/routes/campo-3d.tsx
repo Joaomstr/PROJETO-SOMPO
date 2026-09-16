@@ -17,7 +17,7 @@ import {
 } from "lucide-react";
 import { useCatalogo } from "@/app/estado";
 import { Shell, Cabecalho } from "@/componentes/layout";
-import { Painel, Botao, Campo } from "@/componentes/comuns";
+import { Painel, Botao, Campo, tempoRelativo } from "@/componentes/comuns";
 import { PainelESP32 } from "@/componentes/simulador/painel-esp32";
 import { Minimapa } from "@/componentes/simulador/minimapa";
 import { HUD } from "@/componentes/simulador/hud";
@@ -275,6 +275,21 @@ function Campo3D() {
   const [pacotes, setPacotes] = useState(0);
   const [transmitindo, setTransmitindo] = useState(false);
   const [linhasSerial, setLinhasSerial] = useState<string[]>([]);
+  /**
+   * Bloqueio remoto: o comando que veio na resposta de um pacote. O simulador
+   * faz o papel do relé de ignição — motor morto até a plataforma liberar — e
+   * confirma no pacote seguinte com `cmd_ack`, como a placa física fará.
+   */
+  const [bloqueioRemoto, setBloqueioRemoto] = useState<{
+    ativo: boolean;
+    comandoId: string | null;
+    tipo: string | null;
+    em: string | null;
+  }>({ ativo: false, comandoId: null, tipo: null, em: null });
+  /** Ids a confirmar no próximo pacote, e os já aplicados (a resposta repete o comando até o ack). */
+  const acksRef = useRef<string[]>([]);
+  const aplicadosRef = useRef(new Set<string>());
+  const bloqueioRef = useRef(false);
 
   const amostraRef = useRef<{ veiculo: EstadoVeiculo; sensores: EstadoSensores } | null>(null);
   const sensoresRef = useRef<EstadoSensores>(SENSORES_INICIAIS);
@@ -395,10 +410,15 @@ function Campo3D() {
         const extras = local
           ? extrasContratoPlano(a.sensores, a.veiculo, local.lat, local.lon)
           : {};
+        // Estado do imobilizador e confirmações do comando anterior vão junto,
+        // pelo contrato plano — é o que a placa física também mandará.
+        const acks = acksRef.current;
         const qs = new URLSearchParams({
           id: deviceId.trim(),
           token: token.trim(),
           ...extras,
+          bloqueio: bloqueioRef.current ? "1" : "0",
+          ...(acks.length ? { cmd_ack: acks.join(",") } : {}),
         });
         const r = await fetch(`/api/public/telemetria?${qs.toString()}`, {
           method: "POST",
@@ -412,6 +432,24 @@ function Campo3D() {
         if (r.ok && corpo["ok"]) {
           setPacotes((n) => n + 1);
           setErroEnvio(null);
+          // O servidor registrou as confirmações que foram neste pacote.
+          acksRef.current = acksRef.current.filter((id) => !acks.includes(id));
+          // Comando novo na resposta: executa (motor morto ou liberado) e
+          // agenda a confirmação para o próximo pacote.
+          const comandos = Array.isArray(corpo["comandos"]) ? corpo["comandos"] : [];
+          for (const c of comandos as Array<{ id?: unknown; tipo?: unknown }>) {
+            if (typeof c.id !== "string" || aplicadosRef.current.has(c.id)) continue;
+            if (c.tipo !== "desligar" && c.tipo !== "ligar") continue;
+            aplicadosRef.current.add(c.id);
+            bloqueioRef.current = c.tipo === "desligar";
+            acksRef.current = [...acksRef.current, c.id];
+            setBloqueioRemoto({
+              ativo: c.tipo === "desligar",
+              comandoId: c.id,
+              tipo: c.tipo,
+              em: new Date().toISOString(),
+            });
+          }
         } else {
           setErroEnvio(String(corpo["erro"] ?? `HTTP ${r.status}`));
         }
@@ -641,9 +679,19 @@ function Campo3D() {
                 brilho={brilho}
                 pausado={pausado}
                 implemento={implemento}
+                bloqueio={bloqueioRemoto.ativo}
                 reiniciarEm={reiniciarEm}
                 aoAmostrar={aoAmostrar}
               >
+                {bloqueioRemoto.ativo && (
+                  <div className="pointer-events-none absolute left-1/2 top-3 -translate-x-1/2 rounded-md border border-risco-critico/60 bg-risco-critico-fraco px-3 py-1.5 text-center text-xs font-semibold text-risco-critico backdrop-blur">
+                    Motor bloqueado pela plataforma
+                    <span className="block text-[10px] font-normal">
+                      comando de desligar recebido na resposta da telemetria · o acelerador não
+                      responde até a ficha do equipamento liberar
+                    </span>
+                  </div>
+                )}
                 <HUD
                   veiculo={veiculo}
                   zona={diagnostico?.zona ?? "sede"}
@@ -1108,6 +1156,18 @@ function Campo3D() {
                 {typeof ultimaResposta["recomendacao"] === "string" && (
                   <p className="mt-1 text-[11px] text-muted-foreground">
                     {ultimaResposta["recomendacao"]}
+                  </p>
+                )}
+                {bloqueioRemoto.comandoId && (
+                  <p
+                    className={`mt-1.5 text-[11px] ${bloqueioRemoto.ativo ? "text-risco-critico" : "text-risco-baixo"}`}
+                  >
+                    Comando recebido da plataforma:{" "}
+                    <span className="font-medium">{bloqueioRemoto.tipo}</span>
+                    {bloqueioRemoto.em ? ` · ${tempoRelativo(bloqueioRemoto.em)}` : ""} ·{" "}
+                    {acksRef.current.length
+                      ? "confirmação segue no próximo pacote"
+                      : "confirmado à plataforma"}
                   </p>
                 )}
                 <div className="mt-2 flex gap-2">

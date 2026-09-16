@@ -1,5 +1,4 @@
 import { createFileRoute, Link, notFound } from "@tanstack/react-router";
-import { useState } from "react";
 import { ArrowLeft, Power, ShieldQuestion } from "lucide-react";
 import { useCatalogo, useEstado, useMotor } from "@/app/estado";
 import { Shell, Cabecalho } from "@/componentes/layout";
@@ -45,8 +44,6 @@ function DetalheAlerta() {
   const estado = useEstado();
   const catalogo = useCatalogo();
   const motor = useMotor();
-  /** Prévia do desligamento remoto: o comando ainda não chega à máquina. */
-  const [desligamento, setDesligamento] = useState<string | null>(null);
   const alerta = estado.alertas.find((a) => a.id === id);
   if (!alerta && estado.pronto) throw notFound();
   if (!alerta)
@@ -171,21 +168,16 @@ function DetalheAlerta() {
                 >
                   Não, ninguém da equipe está com ela
                 </Botao>
-                <Botao
-                  variante="fantasma"
-                  onClick={() =>
-                    setDesligamento(
-                      "Prévia: o desligamento remoto ainda não chega à máquina. A próxima revisão da SAM-001 recebe o comando de corte de ignição pelo mesmo canal da telemetria; nesta versão, nada foi enviado.",
-                    )
-                  }
-                  titulo="Prévia da função: nesta versão o comando não é enviado à máquina"
-                >
-                  <Power className="size-3.5" aria-hidden /> Desligar o trator
-                </Botao>
-                {desligamento && (
-                  <p className="rounded-md border border-risco-moderado/40 bg-risco-moderado-fraco px-2 py-1.5 text-[11px] text-risco-moderado">
-                    {desligamento}
-                  </p>
+                {eq && (
+                  <Link
+                    to="/equipamentos/$id"
+                    params={{ id: eq.id }}
+                    search={{ bloqueio: true }}
+                    className="inline-flex h-9 items-center justify-center gap-1.5 rounded-md border border-linha bg-superficie-alta px-3 text-sm font-medium text-foreground hover:bg-accent"
+                    title="Abre a ficha da máquina com o bloqueio remoto pronto para confirmar"
+                  >
+                    <Power className="size-3.5" aria-hidden /> Desligar o trator
+                  </Link>
                 )}
               </div>
             </Painel>

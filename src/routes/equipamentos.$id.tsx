@@ -16,6 +16,7 @@ import { PainelPlacaFisica } from "@/componentes/placa/painel-placa-fisica";
 import { obterRegiao } from "@/dominio/ambiente.functions";
 import { obterRota } from "@/dominio/mapa.functions";
 import { AcompanhamentoGemeo } from "@/componentes/simulador/gemeo/acompanhamento-gemeo";
+import { PainelBloqueio } from "@/componentes/bloqueio-maquina";
 
 export const Route = createFileRoute("/equipamentos/$id")({
   head: () => ({
@@ -36,9 +37,14 @@ export const Route = createFileRoute("/equipamentos/$id")({
   component: Detalhe,
   // Vindo de um clique na máquina no /gemeo: ?gemeo=true abre a ficha com a
   // janela 3D ao lado, seguindo a máquina. Sem o parâmetro é a ficha comum.
+  // `bloqueio` vem do botão "Desligar o trator" do alerta: a ficha abre já
+  // com a confirmação de desligamento à mostra.
   validateSearch: (s: Record<string, unknown>) => ({
     ...(s["gemeo"] === true || s["gemeo"] === "true" || s["gemeo"] === "1"
       ? { gemeo: true as const }
+      : {}),
+    ...(s["bloqueio"] === true || s["bloqueio"] === "true" || s["bloqueio"] === "1"
+      ? { bloqueio: true as const }
       : {}),
   }),
   notFoundComponent: () => (
@@ -58,7 +64,7 @@ export const Route = createFileRoute("/equipamentos/$id")({
 
 function Detalhe() {
   const { id } = Route.useParams();
-  const { gemeo = false } = Route.useSearch();
+  const { gemeo = false, bloqueio = false } = Route.useSearch();
   const navigate = useNavigate({ from: "/equipamentos/$id" });
   const definirGemeo = (ligado: boolean) =>
     void navigate({
@@ -245,6 +251,8 @@ function Detalhe() {
           </div>
 
           <div className="col-span-12 space-y-4 lg:col-span-4">
+            <PainelBloqueio equipamento={eq} estado={est} abrirConfirmacao={bloqueio} />
+
             <Painel titulo="Telemetria do último pacote">
               <div className="space-y-1.5">
                 <Campo rotulo="Recebido" valor={dataHora(est.telemetria.timestamp)} mono />

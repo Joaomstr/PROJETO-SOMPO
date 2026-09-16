@@ -60,6 +60,8 @@ export class MaquinaAgricola extends Car {
   private ancoras: THREE.Vector3[] = [];
   private raioRoda: number;
   private implementoLigado = false;
+  /** Bloqueio remoto (corte de ignição pela plataforma): motor morto até liberar. */
+  private bloqueado = false;
   private luzesLigadas = false;
   /** Teto de impulso do freio de serviço pedido pelo operador (N·s por roda). */
   private freioComandadoNs = 0;
@@ -424,17 +426,16 @@ export class MaquinaAgricola extends Car {
       (Math.abs(this.speed) / this.raioRoda) * Math.abs(relacao) * (60 / (2 * Math.PI));
     // Com o motor afogado o acelerador não chega a lugar nenhum: é o que a
     // telemetria tem que dizer, senão o pacote REV J afirma um motor que
-    // parou de existir.
+    // parou de existir. O bloqueio remoto (corte de ignição pela plataforma)
+    // mata o motor do mesmo jeito — é o relé que a placa física ainda não tem.
+    const motorMorto = this.motorAfogado || this.bloqueado;
     const acelerando =
-      !this.motorAfogado &&
-      (this.actions["throttle"]?.isPressed || this.actions["reverse"]?.isPressed);
-    const alvo = this.motorAfogado
-      ? 0
-      : Math.max(esp.motor.rpmMinimo + (acelerando ? 350 : 0), rpmDaRoda);
+      !motorMorto && (this.actions["throttle"]?.isPressed || this.actions["reverse"]?.isPressed);
+    const alvo = motorMorto ? 0 : Math.max(esp.motor.rpmMinimo + (acelerando ? 350 : 0), rpmDaRoda);
     // O volante do motor tem inércia: a rotação persegue o alvo, não salta.
     this.rpmAtual = THREE.MathUtils.clamp(
       THREE.MathUtils.lerp(this.rpmAtual, alvo, Math.min(1, timeStep * 7)),
-      this.motorAfogado ? 0 : esp.motor.rpmMinimo,
+      motorMorto ? 0 : esp.motor.rpmMinimo,
       esp.motor.rpmCorte,
     );
     e.rpm = this.rpmAtual;
@@ -525,6 +526,15 @@ export class MaquinaAgricola extends Car {
 
   definirImplemento(ligado: boolean): void {
     this.implementoLigado = ligado;
+  }
+
+  /** Corte de ignição vindo da plataforma — o que o relé da placa faria. */
+  definirBloqueio(ativo: boolean): void {
+    this.bloqueado = ativo;
+  }
+
+  get bloqueadoRemotamente(): boolean {
+    return this.bloqueado;
   }
 
   definirLuzes(ligadas: boolean): void {

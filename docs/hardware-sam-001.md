@@ -476,9 +476,43 @@ ou header `Authorization: Bearer`). Dois formatos aceitos:
 
 Resposta: `{ ok, score, faixa, scoreAmbiental, scoreMecanico, driverDominante,
 recomendacao, narrativaCondutor, alertaAberto, perfil, origem, avisos, degradado,
-motivoDegradacao }`.
+motivoDegradacao, comandos }`.
 
 `GET` no mesmo endereço devolve o contrato vigente, já documentado.
+
+### Comandos: bloqueio remoto (desligar / ligar a máquina)
+
+A plataforma não abre conexão com a placa; a placa é quem fala. Por isso o comando
+de corte de ignição viaja **na resposta** do próprio POST de telemetria, e a
+confirmação vem **no POST seguinte**:
+
+| Sentido            | Onde                              | Formato                                                  |
+| ------------------ | --------------------------------- | -------------------------------------------------------- |
+| plataforma → placa | corpo da resposta 2xx, `comandos` | `[{ "id": "<uuid>", "tipo": "desligar" \| "ligar", "criadoEm": "<ISO>" }]` |
+| placa → plataforma | querystring do próximo POST       | `cmd_ack=<id>[,<id>]` e/ou `bloqueio=1\|0` (estado do imobilizador) |
+
+Regras que o firmware precisa honrar:
+
+- **Executar com a máquina parada.** `desligar` é corte de ignição pelo relé; a
+  placa espera velocidade zero (ou aciona a inibição de partida) — nunca mata um
+  motor em movimento.
+- **Confirmar.** `cmd_ack=<id>` no POST seguinte ao que executou. Reenviar o mesmo
+  ack é seguro: a plataforma ignora repetição. Sem ack, `bloqueio=1` (ou `0`) também
+  confirma o comando entregue cujo tipo bate com o estado.
+- **Esperar repetição.** O comando em curso vem em **toda** resposta até ser
+  confirmado ou cancelado; uma resposta perdida não perde o comando.
+- **Um comando por vez.** Um pedido novo cancela o anterior ainda não executado;
+  a placa só vê o vigente.
+
+Estados na plataforma: `pendente` (pedido) → `entregue` (saiu numa resposta) →
+`confirmado` (ack). A ficha do equipamento só mostra **Bloqueada** depois do ack —
+nunca porque alguém clicou.
+
+Situação por firmware: a **REV10** e a **REV11** ignoram o corpo das respostas 2xx
+(`network.cpp` só imprime o corpo em recusa) e não têm relé de ignição — recebem o
+comando, mas não executam nem confirmam; a ficha para em "entregue ao rastreador".
+O **simulador /campo-3d** implementa o contrato inteiro (executa, reporta
+`bloqueio` e manda `cmd_ack`), e é a referência para a próxima revisão da placa.
 
 ### Verificado contra a produção, não contra o documento
 

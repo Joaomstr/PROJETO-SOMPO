@@ -1617,6 +1617,93 @@ secao("Credencial da IA generativa");
   );
 }
 
+/* ------------------------------------------------------------------ */
+/* Bloqueio remoto: o log vira comandos, os comandos viram situacao      */
+/* ------------------------------------------------------------------ */
+secao("Bloqueio remoto da máquina");
+{
+  const { lerRegistro, reduzirComandos, situacaoDe, comandoEmCurso, operacaoDe } =
+    await import("../src/dominio/bloqueio");
+  const base = { equipamentoId: "eq-1", deviceId: "DEV-1", fazendaId: "fz-1" };
+  const reg = (comandoId: string, tipo: "desligar" | "ligar", estado: string, em: string) =>
+    lerRegistro({ ...base, comandoId, tipo, estado, em, ator: "u1" })!;
+
+  ok("registro estranho na auditoria e ignorado", lerRegistro({ qualquer: 1 }) === null);
+  ok("registro valido e lido", reg("c1", "desligar", "pendente", "2026-09-16T10:00:00Z") !== null);
+
+  ok(
+    "sem comando, a maquina esta liberada",
+    situacaoDe(reduzirComandos([])).situacao === "liberada",
+  );
+
+  const pedido = reduzirComandos([reg("c1", "desligar", "pendente", "2026-09-16T10:00:00Z")]);
+  ok(
+    "desligar pedido e 'a caminho', nunca 'bloqueada'",
+    situacaoDe(pedido).situacao === "desligamento_pendente" &&
+      comandoEmCurso(pedido)?.comandoId === "c1",
+  );
+
+  // O log chega do mais novo para o mais velho; a ordem nao pode importar.
+  const entregue = reduzirComandos([
+    reg("c1", "desligar", "entregue", "2026-09-16T10:01:00Z"),
+    reg("c1", "desligar", "pendente", "2026-09-16T10:00:00Z"),
+  ]);
+  ok(
+    "entregue ainda e 'a caminho', com a hora de entrega guardada",
+    situacaoDe(entregue).situacao === "desligamento_pendente" &&
+      entregue[0]!.estado === "entregue" &&
+      entregue[0]!.entregueEm === "2026-09-16T10:01:00Z" &&
+      entregue[0]!.criadoEm === "2026-09-16T10:00:00Z",
+  );
+
+  const confirmado = reduzirComandos([
+    reg("c1", "desligar", "pendente", "2026-09-16T10:00:00Z"),
+    reg("c1", "desligar", "confirmado", "2026-09-16T10:02:00Z"),
+    reg("c1", "desligar", "entregue", "2026-09-16T10:01:00Z"),
+  ]);
+  ok(
+    "so a confirmacao do rastreador torna a maquina bloqueada",
+    situacaoDe(confirmado).situacao === "bloqueada" && comandoEmCurso(confirmado) === null,
+  );
+
+  const religando = reduzirComandos([
+    reg("c1", "desligar", "pendente", "2026-09-16T10:00:00Z"),
+    reg("c1", "desligar", "confirmado", "2026-09-16T10:02:00Z"),
+    reg("c2", "ligar", "pendente", "2026-09-16T10:05:00Z"),
+  ]);
+  ok(
+    "ligar pedido depois do bloqueio e 'religamento a caminho' e e o comando em curso",
+    situacaoDe(religando).situacao === "religamento_pendente" &&
+      comandoEmCurso(religando)?.comandoId === "c2",
+  );
+
+  const cancelado = reduzirComandos([
+    reg("c1", "desligar", "pendente", "2026-09-16T10:00:00Z"),
+    reg("c1", "desligar", "cancelado", "2026-09-16T10:01:00Z"),
+  ]);
+  ok(
+    "comando cancelado nao conta: a maquina segue liberada",
+    situacaoDe(cancelado).situacao === "liberada" && comandoEmCurso(cancelado) === null,
+  );
+
+  const foraDeOrdem = reduzirComandos([
+    reg("c1", "desligar", "cancelado", "2026-09-16T10:01:00Z"),
+    reg("c1", "desligar", "pendente", "2026-09-16T10:00:00Z"),
+  ]);
+  ok(
+    "a transicao mais avancada vale, chegue na ordem que chegar",
+    foraDeOrdem[0]!.estado === "cancelado",
+  );
+
+  ok(
+    "operacao: andando e em funcionamento, parada e parada, offline e sem contato",
+    operacaoDe({ online: true, velocidadeKmh: 4 }) === "em_funcionamento" &&
+      operacaoDe({ online: true, velocidadeKmh: 0, rpm: 900 }) === "em_funcionamento" &&
+      operacaoDe({ online: true, velocidadeKmh: 0 }) === "parada" &&
+      operacaoDe({ online: false, velocidadeKmh: 9 }) === "sem_contato",
+  );
+}
+
 console.log(
   falhas === 0
     ? `\n✓ Núcleo de domínio verificado — todos os casos passaram.\n`
