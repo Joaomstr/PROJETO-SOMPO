@@ -1,6 +1,6 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { useMemo, useState } from "react";
-import { Activity, AlertTriangle, Bot, Gauge, Signal, Sparkles, TriangleAlert } from "lucide-react";
+import { Activity, AlertTriangle, Gauge, Signal, Sparkles, TriangleAlert } from "lucide-react";
 import { useCatalogo, useEscopo, useEstado } from "@/app/estado";
 import { priorizar } from "@/dominio/ia";
 import { Shell, Cabecalho } from "@/componentes/layout";
@@ -23,7 +23,7 @@ import {
   formatarMetrica,
   type MetricaUf,
 } from "@/componentes/mapa-brasil";
-import { gerarResumoIA, type ResultadoIA } from "@/dominio/ia.functions";
+import { abrirChatCom } from "@/componentes/chat-ia";
 
 export const Route = createFileRoute("/painel")({
   head: () => ({
@@ -50,11 +50,9 @@ function Painel_() {
   const catalogo = useCatalogo();
   const { permitidas, equipamentos } = useEscopo();
   const [selecionado, setSelecionado] = useState<string | null>(null);
-  const [resumoIA, setResumoIA] = useState<ResultadoIA | null>(null);
   const perfilSessao = estado.sessao?.perfil ?? "gestor";
   const [metricaUf, setMetricaUf] = useState<MetricaUf>("valor");
   const [ufFiltro, setUfFiltro] = useState<string | null>(null);
-  const [gerandoIA, setGerandoIA] = useState(false);
 
   // O clique no mapa do Brasil filtra o painel inteiro para a UF escolhida.
   const equipamentosVisiveis = useMemo(() => {
@@ -449,53 +447,27 @@ function Painel_() {
           <PainelComum
             titulo="Resumo operacional do dia"
             acoes={
+              // O resumo com IA real mora no chat: lá ele sai com os dados de
+              // agora, só do que a conta enxerga, e dá para perguntar em seguida.
               <Botao
                 tamanho="sm"
                 variante="ia"
-                disabled={gerandoIA || !estado.resumoIA}
-                onClick={async () => {
-                  if (!estado.resumoIA) return;
-                  setGerandoIA(true);
-                  try {
-                    const contexto =
-                      `Título: ${estado.resumoIA.titulo}\nExecutivo: ${estado.resumoIA.executivo}\n` +
-                      `Operacional: ${estado.resumoIA.operacional}\nTécnico: ${estado.resumoIA.tecnico}\n` +
-                      `Destaques: ${estado.resumoIA.destaques.join("; ") || "nenhum"}`;
-                    setResumoIA(await gerarResumoIA({ data: { contextoOperacional: contexto } }));
-                  } finally {
-                    setGerandoIA(false);
-                  }
-                }}
+                disabled={!estado.sessao?.real}
+                onClick={() =>
+                  abrirChatCom(
+                    "Faça o resumo operacional de agora: o que está acontecendo com a frota, as máquinas em risco e por quê, os alertas que precisam de ação e o que fazer primeiro.",
+                  )
+                }
+                titulo="Abre o assistente de IA já pedindo o resumo"
               >
-                <Sparkles className="size-3.5" aria-hidden />{" "}
-                {gerandoIA ? "Gerando…" : "Gerar com IA real"}
+                <Sparkles className="size-3.5" aria-hidden /> Pedir à IA no chat
               </Botao>
             }
           >
-            {resumoIA?.real ? (
-              <>
-                <p className="text-sm leading-relaxed text-foreground">{resumoIA.texto}</p>
-                <p className="mt-2 flex items-center gap-1.5 text-[11px] text-ia">
-                  <Bot className="size-3" aria-hidden /> Gerado por {resumoIA.provedor} (
-                  {resumoIA.modelo})
-                </p>
-              </>
-            ) : (
-              <>
-                <p className="text-sm leading-relaxed text-foreground">
-                  {estado.resumoIA?.executivo}
-                </p>
-                <p className="mt-2 text-xs leading-relaxed text-muted-foreground">
-                  {estado.resumoIA?.tecnico}
-                </p>
-                {resumoIA?.motivoFallback && (
-                  <p className="mt-2 text-[11px] text-muted-foreground">
-                    IA real não usada neste ciclo: {resumoIA.motivoFallback} — exibindo lógica
-                    determinística.
-                  </p>
-                )}
-              </>
-            )}
+            <p className="text-sm leading-relaxed text-foreground">{estado.resumoIA?.executivo}</p>
+            <p className="mt-2 text-xs leading-relaxed text-muted-foreground">
+              {estado.resumoIA?.tecnico}
+            </p>
           </PainelComum>
         </div>
       </div>

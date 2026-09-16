@@ -24,6 +24,7 @@ import { temSessaoSalva } from "@/dominio/motor";
 import { explicarTempoReal, rotuloTempoReal, type StatusTempoReal } from "@/dominio/tempo-real";
 import { supabase } from "@/integrations/supabase/client";
 import { Botao } from "./comuns";
+import { BotaoChatIA, PainelChatIA } from "./chat-ia";
 import type { Perfil } from "@/dominio/tipos";
 
 /**
@@ -253,6 +254,7 @@ export function Shell({ children }: { children: ReactNode }) {
         </Link>
 
         <div className="ml-auto flex items-center gap-2">
+          {real && <BotaoChatIA />}
           {criticos > 0 && (
             <Link to="/alertas" className="selo selo-critico" title="Máquinas em faixa crítica">
               {criticos} crítico(s)
@@ -378,6 +380,9 @@ export function Shell({ children }: { children: ReactNode }) {
       <main className="min-w-0 flex-1 p-4" id="conteudo">
         {children}
       </main>
+
+      {/* ---- chat com a IA: acompanha o operador por todas as telas ---- */}
+      <PainelChatIA />
 
       {/* ---- barra de status ---- */}
       <footer className="flex flex-wrap items-center gap-x-4 gap-y-1 border-t border-linha bg-painel px-4 py-1.5 text-[11px] text-muted-foreground">

@@ -330,13 +330,19 @@ function Configuracoes() {
               <Painel titulo="Como a IA real é usada no produto">
                 <ul className="space-y-2 text-xs text-muted-foreground">
                   <li>
-                    • <strong className="text-foreground">Resumo operacional</strong> (Dashboard e
-                    Painel da IA): narrativa gerada pelo modelo a partir do estado calculado
-                    deterministicamente.
+                    • <strong className="text-foreground">Assistente (chat)</strong>, no botão da
+                    barra do aplicativo: conversa em tempo real sobre frota, máquinas, telemetria e
+                    alertas. O servidor remonta o contexto a cada mensagem só com o que a conta do
+                    usuário enxerga — o cliente A não consegue perguntar pela fazenda do cliente B.
                   </li>
                   <li>
-                    • <strong className="text-foreground">Perguntar à IA</strong> (Painel da IA):
-                    pergunta livre respondida com o contexto operacional atual como grounding.
+                    • <strong className="text-foreground">Resumo operacional</strong> (Dashboard): o
+                    botão "Pedir à IA no chat" abre o assistente já com o pedido feito.
+                  </li>
+                  <li>
+                    • <strong className="text-foreground">Refino do 3D por visão</strong>{" "}
+                    (/campo-3d): a foto de satélite passa pelo modelo para achar mata, água e
+                    construção.
                   </li>
                   <li>
                     • Toda chamada real fica registrada na auditoria do servidor com custo estimado,
