@@ -105,10 +105,12 @@ async function chamarProvedor(cfg: ConfigIA, sistema: string, usuario: string): 
         "x-api-key": cfg.chaveApi,
         "anthropic-version": "2023-06-01",
       },
+      // Sem `temperature`: os modelos Claude 5 recusam o parâmetro (HTTP 400,
+      // "temperature is deprecated for this model"). A temperatura de
+      // /configuracoes vale só para a OpenAI.
       body: JSON.stringify({
         model: cfg.modelo || "claude-sonnet-5",
         max_tokens: maxTokens,
-        temperature: temperatura,
         system: sistema,
         messages: [{ role: "user", content: usuario }],
       }),
