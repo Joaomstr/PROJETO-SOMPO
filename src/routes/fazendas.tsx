@@ -35,6 +35,7 @@ import {
   definirTecnicoNaFazenda,
   criarTecnico,
 } from "@/dominio/catalogo.functions";
+import { gerarFrotaDemo, removerFrotaDemo } from "@/dominio/frota-demo.functions";
 import type { CenarioUnidade, Cliente, Condutor, Equipamento, Fazenda } from "@/dominio/tipos";
 import type { ImovelCar } from "@/dominio/campo3d/car";
 
@@ -1275,6 +1276,10 @@ function Fazendas() {
   /** Busca por nome (cliente, unidade, município) e filtro por estado. */
   const [busca, setBusca] = useState("");
   const [uf, setUf] = useState("");
+  /** Painel da frota de demonstração — só administrador, ver frota-demo.functions.ts. */
+  const [frotaDemo, setFrotaDemo] = useState(false);
+  const [frotaDemoOcupado, setFrotaDemoOcupado] = useState<"gerar" | "remover" | null>(null);
+  const [frotaDemoMsg, setFrotaDemoMsg] = useState<string | null>(null);
 
   const ufs = useMemo(
     () =>
@@ -1310,6 +1315,40 @@ function Fazendas() {
     !!estado.sessao &&
     ehAdministrador(estado.sessao.usuario, estado.sessao.origem);
 
+  const gerarDemo = async () => {
+    setFrotaDemoOcupado("gerar");
+    setFrotaDemoMsg(null);
+    try {
+      const r = await gerarFrotaDemo();
+      setFrotaDemoMsg(
+        `${r.unidades} unidade(s) sem frota receberam ${r.tratores} trator(es) e ${r.pacotes} pacote(s) de telemetria.` +
+          (r.removidos.rastreadores
+            ? ` A frota demo anterior (${r.removidos.rastreadores} rastreador(es)) foi renovada.`
+            : ""),
+      );
+      await motor?.carregarTudo();
+    } catch (e) {
+      setFrotaDemoMsg(e instanceof Error ? e.message : "Falha ao gerar a frota demo.");
+    } finally {
+      setFrotaDemoOcupado(null);
+    }
+  };
+
+  const removerDemo = async () => {
+    if (!confirm("Remover todos os tratores e a telemetria da frota de demonstração?")) return;
+    setFrotaDemoOcupado("remover");
+    setFrotaDemoMsg(null);
+    try {
+      const r = await removerFrotaDemo();
+      setFrotaDemoMsg(`${r.equipamentos} trator(es) e ${r.rastreadores} rastreador(es) removidos.`);
+      await motor?.carregarTudo();
+    } catch (e) {
+      setFrotaDemoMsg(e instanceof Error ? e.message : "Falha ao remover a frota demo.");
+    } finally {
+      setFrotaDemoOcupado(null);
+    }
+  };
+
   const removerCliente = async (c: Cliente) => {
     if (!confirm(`Excluir o cliente "${c.nome}", suas unidades e a frota vinculada?`)) return;
     try {
@@ -1326,10 +1365,21 @@ function Fazendas() {
         titulo="Clientes, fazendas e frota"
         descricao="O catálogo real da operação. Tudo cadastrado aqui alimenta o painel, o mapa, o provisionamento e a ingestão de telemetria — não há frota de demonstração no sistema."
         acoes={
-          podeEditar && !novoCliente ? (
-            <Botao tamanho="sm" variante="primario" onClick={() => setNovoCliente(true)}>
-              <Plus className="size-3.5" aria-hidden /> Novo cliente
-            </Botao>
+          podeEditar ? (
+            <span className="flex flex-wrap items-center gap-2">
+              <Botao
+                tamanho="sm"
+                onClick={() => setFrotaDemo((v) => !v)}
+                titulo="Tratores e telemetria de demonstração nas unidades sem frota"
+              >
+                <Tractor className="size-3.5" aria-hidden /> Frota demo
+              </Botao>
+              {!novoCliente && (
+                <Botao tamanho="sm" variante="primario" onClick={() => setNovoCliente(true)}>
+                  <Plus className="size-3.5" aria-hidden /> Novo cliente
+                </Botao>
+              )}
+            </span>
           ) : undefined
         }
       />
@@ -1345,6 +1395,46 @@ function Fazendas() {
         <p className="mb-3 rounded-md border border-risco-critico/40 bg-risco-critico-fraco px-3 py-2 text-xs text-risco-critico">
           {erro}
         </p>
+      )}
+
+      {frotaDemo && podeEditar && (
+        <Painel titulo="Frota de demonstração" className="mb-4">
+          <p className="text-xs text-muted-foreground">
+            Para cada unidade ativa <strong>sem equipamento</strong>: 2 a 4 tratores pela área, um
+            rastreador por trator e 6 pacotes de telemetria nos últimos 30 minutos, posicionados
+            dentro da unidade em volta da sede. Unidade que já tem frota não é tocada, e nenhum
+            alerta é criado. Tudo nasce com identificador <code className="numero">DEMO-</code>:
+            gerar de novo renova posição e hora; remover apaga só isso. O portal marca "sem contato"
+            depois de 15 minutos sem pacote — gere de novo pouco antes de apresentar.
+          </p>
+          <div className="mt-2 flex flex-wrap items-center gap-2">
+            <Botao
+              tamanho="sm"
+              variante="primario"
+              onClick={() => void gerarDemo()}
+              disabled={frotaDemoOcupado !== null}
+            >
+              <RefreshCw
+                className={`size-3.5 ${frotaDemoOcupado === "gerar" ? "animate-spin" : ""}`}
+                aria-hidden
+              />{" "}
+              {frotaDemoOcupado === "gerar" ? "Gerando…" : "Gerar ou atualizar frota demo"}
+            </Botao>
+            <Botao
+              tamanho="sm"
+              variante="perigo"
+              onClick={() => void removerDemo()}
+              disabled={frotaDemoOcupado !== null}
+            >
+              <Trash2 className="size-3.5" aria-hidden />{" "}
+              {frotaDemoOcupado === "remover" ? "Removendo…" : "Remover frota demo"}
+            </Botao>
+            <Botao tamanho="sm" variante="fantasma" onClick={() => setFrotaDemo(false)}>
+              fechar
+            </Botao>
+          </div>
+          {frotaDemoMsg && <p className="mt-2 text-xs">{frotaDemoMsg}</p>}
+        </Painel>
       )}
 
       {novoCliente && (
