@@ -1,6 +1,6 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { useMemo, useState } from "react";
-import { Activity, AlertTriangle, Gauge, Signal, Sparkles, TriangleAlert } from "lucide-react";
+import { AlertTriangle, Gauge, Signal, Sparkles, TriangleAlert } from "lucide-react";
 import { useCatalogo, useEscopo, useEstado } from "@/app/estado";
 import { priorizar } from "@/dominio/ia";
 import { Shell, Cabecalho } from "@/componentes/layout";
@@ -79,7 +79,6 @@ function Painel_() {
   const media = estados.length
     ? Number((estados.reduce((a, e) => a + e.avaliacao.score, 0) / estados.length).toFixed(1))
     : 0;
-  const integOk = estado.integracoes.filter((i) => i.status === "ok").length;
   const prioridade = priorizar(estados, equipamentos, alertas);
 
   if (!estado.pronto && estado.carregando) {
@@ -209,7 +208,7 @@ function Painel_() {
       )}
 
       {/* Faixa de KPIs — legível à distância */}
-      <div className="mb-4 grid grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-6">
+      <div className="mb-4 grid grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-5">
         <KPI
           rotulo="Críticos agora"
           valor={criticos.length}
@@ -232,25 +231,18 @@ function Painel_() {
           detalhe="Aguardando triagem"
         />
         <KPI
-          rotulo="Dispositivos offline"
+          rotulo="Máquinas sem contato"
           valor={offline.length}
           tom={offline.length ? "alto" : "baixo"}
           icone={<Signal className="size-4 text-muted-foreground" />}
-          detalhe="Sem telemetria no ciclo"
+          detalhe="Rastreador calado além da janela esperada"
         />
         <KPI
           rotulo="Score médio da frota"
           valor={media}
           tom={media >= 60 ? "alto" : media >= 35 ? "moderado" : "baixo"}
           icone={<Gauge className="size-4 text-muted-foreground" />}
-          detalhe={`${estados.length} máquina(s) reportando`}
-        />
-        <KPI
-          rotulo="Saúde das integrações"
-          valor={`${integOk}/${estado.integracoes.length}`}
-          tom={integOk === estado.integracoes.length ? "baixo" : "moderado"}
-          icone={<Activity className="size-4 text-muted-foreground" />}
-          detalhe="Fontes externas em cache"
+          detalhe={`${estados.length} máquina(s) com telemetria`}
         />
       </div>
 
