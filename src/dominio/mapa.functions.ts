@@ -162,6 +162,87 @@ export const salvarGeofence = createServerFn({ method: "POST" })
     return linha;
   });
 
+/**
+ * Grava as áreas do CAR de uma unidade como geofences de fonte "car": o
+ * perímetro do imóvel, as APPs e as Reservas Legais. SUBSTITUI o que havia da
+ * mesma fonte, para o botão poder ser repetido depois de um ZIP novo.
+ *
+ * É daqui que saem os alertas de posição da ingestão: máquina fora do
+ * perímetro (possível furto) e máquina dentro de área protegida. O ZIP é lido
+ * no navegador, como no cadastro; o servidor só recebe os anéis em lat/lon.
+ */
+export const salvarAreasDoCar = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator(
+    (d: {
+      fazendaId: string;
+      perimetro: Array<Array<[number, number]>>;
+      app: Array<Array<[number, number]>>;
+      reservaLegal: Array<Array<[number, number]>>;
+    }) => d,
+  )
+  .handler(async ({ data, context }) => {
+    await exigirAdmin(context);
+    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+
+    const validos = (aneis: Array<Array<[number, number]>>) =>
+      aneis.filter((a) => Array.isArray(a) && a.length >= 3);
+    const linhas = [
+      ...validos(data.perimetro).map((pontos, i) => ({
+        tipo: "perimetro",
+        nome: data.perimetro.length > 1 ? `Perímetro do imóvel (${i + 1})` : "Perímetro do imóvel",
+        pontos,
+      })),
+      ...validos(data.app).map((pontos, i) => ({
+        tipo: "app",
+        nome: data.app.length > 1 ? `APP (${i + 1})` : "APP",
+        pontos,
+      })),
+      ...validos(data.reservaLegal).map((pontos, i) => ({
+        tipo: "reserva_legal",
+        nome: data.reservaLegal.length > 1 ? `Reserva Legal (${i + 1})` : "Reserva Legal",
+        pontos,
+      })),
+    ];
+
+    const apagar = await supabaseAdmin
+      .from("geofences")
+      .delete()
+      .eq("fazenda_id", data.fazendaId)
+      .eq("fonte", "car");
+    if (apagar.error) throw new Error(apagar.error.message);
+
+    if (linhas.length) {
+      const { error } = await supabaseAdmin.from("geofences").insert(
+        linhas.map((l) => ({
+          fazenda_id: data.fazendaId,
+          nome: l.nome,
+          tipo: l.tipo,
+          pontos: l.pontos as never,
+          fonte: "car",
+          criado_por: context.userId,
+        })),
+      );
+      if (error) throw new Error(error.message);
+    }
+
+    const resumo = {
+      perimetros: validos(data.perimetro).length,
+      apps: validos(data.app).length,
+      reservas: validos(data.reservaLegal).length,
+    };
+    await supabaseAdmin.from("auditoria").insert({
+      ator: context.userId,
+      perfil: "admin",
+      tipo: "config",
+      entidade: "geofences",
+      entidade_id: data.fazendaId,
+      resumo: `Áreas do CAR gravadas: ${resumo.perimetros} perímetro(s), ${resumo.apps} APP(s), ${resumo.reservas} Reserva(s) Legal(is)`,
+      chave: `geo-car-${data.fazendaId}-${Date.now()}`,
+    });
+    return resumo;
+  });
+
 export const removerGeofence = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
   .inputValidator((d: { id: string }) => d)

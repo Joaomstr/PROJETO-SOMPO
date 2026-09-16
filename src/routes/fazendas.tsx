@@ -106,6 +106,26 @@ async function gerarTerrenoReal(dados: {
   return { ladoM: elevacao.ladoM, desnivelM: elevacao.desnivelM };
 }
 
+/**
+ * Grava as áreas do CAR (perímetro, APP, Reserva Legal) como geofences da
+ * unidade — é o que liga os alertas de posição: fora do perímetro e dentro de
+ * área protegida. Só o anel externo de cada polígono; furo interno é detalhe
+ * que não muda a pergunta "a máquina está dentro ou fora?".
+ */
+async function salvarAreasDoImovel(fazendaId: string, imovel: ImovelCar) {
+  const { salvarAreasDoCar } = await import("@/dominio/mapa.functions");
+  const externos = (poligonos: ImovelCar["contorno"]) =>
+    poligonos.map((p) => p[0] ?? []).filter((anel) => anel.length >= 3);
+  return salvarAreasDoCar({
+    data: {
+      fazendaId,
+      perimetro: externos(imovel.contorno),
+      app: externos(imovel.app),
+      reservaLegal: externos(imovel.reservaLegal),
+    },
+  });
+}
+
 /** O caminho do CAR: centro e lado vêm do polígono do imóvel. */
 function gerarTerrenoDoCar(dados: {
   imovel: ImovelCar;
@@ -515,6 +535,8 @@ function FormFazenda({
             arquivoNome: carArquivo,
             aoEtapa: setEtapa,
           });
+          setEtapa("Gravando as áreas do CAR para os alertas de posição…");
+          await salvarAreasDoImovel(r.id, imovelCar);
         } catch (e) {
           setErro(
             "A unidade foi salva, mas o terreno 3D não: " +
@@ -914,13 +936,41 @@ function CartaoFazenda({ fazenda, podeEditar }: { fazenda: Fazenda; podeEditar: 
         arquivoNome: r.nome,
         aoEtapa: setGerandoTerreno,
       });
+      setGerandoTerreno("Gravando as áreas do CAR para os alertas de posição…");
+      const areas = await salvarAreasDoImovel(fazenda.id, imovel);
       setTerrenoInfo(
         `Terreno 3D regerado: ${Math.round(g.ladoM)} m de lado · desnível ${g.desnivelM.toFixed(1)} m. ` +
-          "O gêmeo digital e o simulador já usam a grade nova.",
+          `Áreas do CAR gravadas: ${areas.perimetros} perímetro(s), ${areas.apps} APP(s), ${areas.reservas} Reserva(s) Legal(is). ` +
+          "O gêmeo digital, o simulador e os alertas de posição já usam tudo isso.",
       );
       await motor?.carregarTudo();
     } catch (e) {
       setErro(e instanceof Error ? e.message : "Falha ao regerar o terreno 3D.");
+    } finally {
+      setGerandoTerreno(null);
+    }
+  };
+
+  /** Só as áreas do CAR, sem refazer o relevo: liga os alertas de posição numa unidade já cadastrada. */
+  const mapearAreasDoCar = async () => {
+    setGerandoTerreno("Lendo o ZIP do CAR…");
+    setErro(null);
+    setTerrenoInfo(null);
+    try {
+      const r = await baixarCarZip({ data: { fazendaId: fazenda.id } });
+      if (!r.b64) throw new Error("Esta unidade não tem ZIP do CAR arquivado.");
+      const { lerCar } = await import("@/dominio/campo3d/car");
+      const bytes = Uint8Array.from(atob(r.b64), (c) => c.charCodeAt(0));
+      const { imovel } = await lerCar(bytes);
+      setGerandoTerreno("Gravando as áreas do CAR…");
+      const areas = await salvarAreasDoImovel(fazenda.id, imovel);
+      setTerrenoInfo(
+        `Áreas do CAR gravadas: ${areas.perimetros} perímetro(s), ${areas.apps} APP(s), ${areas.reservas} Reserva(s) Legal(is). ` +
+          "A partir do próximo pacote, máquina fora do perímetro ou dentro de área protegida gera alerta.",
+      );
+      await motor?.carregarTudo();
+    } catch (e) {
+      setErro(e instanceof Error ? e.message : "Falha ao mapear as áreas do CAR.");
     } finally {
       setGerandoTerreno(null);
     }
@@ -1046,6 +1096,16 @@ function CartaoFazenda({ fazenda, podeEditar }: { fazenda: Fazenda; podeEditar: 
                   aria-hidden
                 />{" "}
                 {gerandoTerreno ?? "Regerar terreno 3D"}
+              </button>
+            )}
+            {fazenda.carArquivoNome && podeEditar && (
+              <button
+                onClick={() => void mapearAreasDoCar()}
+                disabled={gerandoTerreno !== null}
+                className="ml-2 inline-flex items-center gap-1 text-primary underline underline-offset-2 disabled:opacity-60"
+                title="Grava o perímetro, as APPs e as Reservas Legais do CAR como áreas da unidade — é o que liga os alertas de máquina fora do perímetro (possível furto) e dentro de área protegida"
+              >
+                <MapPin className="size-3" aria-hidden /> Mapear áreas do CAR
               </button>
             )}
             {!fazenda.carArquivoNome && podeEditar && (
