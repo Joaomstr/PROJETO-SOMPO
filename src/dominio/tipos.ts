@@ -51,7 +51,18 @@ export interface Fazenda {
   areaHa: number;
   /** Nome do ZIP do CAR arquivado para esta fazenda ("" = nenhum). */
   carArquivoNome: string;
+  /**
+   * O que esta unidade é, para o gêmeo 3D: campo ou rua.
+   *
+   * Só `"urbano"` faz o gêmeo buscar edificações e vias na Overpass. O padrão é
+   * `"rural"` porque é o que o produto é — e porque consultar um serviço
+   * público compartilhado para uma fazenda no meio do mato gasta a cota de
+   * todo mundo para receber vazio.
+   */
+  cenario: CenarioUnidade;
 }
+
+export type CenarioUnidade = "rural" | "urbano";
 
 /** Corpo d'água / área crítica usada como geofence do MVP. */
 export interface Geofence {

@@ -28,7 +28,7 @@ import * as THREE from "three";
 import { Body, Convexo, Vec3 } from "../sketchbook/physics/motor";
 import type { World } from "../sketchbook/world/World";
 import { alturaEm } from "@/dominio/campo3d/terreno";
-import { quarteiraoAtual, type Predio, type Via } from "@/dominio/campo3d/urbano";
+import { quarteiraoAtual, type Arvore, type Predio, type Via } from "@/dominio/campo3d/urbano";
 
 export interface Cidade {
   grupo: THREE.Group;
@@ -57,6 +57,9 @@ const ESPESSURA_VIA = 0.12;
 const COR = {
   medido: 0xc9c6bd,
   estimado: 0x8d8880,
+  copaMapeada: 0x4a7c3f,
+  copaEspalhada: 0x5d7e52,
+  tronco: 0x5a4632,
   telhado: 0x6f6a63,
   asfalto: 0x35322f,
   pedra: 0x5b544c,
@@ -237,12 +240,74 @@ function malhaVia(v: Via): THREE.Mesh | null {
 }
 
 /**
+ * As árvores, em DUAS chamadas de desenho para o recorte inteiro.
+ *
+ * `InstancedMesh` e não uma malha por árvore: um parque de 1500 troncos seriam
+ * 3000 objetos e a cena morreria calada — o mesmo modo de falha do material por
+ * prédio, que já aconteceu uma vez nesta frente. Com instância, copa e tronco
+ * viram duas chamadas, independentemente de serem 10 ou 1500 árvores.
+ *
+ * A cor separa a árvore que o OSM marcou (`natural=tree`) da que foi espalhada
+ * dentro de um polígono de parque — pela mesma razão que a cor do prédio separa
+ * altura medida de estimada: ninguém deve olhar a cena e achar que cada tronco
+ * de uma praça foi levantado em campo.
+ */
+function malhasArvores(arvores: Arvore[]): THREE.Object3D[] {
+  if (arvores.length === 0) return [];
+  const mapeadas = arvores.filter((a) => a.medida);
+  const espalhadas = arvores.filter((a) => !a.medida);
+
+  const partes: THREE.Object3D[] = [];
+  for (const [lote, cor] of [
+    [mapeadas, COR.copaMapeada],
+    [espalhadas, COR.copaEspalhada],
+  ] as const) {
+    if (lote.length === 0) continue;
+
+    // Copa: esfera de poucos segmentos. De longe lê como árvore, e de perto o
+    // facetado combina com o resto da cena, que é toda de superfície chapada.
+    const copa = new THREE.InstancedMesh(
+      new THREE.SphereGeometry(1, 6, 4),
+      new THREE.MeshLambertMaterial({ color: cor, flatShading: true }),
+      lote.length,
+    );
+    const tronco = new THREE.InstancedMesh(
+      new THREE.CylinderGeometry(0.16, 0.22, 1, 5),
+      new THREE.MeshLambertMaterial({ color: COR.tronco, flatShading: true }),
+      lote.length,
+    );
+    copa.castShadow = true;
+    tronco.castShadow = true;
+
+    const m = new THREE.Matrix4();
+    for (let i = 0; i < lote.length; i++) {
+      const a = lote[i]!;
+      const base = alturaEm(a.x, a.z);
+      // O tronco ocupa os 40% de baixo; a copa senta em cima dele.
+      const hTronco = a.alturaM * 0.4;
+      m.makeScale(1, hTronco, 1).setPosition(a.x, base + hTronco / 2, a.z);
+      tronco.setMatrixAt(i, m);
+      m.makeScale(a.raioM, (a.alturaM - hTronco) / 2, a.raioM).setPosition(
+        a.x,
+        base + hTronco + (a.alturaM - hTronco) / 2,
+        a.z,
+      );
+      copa.setMatrixAt(i, m);
+    }
+    copa.instanceMatrix.needsUpdate = true;
+    tronco.instanceMatrix.needsUpdate = true;
+    partes.push(tronco, copa);
+  }
+  return partes;
+}
+
+/**
  * Monta o quarteirão carregado. Devolve `null` quando não há recorte urbano —
  * o gêmeo continua sendo a fazenda, sem nada a acrescentar na cena.
  */
 export function construirCidadeVisual(): CidadeVisual | null {
   const q = quarteiraoAtual();
-  if (!q || (q.predios.length === 0 && q.vias.length === 0)) return null;
+  if (!q || (q.predios.length === 0 && q.vias.length === 0 && q.arvores.length === 0)) return null;
 
   const grupo = new THREE.Group();
   grupo.name = "quarteirao-urbano";
@@ -255,6 +320,7 @@ export function construirCidadeVisual(): CidadeVisual | null {
   for (const predio of q.predios) {
     grupo.add(malhaPredio(predio, baseDoPredio(predio.anel), mats));
   }
+  for (const parte of malhasArvores(q.arvores)) grupo.add(parte);
 
   return { grupo, descartar: () => descartarGrupo(grupo) };
 }

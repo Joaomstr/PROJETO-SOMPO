@@ -1379,6 +1379,7 @@ const EIXO_PEDRA: Array<[number, number]> = [
 ];
 definirQuarteirao({
   predios: [],
+  arvores: [],
   vias: [
     {
       eixo: EIXO_ASFALTO,
@@ -1478,6 +1479,76 @@ ok("e em z TAMBEM, sem espelhar", perto(CAIXA.min.z, 5) && perto(CAIXA.max.z, 15
 ok(
   "a base assenta no terreno e a altura sobe dali",
   perto(CAIXA.min.y, 100) && perto(CAIXA.max.y, 130),
+);
+
+secao("Recorte urbano · arvores");
+
+/**
+ * Praca quadrada de 60 m (3600 m^2). Na densidade de 180 m^2 por tronco, cabem
+ * 20 arvores. O centro esta longe do (0,0) de proposito: arvore espalhada fora
+ * do poligono seria um erro que um quadrado centrado esconderia.
+ */
+const PRACA = {
+  tags: { leisure: "park" },
+  geometry: [
+    { lat: -23.5604, lon: -46.6553 },
+    { lat: -23.5604, lon: -46.65471 },
+    { lat: -23.56094, lon: -46.65471 },
+    { lat: -23.56094, lon: -46.6553 },
+  ],
+};
+const COM_VERDE = montarQuarteirao(
+  {
+    predios: [],
+    vias: [],
+    arvores: [{ tags: { natural: "tree" }, lat: -23.5614, lon: -46.656 }],
+    matas: [PRACA],
+  },
+  CENTRO,
+  600,
+  latLonParaLocal,
+);
+
+const mapeadas = COM_VERDE.arvores.filter((a) => a.medida);
+const espalhadas = COM_VERDE.arvores.filter((a) => !a.medida);
+ok("arvore de no vira arvore mapeada", mapeadas.length === 1);
+ok(
+  "no centro do recorte, ela cai na origem",
+  Math.abs(mapeadas[0]!.x) < 0.5 && Math.abs(mapeadas[0]!.z) < 0.5,
+);
+ok("praca vira um bosque espalhado", espalhadas.length > 5 && espalhadas.length <= 25);
+// O sorteio e semeado pela geometria do proprio poligono: duas montagens da
+// mesma cena tem de dar a mesma arvore no mesmo lugar, senao o gemeo deixa de
+// ser comparavel consigo mesmo entre um teste e outro.
+const DE_NOVO = montarQuarteirao(
+  { predios: [], vias: [], arvores: [], matas: [PRACA] },
+  CENTRO,
+  600,
+  latLonParaLocal,
+);
+ok(
+  "e o espalhamento e deterministico",
+  DE_NOVO.arvores.length === espalhadas.length &&
+    DE_NOVO.arvores.every((a, i) => Math.abs(a.x - espalhadas[i]!.x) < 1e-9),
+);
+// Os limites saem do PROPRIO poligono projetado, e nao de numeros chutados: a
+// praca do fixture fica a leste e ao norte do centro, e escrever a caixa na mao
+// so testaria se eu sei fazer a conta de cabeca.
+const CANTOS = PRACA.geometry.map((g) => latLonParaLocal(g.lat, g.lon, CENTRO.lat, CENTRO.lon));
+const LIM = {
+  minX: Math.min(...CANTOS.map((c) => c.x)),
+  maxX: Math.max(...CANTOS.map((c) => c.x)),
+  minZ: Math.min(...CANTOS.map((c) => c.z)),
+  maxZ: Math.max(...CANTOS.map((c) => c.z)),
+};
+ok(
+  "nenhuma arvore da praca escapa do poligono",
+  espalhadas.every((a) => a.x >= LIM.minX && a.x <= LIM.maxX && a.z >= LIM.minZ && a.z <= LIM.maxZ),
+);
+const RES_VERDE = resumirQuarteirao(COM_VERDE);
+ok(
+  "o resumo separa mapeada de espalhada",
+  RES_VERDE.arvoresMapeadas === 1 && RES_VERDE.arvores === COM_VERDE.arvores.length,
 );
 
 console.log(

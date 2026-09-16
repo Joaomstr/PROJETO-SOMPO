@@ -169,6 +169,8 @@ export const salvarFazenda = createServerFn({ method: "POST" })
       /** ZIP do CAR que originou a fazenda — arquivado para download. */
       carZipB64?: string;
       carArquivoNome?: string;
+      /** "rural" (padrão) ou "urbano" — ver migração 20260916120000. */
+      cenario?: string;
     }) => d,
   )
   .handler(async ({ data, context }) => {
@@ -192,21 +194,42 @@ export const salvarFazenda = createServerFn({ method: "POST" })
       ...(data.carZipB64 !== undefined
         ? { car_zip_b64: data.carZipB64, car_arquivo_nome: data.carArquivoNome ?? "" }
         : {}),
+      ...(data.cenario ? { cenario: data.cenario } : {}),
     };
-    const consulta = data.id
-      ? supabaseAdmin
-          .from("fazendas")
-          .update(linha as never)
-          .eq("id", data.id)
-          .select("id")
-          .single()
-      : supabaseAdmin
-          .from("fazendas")
-          .insert(linha as never)
-          .select("id")
-          .single();
-    const { data: salvo, error } = await consulta;
+
+    const gravar = (corpo: Record<string, unknown>) =>
+      data.id
+        ? supabaseAdmin
+            .from("fazendas")
+            .update(corpo as never)
+            .eq("id", data.id)
+            .select("id")
+            .single()
+        : supabaseAdmin
+            .from("fazendas")
+            .insert(corpo as never)
+            .select("id")
+            .single();
+
+    let { data: salvo, error } = await gravar(linha);
+
+    /**
+     * A coluna `cenario` chegou na migração 20260916120000, e migração neste
+     * projeto é passo manual no SQL Editor (item 1 do PRONTIDAO.md). Num banco
+     * que ainda não a tem, mandar o campo derrubaria o cadastro INTEIRO de
+     * unidade — uma funcionalidade nova quebrando uma antiga, que é o pior
+     * jeito de falhar. Aqui a gravação é refeita sem ele: a unidade nasce, e só
+     * o cenário não é guardado (o gêmeo a tratará como rural).
+     */
+    if (error && data.cenario && /cenario/i.test(error.message)) {
+      const { cenario: _descartado, ...semCenario } = linha as Record<string, unknown>;
+      ({ data: salvo, error } = await gravar(semCenario));
+    }
     if (error) throw new Error(error.message);
+    // Com a regravacao sem `cenario`, o compilador deixa de saber que `salvo`
+    // esta preenchido. A guarda e real, nao ritual: sem linha devolvida nao ha
+    // id para auditar nem para o terreno 3D nascer em cima.
+    if (!salvo) throw new Error("O banco aceitou a gravação mas não devolveu a unidade.");
     await auditar(
       supabaseAdmin,
       context.userId,

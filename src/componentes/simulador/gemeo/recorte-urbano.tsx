@@ -188,6 +188,18 @@ export function RecorteUrbano({
             </dd>
           </div>
           <div className="flex justify-between gap-2">
+            <dt className="text-muted-foreground">Árvores</dt>
+            <dd className="numero">
+              {estado.resumo.arvores}
+              {estado.resumo.arvores > 0 && (
+                <span className="text-muted-foreground">
+                  {" "}
+                  ({estado.resumo.arvoresMapeadas} mapeadas)
+                </span>
+              )}
+            </dd>
+          </div>
+          <div className="flex justify-between gap-2">
             <dt className="text-muted-foreground">…com pavimento mapeado</dt>
             <dd className="numero">
               {estado.resumo.viasComSuperficie} (
@@ -196,15 +208,16 @@ export function RecorteUrbano({
           </div>
           <p className="pt-1 text-muted-foreground">
             Prédio sem altura medida entra na cena mais escuro; via sem pavimento mapeado mantém o
-            atrito do terreno. Nenhum dos dois vira número inventado.
+            atrito do terreno; árvore espalhada dentro de parque sai em verde mais apagado que a que
+            o OpenStreetMap marcou uma a uma. Nenhum dos três vira número inventado.
           </p>
         </dl>
       )}
 
       <p className="mt-2 text-[10px] text-muted-foreground">
         Para testar uma rua, cadastre a unidade pela coordenada em <strong>/fazendas</strong> — o
-        caminho sem CAR — e selecione-a acima. Fonte: Overpass API / OpenStreetMap (ODbL), sem chave
-        e sem cadastro.
+        caminho sem CAR, com o cenário marcado como <strong>urbano</strong> — e selecione-a acima.
+        Fonte: Overpass API / OpenStreetMap (ODbL), sem chave e sem cadastro.
       </p>
     </Painel>
   );

@@ -112,10 +112,17 @@ async function buscarNaOverpass(
   // Prédio e via saem em UMA consulta: duas consultas seriam dois lugares para
   // a Overpass recusar, e o recorte tem de ser coerente (as vias precisam ser
   // as do mesmo instante dos prédios, senão a rua some e o prédio fica).
+  // Árvore isolada é NÓ, não via — por isso a consulta mistura `node` e `way`.
+  // Parque, bosque e mata entram como polígono e viram árvores espalhadas na
+  // montagem; o OSM raramente marca tronco a tronco fora de calçada.
   const q =
     `[out:json][timeout:40];(` +
     `way["building"](${bbox});` +
     `way["highway"](${bbox});` +
+    `node["natural"="tree"](${bbox});` +
+    `way["leisure"="park"](${bbox});` +
+    `way["natural"="wood"](${bbox});` +
+    `way["landuse"~"^(forest|grass|village_green|recreation_ground)$"](${bbox});` +
     `);out geom ${TETO_ELEMENTOS};`;
 
   // Um espelho configurado em /configuracoes tem precedência: quem hospedar a
@@ -152,11 +159,18 @@ async function buscarNaOverpass(
       const elementos = j.elements ?? [];
       const predios: ElementoOSM[] = [];
       const vias: ElementoOSM[] = [];
+      const arvores: ElementoOSM[] = [];
+      const matas: ElementoOSM[] = [];
       for (const e of elementos) {
-        if (e.tags?.["building"]) predios.push(e);
-        else if (e.tags?.["highway"]) vias.push(e);
+        const t = e.tags ?? {};
+        // A ordem dos testes importa: um parque murado tem `building` e
+        // `leisure`, e a primeira condição que casar decide o que ele é.
+        if (t["building"]) predios.push(e);
+        else if (t["highway"]) vias.push(e);
+        else if (t["natural"] === "tree") arvores.push(e);
+        else if (t["leisure"] === "park" || t["natural"] === "wood" || t["landuse"]) matas.push(e);
       }
-      return { predios, vias };
+      return { predios, vias, arvores, matas };
     } catch (e) {
       // Tempo estourado ou rede caída neste espelho: o próximo pode responder.
       // Só depois de todos é que isto vira falha para quem chamou.
@@ -183,7 +197,7 @@ export const buscarRecorteUrbano = createServerFn({ method: "GET" })
   .handler(async ({ data }): Promise<RespostaUrbano> => {
     const { lat, lon } = data;
     const ladoM = Math.round(data.ladoM ?? 600);
-    const vazio: RecorteBruto = { predios: [], vias: [] };
+    const vazio: RecorteBruto = { predios: [], vias: [], arvores: [], matas: [] };
     const base = {
       bruto: vazio,
       centro: { lat, lon },
@@ -211,7 +225,12 @@ export const buscarRecorteUrbano = createServerFn({ method: "GET" })
 
     try {
       const bruto = await buscarNaOverpass(lat, lon, ladoM, data.urlBase);
-      if (bruto.predios.length === 0 && bruto.vias.length === 0)
+      if (
+        bruto.predios.length === 0 &&
+        bruto.vias.length === 0 &&
+        (bruto.arvores?.length ?? 0) === 0 &&
+        (bruto.matas?.length ?? 0) === 0
+      )
         return {
           ...base,
           degradado: true,

@@ -472,6 +472,11 @@ export class Motor {
           lon: f.lon,
           areaHa: Number(f.area_ha),
           carArquivoNome: (f as unknown as { car_arquivo_nome?: string }).car_arquivo_nome ?? "",
+          // Mesmo molde do `car_arquivo_nome`: a coluna não está nos tipos
+          // gerados, e pode nem existir ainda no banco de quem não rodou a
+          // migração 20260916120000. Ausente cai em "rural", que é o seguro —
+          // no pior caso o gêmeo deixa de buscar rua, nunca busca demais.
+          cenario: (f as unknown as { cenario?: string }).cenario === "urbano" ? "urbano" : "rural",
         })),
         equipamentos: (equipamentos.data ?? []).map((e) => ({
           id: e.id,

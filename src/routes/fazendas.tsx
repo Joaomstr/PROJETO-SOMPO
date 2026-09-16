@@ -37,7 +37,7 @@ import {
   definirTecnicoNaFazenda,
   criarTecnico,
 } from "@/dominio/catalogo.functions";
-import type { Cliente, Condutor, Equipamento, Fazenda } from "@/dominio/tipos";
+import type { CenarioUnidade, Cliente, Condutor, Equipamento, Fazenda } from "@/dominio/tipos";
 import type { ImovelCar } from "@/dominio/campo3d/car";
 
 export const Route = createFileRoute("/fazendas")({
@@ -404,6 +404,7 @@ function FormFazenda({
   const [lat, setLat] = useState(String(inicial?.lat ?? ""));
   const [lon, setLon] = useState(String(inicial?.lon ?? ""));
   const [areaHa, setAreaHa] = useState(String(inicial?.areaHa ?? ""));
+  const [cenario, setCenario] = useState<CenarioUnidade>(inicial?.cenario ?? "rural");
   const [salvando, setSalvando] = useState(false);
   const [erro, setErro] = useState<string | null>(null);
 
@@ -444,6 +445,10 @@ function FormFazenda({
       setLat(imovel.centro.lat.toFixed(6));
       setLon(imovel.centro.lon.toFixed(6));
       setAreaHa(imovel.areaHa.toFixed(2));
+      // ZIP do CAR é documento de imóvel RURAL. Quem chegou por aqui não está
+      // cadastrando quarteirão, e deixar "urbano" marcado mandaria a Overpass
+      // procurar prédio no meio da lavoura.
+      setCenario("rural");
       if (!nome.trim() && imovel.municipio) setNome(`Fazenda ${imovel.municipio}`);
       setCarInfo(
         `Imóvel ${imovel.codigo ?? "(sem código)"} · ${imovel.areaHa.toFixed(2)} ha medidos · ` +
@@ -471,6 +476,7 @@ function FormFazenda({
           lat: Number(lat),
           lon: Number(lon),
           areaHa: Number(areaHa) || 0,
+          cenario,
           ...(carB64 ? { carZipB64: carB64, carArquivoNome: carArquivo } : {}),
         },
       });
@@ -604,11 +610,30 @@ function FormFazenda({
             className={`numero ${campo}`}
           />
         </label>
+        <label className={rotulo}>
+          Cenário do gêmeo 3D
+          <select
+            value={cenario}
+            onChange={(e) => setCenario(e.target.value as CenarioUnidade)}
+            className={campo}
+          >
+            <option value="rural">Rural — lavoura, pasto, mata</option>
+            <option value="urbano">Urbano — rua, pátio, quarteirão</option>
+          </select>
+        </label>
       </div>
       <p className="text-[10px] text-muted-foreground">
         A coordenada da sede posiciona o pacote quando o rastreador não tem GPS, e é o centro da
         busca por corpos d&apos;água.
       </p>
+      {cenario === "urbano" && (
+        <p className="text-[10px] text-muted-foreground">
+          Em <strong>urbano</strong>, o gêmeo 3D busca as edificações, as vias e as árvores reais
+          desta coordenada no OpenStreetMap e monta o quarteirão — com a altura de cada prédio e o
+          pavimento de cada rua. Só unidades marcadas assim fazem essa consulta: ela usa um serviço
+          público compartilhado, e numa fazenda a resposta seria sempre vazia.
+        </p>
+      )}
       {erro && <p className="text-[11px] text-risco-critico">{erro}</p>}
       <div className="flex gap-2">
         <Botao

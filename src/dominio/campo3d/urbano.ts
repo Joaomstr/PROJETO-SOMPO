@@ -46,6 +46,10 @@
  * continua sendo a única projeção do projeto.
  */
 
+// `constantes.ts` só importa um TIPO de `tipos.ts`, que o compilador apaga —
+// então este import não reintroduz o ciclo que o cabeçalho acima descreve.
+import { criarRandom } from "../constantes";
+
 /** A projeção do projeto: `latLonParaLocal` de sensores.ts. Não há outra. */
 export type Projecao = (
   lat: number,
@@ -64,11 +68,18 @@ export interface ElementoOSM {
   id?: number;
   tags?: Record<string, string>;
   geometry?: Array<{ lat: number; lon: number }>;
+  /** Nós (`natural=tree`) trazem a posição direto, sem `geometry`. */
+  lat?: number;
+  lon?: number;
 }
 
 export interface RecorteBruto {
   predios: ElementoOSM[];
   vias: ElementoOSM[];
+  /** Nós `natural=tree`: árvore mapeada uma a uma, com posição real. */
+  arvores?: ElementoOSM[];
+  /** Polígonos de parque, bosque e mata — viram árvores espalhadas dentro. */
+  matas?: ElementoOSM[];
 }
 
 /* ------------------------------------------------------------------ */
@@ -106,9 +117,28 @@ export interface Via {
   nome: string | null;
 }
 
+export interface Arvore {
+  /** Metros locais. */
+  x: number;
+  z: number;
+  /** Raio da copa e altura total, em metros. */
+  raioM: number;
+  alturaM: number;
+  /**
+   * `true` quando o OSM marcou ESTA árvore (`natural=tree`); `false` quando ela
+   * foi espalhada dentro de um polígono de parque ou mata.
+   *
+   * A distinção segue a mesma regra do prédio: a cena pinta a espalhada mais
+   * apagada, para ninguém olhar um parque e concluir que cada tronco ali foi
+   * levantado em campo.
+   */
+  medida: boolean;
+}
+
 export interface Quarteirao {
   predios: Predio[];
   vias: Via[];
+  arvores: Arvore[];
   /** Centro do recorte, que é a origem do sistema local. */
   centro: { lat: number; lon: number };
   /** Lado do recorte em metros — o campo precisa caber nele. */
@@ -266,6 +296,104 @@ export function tipoDaVia(highway: string | undefined): TipoVia | null {
 }
 
 /* ------------------------------------------------------------------ */
+/* Árvores                                                             */
+/* ------------------------------------------------------------------ */
+
+/** Copa e altura de uma árvore de rua, em metros. Porte de sibipiruna adulta. */
+const ARVORE_RAIO_M = 3.4;
+const ARVORE_ALTURA_M = 9;
+
+/**
+ * Um tronco a cada 180 m² de parque.
+ *
+ * É densidade de arborização urbana, não de floresta fechada: um quarteirão de
+ * praça com 6 000 m² recebe uns 33 troncos, que é o que se vê numa praça de
+ * verdade. Mata fechada teria o triplo e transformaria a cena num paliteiro que
+ * não corresponde a nada medido.
+ */
+const AREA_POR_ARVORE_M2 = 180;
+
+/**
+ * Teto de árvores espalhadas do recorte inteiro.
+ *
+ * Existe porque um recorte que pegue um parque grande pediria dezenas de
+ * milhares de troncos, e a cena morreria sem erro nenhum aparecer — o mesmo
+ * modo de falha do material por prédio. Passando disso, o polígono entra com
+ * menos árvores do que a densidade pediria, e é melhor assim: parque ralo é
+ * legível, navegador travado não.
+ */
+const TETO_ARVORES_ESPALHADAS = 1500;
+
+/** Área de um polígono em metros locais (fórmula do laço, sinal ignorado). */
+function areaDoAnel(anel: Array<[number, number]>): number {
+  let a = 0;
+  for (let i = 0, j = anel.length - 1; i < anel.length; j = i++) {
+    a += anel[j]![0] * anel[i]![1] - anel[i]![0] * anel[j]![1];
+  }
+  return Math.abs(a) / 2;
+}
+
+function dentroDoAnel(x: number, z: number, anel: Array<[number, number]>): boolean {
+  let dentro = false;
+  for (let i = 0, j = anel.length - 1; i < anel.length; j = i++) {
+    const [xi, zi] = anel[i]!;
+    const [xj, zj] = anel[j]!;
+    if (zi > z !== zj > z && x < ((xj - xi) * (z - zi)) / (zj - zi) + xi) dentro = !dentro;
+  }
+  return dentro;
+}
+
+/**
+ * Espalha árvores dentro de um polígono de parque ou mata.
+ *
+ * O sorteio é DETERMINÍSTICO (mulberry32 semeado pela geometria do próprio
+ * polígono, o mesmo PRNG que o terreno usa). Duas montagens da mesma cena têm
+ * de dar a mesma árvore no mesmo lugar: se cada recarga mexesse a mata de
+ * posição, o gêmeo deixaria de ser comparável consigo mesmo entre um teste e
+ * outro — e comparabilidade é a razão de o simulador existir.
+ */
+function espalharNoAnel(anel: Array<[number, number]>, teto: number): Arvore[] {
+  const area = areaDoAnel(anel);
+  const alvo = Math.min(teto, Math.floor(area / AREA_POR_ARVORE_M2));
+  if (alvo <= 0) return [];
+
+  let minX = Infinity;
+  let maxX = -Infinity;
+  let minZ = Infinity;
+  let maxZ = -Infinity;
+  for (const [x, z] of anel) {
+    if (x < minX) minX = x;
+    if (x > maxX) maxX = x;
+    if (z < minZ) minZ = z;
+    if (z > maxZ) maxZ = z;
+  }
+
+  // Semente vinda da geometria: o mesmo polígono dá sempre o mesmo bosque.
+  const semente = Math.abs(Math.round((minX * 7919 + minZ * 104729 + area) * 1000)) >>> 0;
+  const sorteio = criarRandom(semente || 1);
+
+  const arvores: Arvore[] = [];
+  // Teto de tentativas: polígono muito recortado (um "L" fino) tem pouca área
+  // dentro da caixa, e sem isto o laço giraria à toa.
+  const maxTentativas = alvo * 12;
+  for (let i = 0; i < maxTentativas && arvores.length < alvo; i++) {
+    const x = minX + sorteio() * (maxX - minX);
+    const z = minZ + sorteio() * (maxZ - minZ);
+    if (!dentroDoAnel(x, z, anel)) continue;
+    // Porte varia ±25% para a mata não virar um carimbo repetido.
+    const escala = 0.75 + sorteio() * 0.5;
+    arvores.push({
+      x,
+      z,
+      raioM: ARVORE_RAIO_M * escala,
+      alturaM: ARVORE_ALTURA_M * escala,
+      medida: false,
+    });
+  }
+  return arvores;
+}
+
+/* ------------------------------------------------------------------ */
 /* Montagem do quarteirão                                              */
 /* ------------------------------------------------------------------ */
 
@@ -338,7 +466,36 @@ export function montarQuarteirao(
     });
   }
 
-  return { predios, vias, centro, ladoM, fonte, coletadoEm: new Date().toISOString() };
+  /* ---------------- árvores ---------------- */
+  const arvores: Arvore[] = [];
+
+  // Primeiro as mapeadas uma a uma: são posição real, e entram sem teto.
+  for (const e of bruto.arvores ?? []) {
+    if (typeof e.lat !== "number" || typeof e.lon !== "number") continue;
+    const [x, z] = paraLocal({ lat: e.lat, lon: e.lon });
+    // `height` e `diameter_crown` existem no OSM e quase nunca estão
+    // preenchidos; quando estão, valem mais que o porte padrão.
+    const alt = alturaDaTag(e.tags?.["height"]);
+    const copa = alturaDaTag(e.tags?.["diameter_crown"]);
+    arvores.push({
+      x,
+      z,
+      raioM: copa !== null ? copa / 2 : ARVORE_RAIO_M,
+      alturaM: alt ?? ARVORE_ALTURA_M,
+      medida: true,
+    });
+  }
+
+  // Depois as espalhadas, dividindo o teto restante entre os polígonos.
+  const matas = (bruto.matas ?? []).filter((e) => (e.geometry?.length ?? 0) >= 3);
+  if (matas.length) {
+    const porMata = Math.max(1, Math.floor(TETO_ARVORES_ESPALHADAS / matas.length));
+    for (const e of matas) {
+      arvores.push(...espalharNoAnel(e.geometry!.map(paraLocal), porMata));
+    }
+  }
+
+  return { predios, vias, arvores, centro, ladoM, fonte, coletadoEm: new Date().toISOString() };
 }
 
 /* ------------------------------------------------------------------ */
@@ -365,7 +522,10 @@ export function quarteiraoAtual(): Quarteirao | null {
 }
 
 export function temQuarteirao(): boolean {
-  return quarteirao !== null && (quarteirao.vias.length > 0 || quarteirao.predios.length > 0);
+  return (
+    quarteirao !== null &&
+    (quarteirao.vias.length > 0 || quarteirao.predios.length > 0 || quarteirao.arvores.length > 0)
+  );
 }
 
 /* ------------------------------------------------------------------ */
@@ -482,6 +642,8 @@ export function emViaUrbana(x: number, z: number): boolean {
 export interface ResumoQuarteirao {
   predios: number;
   prediosComAlturaMedida: number;
+  arvores: number;
+  arvoresMapeadas: number;
   vias: number;
   viasComSuperficie: number;
   viasDirigiveis: number;
@@ -493,6 +655,8 @@ export function resumirQuarteirao(q: Quarteirao): ResumoQuarteirao {
   return {
     predios: q.predios.length,
     prediosComAlturaMedida: q.predios.filter((p) => p.alturaMedida).length,
+    arvores: q.arvores.length,
+    arvoresMapeadas: q.arvores.filter((a) => a.medida).length,
     vias: q.vias.length,
     viasComSuperficie: q.vias.filter((v) => v.superficie !== null).length,
     viasDirigiveis: q.vias.filter((v) => v.tipo !== "pedestre").length,

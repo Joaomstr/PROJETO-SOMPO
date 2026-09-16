@@ -584,7 +584,11 @@ function GemeoDigital() {
           */}
           <RecorteUrbano
             fazenda={
-              fazendaTerreno
+              // Só unidade marcada como "urbano" em /fazendas dispara a busca.
+              // A Overpass e um servico publico compartilhado: consultar por
+              // uma fazenda no meio do mato gasta a cota de todo mundo para
+              // receber vazio, e foi assim que o primeiro teste tomou 429.
+              fazendaTerreno && fazendaTerreno.cenario === "urbano"
                 ? { id: fazendaTerreno.id, lat: fazendaTerreno.lat, lon: fazendaTerreno.lon }
                 : null
             }

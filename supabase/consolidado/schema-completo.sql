@@ -516,6 +516,9 @@ CREATE TABLE IF NOT EXISTS public.fazendas (
   car_arquivo_nome text NOT NULL DEFAULT '',
   lon double precision NOT NULL,
   area_ha numeric NOT NULL DEFAULT 0,
+  -- rural | urbano (migração 20260916120000). Só unidade "urbano" dispara a
+  -- busca de edificações e vias na Overpass para o gêmeo 3D.
+  cenario text NOT NULL DEFAULT 'rural',
   ativo boolean NOT NULL DEFAULT true,
   created_at timestamptz NOT NULL DEFAULT now(),
   updated_at timestamptz NOT NULL DEFAULT now()
