@@ -98,12 +98,31 @@ export function geometriaPredio(p: Predio, base: number): THREE.ExtrudeGeometry 
   return geo;
 }
 
-function malhaPredio(p: Predio, base: number): THREE.Mesh {
+/**
+ * Os DOIS materiais de prédio do quarteirão inteiro — não um por prédio.
+ *
+ * Medido na Avenida Anália Franco: 1196 edificações num recorte de 800 m. Um
+ * material por prédio seriam 1196 materiais e 1196 chamadas de desenho, o que
+ * derruba o quadro sozinho, sem nenhum erro aparecer. Dois materiais
+ * compartilhados fazem o three.js agrupar o lote.
+ *
+ * Continuam sendo DOIS, e não um: a cor é o que diz se a altura foi medida ou
+ * estimada, e essa distinção vale o material extra.
+ */
+function materiaisPredio() {
+  return {
+    medido: new THREE.MeshLambertMaterial({ color: COR.medido, flatShading: true }),
+    estimado: new THREE.MeshLambertMaterial({ color: COR.estimado, flatShading: true }),
+  };
+}
+
+function malhaPredio(
+  p: Predio,
+  base: number,
+  mats: ReturnType<typeof materiaisPredio>,
+): THREE.Mesh {
   const geo = geometriaPredio(p, base);
-  const material = new THREE.MeshLambertMaterial({
-    color: p.alturaMedida ? COR.medido : COR.estimado,
-    flatShading: true,
-  });
+  const material = p.alturaMedida ? mats.medido : mats.estimado;
   const malha = new THREE.Mesh(geo, material);
   malha.castShadow = true;
   malha.receiveShadow = true;
@@ -213,6 +232,7 @@ export function construirCidade(world: World): Cidade | null {
   const grupo = new THREE.Group();
   grupo.name = "quarteirao-urbano";
   const corpos: Body[] = [];
+  const mats = materiaisPredio();
 
   for (const via of q.vias) {
     const m = malhaVia(via);
@@ -221,7 +241,7 @@ export function construirCidade(world: World): Cidade | null {
 
   for (const predio of q.predios) {
     const base = baseDoPredio(predio.anel);
-    grupo.add(malhaPredio(predio, base));
+    grupo.add(malhaPredio(predio, base, mats));
     const corpo = corpoPredio(predio, base);
     if (corpo) {
       world.physicsWorld.addBody(corpo);
@@ -252,12 +272,19 @@ export function construirCidade(world: World): Cidade | null {
       for (const c of corpos) world.physicsWorld.removeBody(c);
       corpos.length = 0;
       world.graphicsWorld.remove(grupo);
+      // Geometria e por predio; material e compartilhado. Descartar o mesmo
+      // material 1196 vezes nao quebra, mas o Set deixa a intencao explicita.
+      const jaDescartados = new Set<THREE.Material>();
       grupo.traverse((o) => {
         const m = o as THREE.Mesh;
         if (!m.isMesh) return;
         m.geometry.dispose();
-        const mats = Array.isArray(m.material) ? m.material : [m.material];
-        for (const mat of mats) mat?.dispose();
+        const lista = Array.isArray(m.material) ? m.material : [m.material];
+        for (const mat of lista) {
+          if (!mat || jaDescartados.has(mat)) continue;
+          jaDescartados.add(mat);
+          mat.dispose();
+        }
       });
       grupo.clear();
     },

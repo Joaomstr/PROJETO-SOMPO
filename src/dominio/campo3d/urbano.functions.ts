@@ -72,6 +72,31 @@ function caixaDe(lat: number, lon: number, ladoM: number) {
   return { sul: lat - dLat, oeste: lon - dLon, norte: lat + dLat, leste: lon + dLon };
 }
 
+/**
+ * Espelhos da Overpass, tentados nesta ordem.
+ *
+ * NÃO É REDUNDÂNCIA PREVENTIVA: é a resposta a um 429 observado em produção.
+ * O `overpass-api.de` limita por IP, e função serverless sai por IP
+ * compartilhado e quente — então o portal inteiro divide a cota com todo mundo
+ * que estiver na mesma máquina da Vercel naquele instante. O primeiro teste
+ * real desta frente morreu exatamente assim.
+ *
+ * Todos os três rodam a mesma API sobre os mesmos dados do OSM, e são públicos
+ * e sem chave. Quando o primeiro recusa, o segundo costuma responder na hora —
+ * foi o que aconteceu na medição que calibrou este módulo.
+ */
+const ESPELHOS = [
+  "https://overpass-api.de/api/interpreter",
+  "https://overpass.kumi.systems/api/interpreter",
+  "https://overpass.private.coffee/api/interpreter",
+];
+
+/** Status que valem tentar no próximo espelho: fila cheia ou servidor ocupado. */
+const VALE_TENTAR_OUTRO = new Set([429, 502, 503, 504]);
+
+/** O erro de fila cheia, distinguido para a tela poder dizer "tente de novo". */
+export class OverpassOcupada extends Error {}
+
 async function buscarNaOverpass(
   lat: number,
   lon: number,
@@ -93,34 +118,56 @@ async function buscarNaOverpass(
     `way["highway"](${bbox});` +
     `);out geom ${TETO_ELEMENTOS};`;
 
-  const ctrl = new AbortController();
-  const t = setTimeout(() => ctrl.abort(), TEMPO_MAXIMO_MS);
-  try {
-    const r = await fetch(urlBase || "https://overpass-api.de/api/interpreter", {
-      method: "POST",
-      body: "data=" + encodeURIComponent(q),
-      headers: {
-        "Content-Type": "application/x-www-form-urlencoded",
-        // A Overpass devolve 406 sem User-Agent identificável. Não é
-        // formalidade: é como o serviço rastreia quem está pesando nele.
-        "User-Agent": "agro-risco-gemeo3d/1.0 (+https://projeto-sompo.vercel.app)",
-      },
-      signal: ctrl.signal,
-    });
-    if (!r.ok) throw new Error(`Overpass respondeu ${r.status}`);
-    const j = (await r.json()) as { elements?: ElementoOSM[] };
-    const elementos = j.elements ?? [];
+  // Um espelho configurado em /configuracoes tem precedência: quem hospedar a
+  // própria Overpass não deve pesar no serviço público de ninguém.
+  const alvos = urlBase ? [urlBase, ...ESPELHOS] : ESPELHOS;
+  /** Guardado para a mensagem final saber DIZER que era fila cheia. */
+  let ocupados = 0;
+  let ultimoErro = "";
 
-    const predios: ElementoOSM[] = [];
-    const vias: ElementoOSM[] = [];
-    for (const e of elementos) {
-      if (e.tags?.["building"]) predios.push(e);
-      else if (e.tags?.["highway"]) vias.push(e);
+  for (const alvo of alvos) {
+    const ctrl = new AbortController();
+    const t = setTimeout(() => ctrl.abort(), TEMPO_MAXIMO_MS);
+    try {
+      const r = await fetch(alvo, {
+        method: "POST",
+        body: "data=" + encodeURIComponent(q),
+        headers: {
+          "Content-Type": "application/x-www-form-urlencoded",
+          // A Overpass devolve 406 sem User-Agent identificável. Não é
+          // formalidade: é como o serviço rastreia quem está pesando nele.
+          "User-Agent": "agro-risco-gemeo3d/1.0 (+https://projeto-sompo.vercel.app)",
+        },
+        signal: ctrl.signal,
+      });
+
+      if (VALE_TENTAR_OUTRO.has(r.status)) {
+        if (r.status === 429) ocupados++;
+        ultimoErro = `${alvo} respondeu ${r.status}`;
+        continue;
+      }
+      if (!r.ok) throw new Error(`Overpass respondeu ${r.status}`);
+
+      const j = (await r.json()) as { elements?: ElementoOSM[] };
+      const elementos = j.elements ?? [];
+      const predios: ElementoOSM[] = [];
+      const vias: ElementoOSM[] = [];
+      for (const e of elementos) {
+        if (e.tags?.["building"]) predios.push(e);
+        else if (e.tags?.["highway"]) vias.push(e);
+      }
+      return { predios, vias };
+    } catch (e) {
+      // Tempo estourado ou rede caída neste espelho: o próximo pode responder.
+      // Só depois de todos é que isto vira falha para quem chamou.
+      ultimoErro = e instanceof Error ? `${alvo}: ${e.message}` : String(e);
+    } finally {
+      clearTimeout(t);
     }
-    return { predios, vias };
-  } finally {
-    clearTimeout(t);
   }
+
+  if (ocupados > 0) throw new OverpassOcupada(ultimoErro);
+  throw new Error(ultimoErro || "nenhum espelho da Overpass respondeu");
 }
 
 /**
@@ -176,11 +223,20 @@ export const buscarRecorteUrbano = createServerFn({ method: "GET" })
       return { ...base, bruto, coletadoEm: new Date().toISOString(), degradado: false };
     } catch (e) {
       const erro = e instanceof Error ? e.message : String(e);
-      const tempo = /abort/i.test(erro);
+      if (e instanceof OverpassOcupada)
+        return {
+          ...base,
+          degradado: true,
+          motivo:
+            "Os servidores públicos da Overpass estão com a fila cheia agora (HTTP 429) — " +
+            `tentei ${ESPELHOS.length} espelhos e todos recusaram. Não é erro do recorte nem ` +
+            "da coordenada: repita em um ou dois minutos. Se acontecer sempre, dá para apontar " +
+            "uma Overpass própria em /configuracoes.",
+        };
       return {
         ...base,
         degradado: true,
-        motivo: tempo
+        motivo: /abort/i.test(erro)
           ? `A Overpass não respondeu em ${Math.round(TEMPO_MAXIMO_MS / 1000)} s. ` +
             "Tente um recorte menor ou repita em alguns instantes — o serviço enfileira por carga."
           : `Falha ao consultar a Overpass: ${erro}.`,

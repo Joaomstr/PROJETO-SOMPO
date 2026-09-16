@@ -24,8 +24,8 @@
  * cena segue sendo o campo. Só falha de rede aparece como falha.
  */
 import { useEffect, useState } from "react";
-import { Boxes, LoaderCircle } from "lucide-react";
-import { Painel } from "@/componentes/comuns";
+import { Boxes, LoaderCircle, RefreshCw } from "lucide-react";
+import { Painel, Botao } from "@/componentes/comuns";
 import { latLonParaLocal } from "@/dominio/campo3d/sensores";
 import { buscarRecorteUrbano, LADO_MAXIMO_M } from "@/dominio/campo3d/urbano.functions";
 import {
@@ -58,6 +58,14 @@ export function RecorteUrbano({
   ladoM: number;
 }) {
   const [estado, setEstado] = useState<Estado>({ fase: "ocioso" });
+  /**
+   * Sobe a cada "Tentar de novo" e entra nas dependencias do efeito.
+   *
+   * O 429 da Overpass e transitorio: um minuto depois costuma passar. Sem este
+   * botao, a unica saida do erro seria trocar de unidade e voltar — e o cache
+   * nao guarda erro justamente para a nova tentativa valer.
+   */
+  const [tentativa, setTentativa] = useState(0);
 
   useEffect(() => {
     if (!fazenda) {
@@ -117,7 +125,7 @@ export function RecorteUrbano({
     return () => {
       vivo = false;
     };
-  }, [fazenda?.id, fazenda?.lat, fazenda?.lon, ladoM, fazenda]);
+  }, [fazenda?.id, fazenda?.lat, fazenda?.lon, ladoM, fazenda, tentativa]);
 
   if (estado.fase === "ocioso") return null;
 
@@ -146,9 +154,14 @@ export function RecorteUrbano({
       )}
 
       {estado.fase === "erro" && (
-        <p className="rounded-md border border-risco-alto/40 bg-risco-alto-fraco px-2 py-1.5 text-[11px] text-risco-alto">
-          {estado.motivo}
-        </p>
+        <div className="space-y-2">
+          <p className="rounded-md border border-risco-alto/40 bg-risco-alto-fraco px-2 py-1.5 text-[11px] text-risco-alto">
+            {estado.motivo}
+          </p>
+          <Botao tamanho="sm" onClick={() => setTentativa((n) => n + 1)}>
+            <RefreshCw className="size-3.5" aria-hidden /> Tentar de novo
+          </Botao>
+        </div>
       )}
 
       {estado.fase === "pronto" && (
