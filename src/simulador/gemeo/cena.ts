@@ -20,11 +20,12 @@
  */
 import * as THREE from "three";
 import { alturaEm, LADO, SEDE } from "@/dominio/campo3d/terreno";
+import { ESPELHO_Z, paraCampo, paraMundo } from "./mundo";
 import { criarCameraGemeo, type ModoCamera } from "./camera-gemeo";
 import { aoMudarClima, rotaSegura, type RotaSegura } from "@/dominio/campo3d/solo";
 import { construirCampoVisual, type CampoVisual } from "./terreno-visual";
 import { construirCidadeVisual, type CidadeVisual } from "../fazenda/cidade";
-import { temQuarteirao } from "@/dominio/campo3d/urbano";
+import { chaoPlanoDaMaquete } from "@/dominio/campo3d/urbano";
 import { MaquinaVisual } from "./maquina-visual";
 import type { MaquinaRemota } from "./frota";
 
@@ -121,29 +122,41 @@ export async function montarGemeo(opcoes: OpcoesGemeo): Promise<CenaGemeo> {
   /* ---------------- cena, câmera, luz ---------------- */
   const scene = new THREE.Scene();
   /**
-   * Céu de fazenda ou fundo de maquete. Na maquete o fundo é um cinza-claro
-   * neutro e a névoa começa mais perto: prédio distante desbota, prédio perto
-   * fica nítido, e é esse contraste que dá a sensação de profundidade num
-   * cenário sem cor. Recalculado a cada troca de quarteirão.
+   * Céu de fazenda ou fundo de maquete. Na maquete (quarteirão vivo da Overpass,
+   * chão plano) o fundo é um cinza-claro neutro e a névoa começa mais perto:
+   * prédio distante desbota, prédio perto fica nítido, e é esse contraste que dá
+   * profundidade num cenário sem cor. A cena pré-montada NÃO é maquete: tem
+   * relevo medido e fica com o céu de sempre. Recalculado a cada troca.
    */
   const pintarFundo = () => {
-    const maquete = temQuarteirao();
+    const maquete = chaoPlanoDaMaquete();
     const cor = maquete ? "#e6e4e0" : "#8fb3cc";
     scene.background = new THREE.Color(cor);
     scene.fog = new THREE.Fog(cor, LADO * (maquete ? 0.35 : 0.55), LADO * (maquete ? 1.1 : 1.5));
   };
   pintarFundo();
+  // Tudo o que vem do campo mora aqui, espelhado em z — ver mundo.ts. A câmera
+  // e o alvo da órbita ficam fora e convertem com paraMundo/paraCampo.
+  const mundo = new THREE.Group();
+  mundo.name = "campo-espelhado";
+  mundo.scale.z = ESPELHO_Z;
+  scene.add(mundo);
+  /** A sede em coordenadas do mundo — recalculada a cada uso, porque SEDE muda com a grade. */
+  const sedeNoMundo = () => paraMundo(new THREE.Vector3(SEDE.x, alturaEm(SEDE.x, SEDE.z), SEDE.z));
 
   const camera = new THREE.PerspectiveCamera(52, 16 / 9, 0.5, LADO * 4);
-  camera.position.set(SEDE.x + 90, alturaEm(SEDE.x, SEDE.z) + 110, SEDE.z + 150);
+  {
+    const s = sedeNoMundo();
+    camera.position.set(s.x + 90, s.y + 110, s.z + 150);
+  }
 
   // Órbita com D-pad, modo drone e a barreira do chão (camera-gemeo.ts).
   const camara = criarCameraGemeo(camera, renderer.domElement, container);
   const controles = camara.controles;
-  controles.target.set(SEDE.x, alturaEm(SEDE.x, SEDE.z), SEDE.z);
+  controles.target.copy(sedeNoMundo());
   const cancelarModo = camara.aoMudarModo((m) => opcoes.aoMudarModoCamera?.(m));
 
-  scene.add(new THREE.HemisphereLight("#bcd8f0", "#4a4a34", 1.15));
+  mundo.add(new THREE.HemisphereLight("#bcd8f0", "#4a4a34", 1.15));
   const sol = new THREE.DirectionalLight("#fff2d8", 2.1);
   sol.castShadow = true;
   sol.shadow.mapSize.set(2048, 2048);
@@ -156,8 +169,8 @@ export async function montarGemeo(opcoes: OpcoesGemeo): Promise<CenaGemeo> {
   c.bottom = -140;
   c.near = 1;
   c.far = 900;
-  scene.add(sol);
-  scene.add(sol.target);
+  mundo.add(sol);
+  mundo.add(sol.target);
 
   let hora = opcoes.hora ?? 14;
   const direcaoSol = new THREE.Vector3();
@@ -174,12 +187,12 @@ export async function montarGemeo(opcoes: OpcoesGemeo): Promise<CenaGemeo> {
 
   /* ---------------- campo ---------------- */
   let campo: CampoVisual | null = construirCampoVisual();
-  scene.add(campo.grupo);
+  mundo.add(campo.grupo);
   // Quarteirao urbano: so existe quando a unidade selecionada cai em area com
   // edificacao mapeada no OSM. Em fazenda no meio do mato fica `null`, e a
   // cena segue sendo o campo.
   let quarteirao: CidadeVisual | null = construirCidadeVisual();
-  if (quarteirao) scene.add(quarteirao.grupo);
+  if (quarteirao) mundo.add(quarteirao.grupo);
   // Chuva medida (ou simulada) muda um uniforme do chão — nada é reconstruído.
   const cancelarClima = aoMudarClima(() => campo?.atualizarClima());
 
@@ -192,7 +205,7 @@ export async function montarGemeo(opcoes: OpcoesGemeo): Promise<CenaGemeo> {
 
   function limparRota(avisar: boolean): void {
     if (rotaMalha) {
-      scene.remove(rotaMalha);
+      mundo.remove(rotaMalha);
       rotaMalha.geometry.dispose();
       (rotaMalha.material as THREE.Material).dispose();
       rotaMalha = null;
@@ -233,7 +246,7 @@ export async function montarGemeo(opcoes: OpcoesGemeo): Promise<CenaGemeo> {
         new THREE.MeshStandardMaterial({ color: "#f2b632", emissive: "#6e4a00", roughness: 0.6 }),
       );
       rotaMalha.renderOrder = 2;
-      scene.add(rotaMalha);
+      mundo.add(rotaMalha);
     }
     opcoes.aoRota?.(r);
   }
@@ -279,7 +292,7 @@ export async function montarGemeo(opcoes: OpcoesGemeo): Promise<CenaGemeo> {
           maquinas.delete(d.equipamentoId);
         }
         const nova = new MaquinaVisual(d);
-        scene.add(nova.raiz);
+        mundo.add(nova.raiz);
         maquinas.set(d.equipamentoId, nova);
       }
       let rot = rotulos.get(d.equipamentoId);
@@ -312,13 +325,15 @@ export async function montarGemeo(opcoes: OpcoesGemeo): Promise<CenaGemeo> {
     camara.definirModo("orbita");
     const alvos = [...maquinas.values()];
     if (!alvos.length) {
-      controles.target.set(SEDE.x, alturaEm(SEDE.x, SEDE.z), SEDE.z);
-      camera.position.set(SEDE.x + 90, alturaEm(SEDE.x, SEDE.z) + 110, SEDE.z + 150);
+      const s = sedeNoMundo();
+      controles.target.copy(s);
+      camera.position.set(s.x + 90, s.y + 110, s.z + 150);
       return;
     }
     const caixa = new THREE.Box3();
     for (const m of alvos) caixa.expandByPoint(m.posicao);
-    const centro = caixa.getCenter(new THREE.Vector3());
+    // As máquinas estão em coordenadas do campo; o alvo da órbita, no mundo.
+    const centro = paraMundo(caixa.getCenter(new THREE.Vector3()));
     const raio = Math.max(40, caixa.getSize(new THREE.Vector3()).length() * 0.6);
     seguindo = null;
     controles.target.copy(centro);
@@ -357,7 +372,7 @@ export async function montarGemeo(opcoes: OpcoesGemeo): Promise<CenaGemeo> {
     if (seguindo) {
       const alvo = maquinas.get(seguindo);
       if (alvo) {
-        alvoSeguir.copy(alvo.posicao);
+        paraMundo(alvoSeguir.copy(alvo.posicao));
         controles.target.lerp(alvoSeguir, 1 - Math.exp(-dt / 0.35));
       } else {
         seguindo = null;
@@ -366,7 +381,8 @@ export async function montarGemeo(opcoes: OpcoesGemeo): Promise<CenaGemeo> {
     camara.atualizar(dt);
 
     // O sol acompanha o ponto olhado para a caixa de sombra ficar sempre onde se olha.
-    camara.pontoDeInteresse(pontoInteresse);
+    // O ponto vem no mundo (câmera); o sol mora no grupo do campo.
+    paraCampo(camara.pontoDeInteresse(pontoInteresse));
     sol.target.position.copy(pontoInteresse);
     sol.position.copy(pontoInteresse).addScaledVector(direcaoSol, 320);
     sol.target.updateMatrixWorld();
@@ -378,7 +394,7 @@ export async function montarGemeo(opcoes: OpcoesGemeo): Promise<CenaGemeo> {
         rot.style.display = "none";
         continue;
       }
-      projetado.copy(m.posicao);
+      paraMundo(projetado.copy(m.posicao));
       projetado.y += 5.2;
       projetado.project(camera);
       const atras = projetado.z > 1;
@@ -404,11 +420,11 @@ export async function montarGemeo(opcoes: OpcoesGemeo): Promise<CenaGemeo> {
     modoCamera: () => camara.modo(),
     reconstruirCampo() {
       if (campo) {
-        scene.remove(campo.grupo);
+        mundo.remove(campo.grupo);
         campo.descartar();
       }
       campo = construirCampoVisual();
-      scene.add(campo.grupo);
+      mundo.add(campo.grupo);
       // As máquinas encostam no terreno novo já no próximo quadro, porque a
       // altura é lida de `alturaEm` a cada pose — nenhuma delas guarda altura.
       // A rota, não: ela foi calculada sobre o mapa de solo antigo.
@@ -419,11 +435,11 @@ export async function montarGemeo(opcoes: OpcoesGemeo): Promise<CenaGemeo> {
       // Descartar primeiro: dois quarteiroes sobrepostos deixariam a rua da
       // unidade anterior desenhada por cima do relevo desta.
       if (quarteirao) {
-        scene.remove(quarteirao.grupo);
+        mundo.remove(quarteirao.grupo);
         quarteirao.descartar();
       }
       quarteirao = construirCidadeVisual();
-      if (quarteirao) scene.add(quarteirao.grupo);
+      if (quarteirao) mundo.add(quarteirao.grupo);
       pintarFundo();
     },
     definirHora(h: number) {
@@ -443,12 +459,12 @@ export async function montarGemeo(opcoes: OpcoesGemeo): Promise<CenaGemeo> {
       rotulos.clear();
       camadaRotulos.remove();
       if (campo) {
-        scene.remove(campo.grupo);
+        mundo.remove(campo.grupo);
         campo.descartar();
         campo = null;
       }
       if (quarteirao) {
-        scene.remove(quarteirao.grupo);
+        mundo.remove(quarteirao.grupo);
         quarteirao.descartar();
         quarteirao = null;
       }

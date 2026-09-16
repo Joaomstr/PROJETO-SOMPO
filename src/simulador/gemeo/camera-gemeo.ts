@@ -24,7 +24,10 @@
  */
 import * as THREE from "three";
 import { OrbitControls } from "three/examples/jsm/controls/OrbitControls.js";
-import { alturaEm, LADO } from "@/dominio/campo3d/terreno";
+import { LADO } from "@/dominio/campo3d/terreno";
+// A câmera vive no MUNDO, que é o campo espelhado em z (mundo.ts): toda altura
+// de relevo consultada aqui passa pela conversão.
+import { alturaNoMundo } from "./mundo";
 
 export type ModoCamera = "orbita" | "drone";
 
@@ -78,7 +81,7 @@ export interface CameraGemeo {
 
 /** Cota mínima da câmera neste ponto do campo. */
 function pisoEm(x: number, z: number): number {
-  return alturaEm(x, z) + FOLGA_CHAO;
+  return alturaNoMundo(x, z) + FOLGA_CHAO;
 }
 
 /** Filtro de primeira ordem: quanto do caminho até o alvo se anda neste quadro. */
@@ -206,7 +209,7 @@ export function criarCameraGemeo(
     camera.rotation.set(pitch, yaw, 0, "YXZ");
   }
   function alturaSobreOChao(): number {
-    return Math.max(0, camera.position.y - alturaEm(camera.position.x, camera.position.z));
+    return Math.max(0, camera.position.y - alturaNoMundo(camera.position.x, camera.position.z));
   }
   function velocidadeMaxima(): number {
     return THREE.MathUtils.clamp(VEL_MINIMA + alturaSobreOChao() * 0.55, VEL_MINIMA, VEL_MAXIMA);
@@ -218,8 +221,8 @@ export function criarCameraGemeo(
     const passoM = 4;
     for (let i = 0; i < Math.ceil((LADO * 1.5) / passoM); i++) {
       p.addScaledVector(frente, passoM);
-      if (p.y <= alturaEm(p.x, p.z)) {
-        p.y = alturaEm(p.x, p.z);
+      if (p.y <= alturaNoMundo(p.x, p.z)) {
+        p.y = alturaNoMundo(p.x, p.z);
         return p;
       }
     }
@@ -279,7 +282,7 @@ export function criarCameraGemeo(
       controles.target.addScaledVector(velPan, dt);
       camera.position.addScaledVector(velPan, dt);
       // O alvo acompanha o relevo por onde passa, sem afundar nele.
-      const chao = alturaEm(controles.target.x, controles.target.z) + 0.5;
+      const chao = alturaNoMundo(controles.target.x, controles.target.z) + 0.5;
       if (controles.target.y < chao) {
         camera.position.y += chao - controles.target.y;
         controles.target.y = chao;

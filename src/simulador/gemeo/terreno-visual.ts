@@ -33,7 +33,7 @@ import {
   zonaEm,
   type Zona,
 } from "@/dominio/campo3d/terreno";
-import { temQuarteirao } from "@/dominio/campo3d/urbano";
+import { chaoPlanoDaMaquete } from "@/dominio/campo3d/urbano";
 
 /** Paleta por zona — a mesma leitura do minimapa, em três dimensões. */
 const COR_ZONA: Record<Zona, string> = {
@@ -112,7 +112,12 @@ function malhaTerreno(): THREE.Mesh {
    * Fora do urbano nada muda: fazenda continua com a foto real por cima do
    * relevo, que é onde ela ajuda de verdade.
    */
-  const foto = temQuarteirao() ? null : texturaSatelite();
+  const textura = texturaSatelite();
+  // O desenho da cena pré-montada (`estilo: "mapa"`) vence a maquete: ele JÁ é
+  // rua, calçada, quadra e parque na projeção exata do campo — é o chão que a
+  // cena existe para mostrar. Só o quarteirão vivo da Overpass, sem desenho,
+  // fica no cinza liso.
+  const foto = textura?.estilo === "mapa" || !chaoPlanoDaMaquete() ? textura : null;
   let material: THREE.MeshStandardMaterial;
   if (foto) {
     const tex = new THREE.TextureLoader().load(foto.dataUrl);
@@ -133,7 +138,7 @@ function malhaTerreno(): THREE.Mesh {
       g.setAttribute("color", new THREE.BufferAttribute(sombras, 3));
       material.vertexColors = true;
     }
-  } else if (temQuarteirao()) {
+  } else if (chaoPlanoDaMaquete()) {
     // Cinza de maquete. `flatShading` deixa cada face do relevo com a própria
     // normal, e é o que faz meio-fio, rampa e talude aparecerem na sombra em
     // vez de derreterem num degradê.
@@ -245,7 +250,10 @@ export function construirCampoVisual(): CampoVisual {
   const grupo = new THREE.Group();
   // Micro-textura por classe de solo, tingida pela foto. Se o material não
   // montar (sem `document`, como na bancada), o chão de sempre.
-  const solo = criarMaterialSolo({ foto: texturaSatelite() });
+  // Desenho de cena pré-montada (`estilo: "mapa"`) vai drapejado como está:
+  // micro-textura de terra por cima de asfalto pintado seria solo inventado.
+  const foto = texturaSatelite();
+  const solo = foto?.estilo === "mapa" ? null : criarMaterialSolo({ foto });
   grupo.add(solo ? malhaTerrenoSolo(solo) : malhaTerreno());
   // A maquete: paredes de corte, fundo e pedestal por baixo do relevo.
   grupo.add(construirBlocoTerreno().grupo);

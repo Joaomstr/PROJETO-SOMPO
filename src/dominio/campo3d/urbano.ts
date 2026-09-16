@@ -93,7 +93,7 @@ export interface Predio {
   /** false quando a altura saiu do valor de referência, não do dado. */
   alturaMedida: boolean;
   /** Como a altura foi obtida — aparece na tela, para o operador julgar o dado. */
-  origemAltura: "height" | "building:levels" | "referencia";
+  origemAltura: "height" | "building:levels" | "referencia" | "lidar";
   nome: string | null;
 }
 
@@ -145,6 +145,16 @@ export interface Quarteirao {
   ladoM: number;
   fonte: string;
   coletadoEm: string;
+  /**
+   * Como o relevo carregado junto com este recorte se relaciona com os prédios.
+   *
+   * Uma cena pré-montada (`cena-pronta.ts`) chega com grade e quarteirão
+   * casados: `"terreno"` diz que a grade é só o chão e os prédios devem ser
+   * extrudados por cima; `"superficie"` diz que a grade já traz os volumes
+   * (LiDAR MDS) e só as vias devem ser desenhadas. Ausente, vale a regra
+   * antiga de `cidade.ts`, que deduz pela fonte da grade.
+   */
+  relevoDaCena?: "terreno" | "superficie";
 }
 
 /* ------------------------------------------------------------------ */
@@ -526,6 +536,21 @@ export function temQuarteirao(): boolean {
     quarteirao !== null &&
     (quarteirao.vias.length > 0 || quarteirao.predios.length > 0 || quarteirao.arvores.length > 0)
   );
+}
+
+/**
+ * O quarteirão carregado é MAQUETE de chão plano?
+ *
+ * É o quarteirão vivo da Overpass, que chega sem saber nada do relevo: para o
+ * prédio extrudado não nascer enterrado numa ladeira nem dentro do próprio
+ * prédio do LiDAR, o chão vira plano, o céu vira fundo neutro e o campo se
+ * refaz. A cena pré-montada (`cena-pronta.ts`) é o oposto: ela DECLARA em
+ * `relevoDaCena` como o relevo e os prédios se relacionam, porque foi montada
+ * com os dois casados — o chão dela é o relevo medido, e a regra da maquete
+ * não se aplica.
+ */
+export function chaoPlanoDaMaquete(): boolean {
+  return temQuarteirao() && quarteirao!.relevoDaCena === undefined;
 }
 
 /* ------------------------------------------------------------------ */

@@ -41,7 +41,7 @@
  * sem fechar ciclo de módulo. As três consultas devolvem `null` sempre que não
  * há via mapeada sob o ponto, e aí o terreno responde como sempre respondeu.
  */
-import { atritoUrbanoEm, emViaUrbana, rugosidadeUrbanaEm, temQuarteirao } from "./urbano";
+import { atritoUrbanoEm, chaoPlanoDaMaquete, emViaUrbana, rugosidadeUrbanaEm } from "./urbano";
 
 export type Fonte = "procedural" | "mde";
 
@@ -556,7 +556,9 @@ export function alturaEm(x: number, z: number): number {
   // de 40 m, cada bloco nasceria enterrado de um lado e flutuando do outro.
   // Como TUDO lê a altura daqui — chão, rua, prédio e a pose da máquina — um
   // único retorno mantém os quatro no mesmo plano. Fora do urbano nada muda.
-  if (temQuarteirao()) return 0;
+  // A cena pré-montada (cena-pronta.ts) é a exceção declarada: o quarteirão dela
+  // diz em `relevoDaCena` que veio casado com o relevo medido, e o chão é o LiDAR.
+  if (chaoPlanoDaMaquete()) return 0;
   const g = garantirGrade();
   const fx = (x + METADE) / PASSO_M;
   const fz = (z + METADE) / PASSO_M;
@@ -1328,6 +1330,13 @@ export interface TexturaSatelite {
   atribuicao: string;
   /** Amostra reduzida da imagem (RGBA, linha 0 = norte) para classificação. */
   celulas?: { res: number; rgba: Uint8ClampedArray };
+  /**
+   * `"foto"` (padrão) é imagem de satélite: o chão ganha micro-textura de solo
+   * tingida por ela. `"mapa"` é um desenho (ruas, quadras, telhados) de uma
+   * cena pré-montada: vai drapejado como está, sem torrão nem brita por cima —
+   * asfalto com textura de terra seria afirmar um solo que não existe ali.
+   */
+  estilo?: "foto" | "mapa";
 }
 
 let texturaSateliteAtual: TexturaSatelite | null = null;

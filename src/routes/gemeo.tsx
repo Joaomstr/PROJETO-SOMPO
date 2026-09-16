@@ -62,6 +62,13 @@ function GemeoDigital() {
   /** "Relevo ajustado por N medições da máquina" — o selo do gêmeo fiel. */
   const [ajusteRelevo, setAjusteRelevo] = useState<string | null>(null);
   const [refinoIA, setRefinoIA] = useState<string | null>(null);
+  /** Cena pré-montada em uso nesta unidade (`cena-pronta.ts`), ou null. */
+  const [cenaPronta, setCenaPronta] = useState<{
+    nome: string;
+    centro: { lat: number; lon: number };
+    quarteirao: import("@/dominio/campo3d/urbano").Quarteirao;
+    desvioM: number;
+  } | null>(null);
   const [versaoCamadas, setVersaoCamadas] = useState(0);
   /** Clima na sede (Open-Meteo) — é o que molha o chão da cena. */
   const [clima, setClima] = useState<ClimaCena>(() => climaCena());
@@ -76,6 +83,8 @@ function GemeoDigital() {
     rotulo: string;
   } | null>(null);
   const medicoesUsadas = useRef(0);
+  /** A unidade anterior usava cena pré-montada? Aí o quarteirão dela sai antes da próxima entrar. */
+  const cenaAplicada = useRef(false);
 
   // A unidade da sessão é o padrão; a troca aqui é local, para comparar
   // unidades sem mexer no escopo do resto do portal.
@@ -154,6 +163,35 @@ function GemeoDigital() {
       setAjusteRelevo(null);
       setRefinoIA(null);
       terreno.ajustarCampoAArea(areaHaTerreno);
+      // Unidade com cena pré-montada (bairro de demonstração): grade, textura e
+      // quarteirão vêm prontos de /public/cenas — sem banco, sem Esri, sem
+      // Overpass e sem IA. Ver cena-pronta.ts para o porquê.
+      if (cenaAplicada.current) {
+        const { definirQuarteirao } = await import("@/dominio/campo3d/urbano");
+        definirQuarteirao(null);
+        cenaAplicada.current = false;
+      }
+      setCenaPronta(null);
+      try {
+        const cp = await import("@/dominio/campo3d/cena-pronta");
+        const achada = await cp.procurarCenaPronta(fazendaTerreno.lat, fazendaTerreno.lon);
+        if (!vivo) return;
+        if (achada) {
+          const cena = await cp.carregarCenaPronta(achada.entrada.pasta);
+          if (!vivo) return;
+          cp.aplicarCenaPronta(cena, achada.entrada.pasta);
+          cenaAplicada.current = true;
+          setCenaPronta({
+            nome: cena.nome,
+            centro: cena.centro,
+            quarteirao: cena.quarteirao,
+            desvioM: achada.desvioM,
+          });
+          return;
+        }
+      } catch (e) {
+        console.warn("Cena pré-montada indisponível:", e);
+      }
       try {
         const { obterGradeTerreno } = await import("@/dominio/campo3d/terreno.functions");
         const r = await obterGradeTerreno({ data: { fazendaId } });
@@ -340,13 +378,23 @@ function GemeoDigital() {
         fazendas: catalogo.FAZENDAS,
         equipamentos: catalogo.EQUIPAMENTOS,
         estados: estado.estados,
+        // Cena pré-montada: a frota é projetada do centro DELA, para o carro
+        // cair na rua desenhada mesmo com a sede cadastrada alguns metros fora.
+        centro: cenaPronta?.centro ?? null,
       }),
     // `versaoCamadas` sobe a cada troca de grade (`aoTrocarGrade`): a frota
     // decide "fora do campo" e encosta na borda usando o LADO vivo, e o lado
     // muda quando a grade real chega do banco — sem isto, uma máquina a 900 m
     // da sede ficava "fora dos 800 m" para sempre num campo de 5,9 km.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [fazendaId, catalogo.FAZENDAS, catalogo.EQUIPAMENTOS, estado.estados, versaoCamadas],
+    [
+      fazendaId,
+      catalogo.FAZENDAS,
+      catalogo.EQUIPAMENTOS,
+      estado.estados,
+      versaoCamadas,
+      cenaPronta,
+    ],
   );
 
   /**
@@ -595,6 +643,7 @@ function GemeoDigital() {
                 : null
             }
             ladoM={LADO}
+            pronto={cenaPronta?.quarteirao ?? null}
           />
 
           <Painel titulo="Frota" semCorpo={semFrotaCadastrada}>
@@ -640,6 +689,17 @@ function GemeoDigital() {
                 <Boxes className="mt-px size-3.5 shrink-0" aria-hidden />
                 Equipamento sem posição medida não é desenhado. Ele aparece na lista, com o motivo.
               </li>
+              {cenaPronta && (
+                <li className="flex gap-2">
+                  <Boxes className="mt-px size-3.5 shrink-0" aria-hidden />
+                  Nesta unidade ({cenaPronta.nome}) o chão é uma cena pré-montada: relevo LiDAR da
+                  Prefeitura (GeoSampa 2017) só com o terreno, prédios do OpenStreetMap com a altura
+                  medida e ruas desenhadas do mapa, na mesma projeção da telemetria.
+                  {cenaPronta.desvioM > 5
+                    ? ` A sede cadastrada está a ${Math.round(cenaPronta.desvioM)} m do centro da cena; a frota é projetada a partir do centro da cena, para cair na rua certa.`
+                    : ""}
+                </li>
+              )}
               <li className="flex gap-2">
                 <RotaIcone className="mt-px size-3.5 shrink-0" aria-hidden />O chão é a foto de
                 satélite por cima de textura real de solo — terra, capim, brita e chão de mata,

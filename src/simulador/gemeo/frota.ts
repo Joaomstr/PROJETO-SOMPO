@@ -122,6 +122,15 @@ export interface EntradaFrota {
   fazendas: Fazenda[];
   equipamentos: Equipamento[];
   estados: EstadoEquipamento[];
+  /**
+   * Âncora do campo local, quando não é a sede cadastrada.
+   *
+   * Uma cena pré-montada (`cena-pronta.ts`) tem centro próprio: relevo, ruas e
+   * prédios foram projetados a partir DELE. Projetar a frota a partir da sede
+   * poria o carro tantos metros fora da rua quantos a sede estiver fora do
+   * centro da cena. Ausente, a sede continua sendo a âncora, como sempre.
+   */
+  centro?: { lat: number; lon: number } | null;
 }
 
 /* ------------------------------------------------------------------ */
@@ -146,11 +155,12 @@ export function montarFrotaGemeo(entrada: EntradaFrota): FrotaGemeo {
 
   // Sem coordenada de sede não há como converter lat/lon em metros de campo:
   // toda a frota fica sem posição, e a tela diz exatamente por quê.
+  const ancora = entrada.centro ?? (fazenda ? { lat: fazenda.lat, lon: fazenda.lon } : null);
   const temSede =
-    !!fazenda &&
-    Number.isFinite(fazenda.lat) &&
-    Number.isFinite(fazenda.lon) &&
-    !(fazenda.lat === 0 && fazenda.lon === 0);
+    !!ancora &&
+    Number.isFinite(ancora.lat) &&
+    Number.isFinite(ancora.lon) &&
+    !(ancora.lat === 0 && ancora.lon === 0);
 
   for (const eq of daUnidade) {
     const estado = estados.find((s) => s.equipamentoId === eq.id) ?? null;
@@ -179,7 +189,7 @@ export function montarFrotaGemeo(entrada: EntradaFrota): FrotaGemeo {
       continue;
     }
 
-    const bruto = latLonParaLocal(tel.lat, tel.lon, fazenda!.lat, fazenda!.lon);
+    const bruto = latLonParaLocal(tel.lat, tel.lon, ancora!.lat, ancora!.lon);
     const foraDoCampo = Math.abs(bruto.x) > METADE || Math.abs(bruto.z) > METADE;
 
     comPosicao.push({
