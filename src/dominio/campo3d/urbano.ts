@@ -33,7 +33,7 @@
  * regra de "0 bar é emergência, não silêncio" que vale no resto do projeto.
  *
  * Puro: recebe dados, devolve dados. Sem rede e sem `window` — quem busca é
- * `urbano.functions.ts`, e é isso que permite conferir tudo em
+ * `urbano.busca.ts` (no navegador), e é isso que permite conferir tudo em
  * `bun run verificar`.
  *
  * SEM NENHUM IMPORT, E ISSO É DELIBERADO

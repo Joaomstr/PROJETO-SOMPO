@@ -27,7 +27,7 @@ import { useEffect, useState } from "react";
 import { Boxes, LoaderCircle, RefreshCw } from "lucide-react";
 import { Painel, Botao } from "@/componentes/comuns";
 import { latLonParaLocal } from "@/dominio/campo3d/sensores";
-import { buscarRecorteUrbano, LADO_MAXIMO_M } from "@/dominio/campo3d/urbano.functions";
+import { buscarRecorteUrbano, LADO_MAXIMO_M } from "@/dominio/campo3d/urbano.busca";
 import {
   definirQuarteirao,
   montarQuarteirao,
@@ -96,7 +96,7 @@ export function RecorteUrbano({
     // ANTERIOR desenhada por cima do relevo desta.
     definirQuarteirao(null);
 
-    void buscarRecorteUrbano({ data: { lat: fazenda.lat, lon: fazenda.lon, ladoM: lado } })
+    void buscarRecorteUrbano({ lat: fazenda.lat, lon: fazenda.lon, ladoM: lado })
       .then((r) => {
         if (!vivo) return;
         if (r.degradado) {
