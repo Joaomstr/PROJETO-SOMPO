@@ -144,7 +144,9 @@ function malhaTerreno(): THREE.Mesh {
   // O mesmo chão do gêmeo digital: micro-textura por classe de solo tingida
   // pela foto (`material-solo.ts`). Na bancada não há `document` e a fábrica
   // devolve `null` — aí vale o material liso de sempre, bit a bit.
-  const solo = criarMaterialSolo({ foto });
+  // Desenho de cena pré-montada (`estilo: "mapa"`) dispensa a micro-textura:
+  // vai drapejado como está, pela mesma razão de `terreno-visual.ts`.
+  const solo = foto?.estilo === "mapa" ? null : criarMaterialSolo({ foto });
   let material: THREE.MeshStandardMaterial;
   if (solo) {
     material = solo.material;

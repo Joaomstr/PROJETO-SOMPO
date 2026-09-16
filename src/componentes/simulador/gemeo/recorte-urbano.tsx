@@ -52,10 +52,17 @@ type Estado =
 export function RecorteUrbano({
   fazenda,
   ladoM,
+  pronto = null,
 }: {
   fazenda: { id: string; lat: number; lon: number } | null;
   /** Lado do campo da unidade. A busca usa o mesmo recorte que o relevo. */
   ladoM: number;
+  /**
+   * Quarteirão de uma cena pré-montada (`cena-pronta.ts`), já aplicado por
+   * quem carregou a cena. Com ele, este painel só RESUME: não consulta a
+   * Overpass nem mexe no estado — a cena é dona do quarteirão.
+   */
+  pronto?: Quarteirao | null;
 }) {
   const [estado, setEstado] = useState<Estado>({ fase: "ocioso" });
   /**
@@ -68,6 +75,10 @@ export function RecorteUrbano({
   const [tentativa, setTentativa] = useState(0);
 
   useEffect(() => {
+    if (pronto) {
+      setEstado({ fase: "pronto", resumo: resumirQuarteirao(pronto) });
+      return;
+    }
     if (!fazenda) {
       definirQuarteirao(null);
       setEstado({ fase: "ocioso" });
@@ -125,7 +136,11 @@ export function RecorteUrbano({
     return () => {
       vivo = false;
     };
-  }, [fazenda?.id, fazenda?.lat, fazenda?.lon, ladoM, fazenda, tentativa]);
+  }, [fazenda?.id, fazenda?.lat, fazenda?.lon, ladoM, fazenda, tentativa, pronto]);
+
+  // Ao sair da tela o quarteirão vai junto: o estado é global, e sem isto os
+  // prédios da última unidade urbana apareceriam no campo do /campo-3d.
+  useEffect(() => () => definirQuarteirao(null), []);
 
   if (estado.fase === "ocioso") return null;
 
@@ -162,6 +177,13 @@ export function RecorteUrbano({
             <RefreshCw className="size-3.5" aria-hidden /> Tentar de novo
           </Botao>
         </div>
+      )}
+
+      {estado.fase === "pronto" && pronto && (
+        <p className="mb-2 rounded-md border border-primary/30 bg-primary/5 px-2 py-1.5 text-[11px] text-foreground">
+          Cena pré-montada: relevo LiDAR da Prefeitura só com o chão, prédios do OpenStreetMap com
+          altura medida e ruas desenhadas do mapa. Nada é buscado ao vivo. Fonte: {pronto.fonte}.
+        </p>
       )}
 
       {estado.fase === "pronto" && (

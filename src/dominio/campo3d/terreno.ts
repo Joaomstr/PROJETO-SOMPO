@@ -1321,6 +1321,13 @@ export interface TexturaSatelite {
   atribuicao: string;
   /** Amostra reduzida da imagem (RGBA, linha 0 = norte) para classificação. */
   celulas?: { res: number; rgba: Uint8ClampedArray };
+  /**
+   * `"foto"` (padrão) é imagem de satélite: o chão ganha micro-textura de solo
+   * tingida por ela. `"mapa"` é um desenho (ruas, quadras, telhados) de uma
+   * cena pré-montada: vai drapejado como está, sem torrão nem brita por cima —
+   * asfalto com textura de terra seria afirmar um solo que não existe ali.
+   */
+  estilo?: "foto" | "mapa";
 }
 
 let texturaSateliteAtual: TexturaSatelite | null = null;

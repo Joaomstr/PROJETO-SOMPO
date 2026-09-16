@@ -28,7 +28,13 @@ import * as THREE from "three";
 import { Body, Convexo, Vec3 } from "../sketchbook/physics/motor";
 import type { World } from "../sketchbook/world/World";
 import { alturaEm, gradeAtual } from "@/dominio/campo3d/terreno";
-import { quarteiraoAtual, type Arvore, type Predio, type Via } from "@/dominio/campo3d/urbano";
+import {
+  quarteiraoAtual,
+  type Arvore,
+  type Predio,
+  type Quarteirao,
+  type Via,
+} from "@/dominio/campo3d/urbano";
 
 export interface Cidade {
   grupo: THREE.Group;
@@ -113,7 +119,35 @@ export function geometriaPredio(p: Predio, base: number): THREE.ExtrudeGeometry 
   const geo = new THREE.ExtrudeGeometry(forma, { depth: p.alturaM, bevelEnabled: false });
   geo.rotateX(Math.PI / 2);
   geo.translate(0, base + p.alturaM, 0);
+  pintarTelhadoEFachada(geo, p);
   return geo;
+}
+
+/**
+ * Cor por vértice: laje mais escura que a fachada, e cada prédio num tom.
+ *
+ * Tudo continua cinza — é a cor do material que diz "medido" ou "estimado", e
+ * a cor por vértice só a MULTIPLICA. O que isto resolve é legibilidade: mil
+ * caixas do mesmo cinza chapado viram uma massa sem borda; com a laje 40% mais
+ * escura o olho separa topo de parede, e a variação de tom por prédio (±8%,
+ * determinística pelo contorno) separa um lote do vizinho. Continua sendo UM
+ * material por grupo — a cor por vértice não custa chamada de desenho.
+ */
+function pintarTelhadoEFachada(geo: THREE.ExtrudeGeometry, p: Predio): void {
+  const normais = geo.attributes["normal"] as THREE.BufferAttribute | undefined;
+  if (!normais) return;
+  // Semente pelo primeiro vértice: o mesmo prédio ganha o mesmo tom sempre.
+  const semente = Math.abs(Math.round(p.anel[0]![0] * 131 + p.anel[0]![1] * 977)) % 17;
+  const fachada = 0.92 + (semente / 16) * 0.08;
+  const laje = fachada * 0.6;
+  const cores = new Float32Array(normais.count * 3);
+  for (let i = 0; i < normais.count; i++) {
+    const tom = Math.abs(normais.getY(i)) > 0.9 ? laje : fachada;
+    cores[i * 3] = tom;
+    cores[i * 3 + 1] = tom;
+    cores[i * 3 + 2] = tom;
+  }
+  geo.setAttribute("color", new THREE.BufferAttribute(cores, 3));
 }
 
 /**
@@ -129,8 +163,16 @@ export function geometriaPredio(p: Predio, base: number): THREE.ExtrudeGeometry 
  */
 function materiaisPredio() {
   return {
-    medido: new THREE.MeshLambertMaterial({ color: COR.medido, flatShading: true }),
-    estimado: new THREE.MeshLambertMaterial({ color: COR.estimado, flatShading: true }),
+    medido: new THREE.MeshLambertMaterial({
+      color: COR.medido,
+      flatShading: true,
+      vertexColors: true,
+    }),
+    estimado: new THREE.MeshLambertMaterial({
+      color: COR.estimado,
+      flatShading: true,
+      vertexColors: true,
+    }),
   };
 }
 
@@ -323,8 +365,13 @@ function malhasArvores(arvores: Arvore[]): THREE.Object3D[] {
  * lendo o rótulo por substring seria pior — quebraria calado no dia em que
  * alguém reescrevesse o texto. Na prática o recorte urbano só é buscado em
  * unidade marcada como urbana, onde a grade carregada é a do LiDAR.
+ *
+ * A EXCEÇÃO DECLARADA: uma cena pré-montada (`cena-pronta.ts`) chega com grade
+ * e quarteirão casados e DIZ como se relacionam em `relevoDaCena`. Aí não há o
+ * que deduzir — a grade dela é só o chão, e os prédios vão extrudados por cima.
  */
-function relevoTemVolumes(): boolean {
+function relevoTemVolumes(q: Quarteirao): boolean {
+  if (q.relevoDaCena) return q.relevoDaCena === "superficie";
   return gradeAtual().fonte === "mde";
 }
 
@@ -335,7 +382,7 @@ export function construirCidadeVisual(): CidadeVisual | null {
   const grupo = new THREE.Group();
   grupo.name = "quarteirao-urbano";
   const mats = materiaisPredio();
-  const soVias = relevoTemVolumes();
+  const soVias = relevoTemVolumes(q);
 
   for (const via of q.vias) {
     const m = malhaVia(via);
@@ -381,7 +428,7 @@ export function construirCidade(world: World): Cidade | null {
   // Sem casco convexo quando o relevo ja traz os volumes: o campo de alturas do
   // terreno ja e a parede, e um segundo colisor no mesmo lugar faria o veiculo
   // bater duas vezes.
-  if (!relevoTemVolumes()) {
+  if (!relevoTemVolumes(q)) {
     for (const predio of q.predios) {
       const corpo = corpoPredio(predio, baseDoPredio(predio.anel));
       if (corpo) {

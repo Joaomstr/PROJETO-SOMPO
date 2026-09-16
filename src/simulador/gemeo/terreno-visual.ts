@@ -223,7 +223,10 @@ export function construirCampoVisual(): CampoVisual {
   const grupo = new THREE.Group();
   // Micro-textura por classe de solo, tingida pela foto. Se o material não
   // montar (sem `document`, como na bancada), o chão de sempre.
-  const solo = criarMaterialSolo({ foto: texturaSatelite() });
+  // Desenho de cena pré-montada (`estilo: "mapa"`) vai drapejado como está:
+  // micro-textura de terra por cima de asfalto pintado seria solo inventado.
+  const foto = texturaSatelite();
+  const solo = foto?.estilo === "mapa" ? null : criarMaterialSolo({ foto });
   grupo.add(solo ? malhaTerrenoSolo(solo) : malhaTerreno());
   // A maquete: paredes de corte, fundo e pedestal por baixo do relevo.
   grupo.add(construirBlocoTerreno().grupo);

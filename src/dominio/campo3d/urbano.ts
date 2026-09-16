@@ -93,7 +93,7 @@ export interface Predio {
   /** false quando a altura saiu do valor de referência, não do dado. */
   alturaMedida: boolean;
   /** Como a altura foi obtida — aparece na tela, para o operador julgar o dado. */
-  origemAltura: "height" | "building:levels" | "referencia";
+  origemAltura: "height" | "building:levels" | "referencia" | "lidar";
   nome: string | null;
 }
 
@@ -145,6 +145,16 @@ export interface Quarteirao {
   ladoM: number;
   fonte: string;
   coletadoEm: string;
+  /**
+   * Como o relevo carregado junto com este recorte se relaciona com os prédios.
+   *
+   * Uma cena pré-montada (`cena-pronta.ts`) chega com grade e quarteirão
+   * casados: `"terreno"` diz que a grade é só o chão e os prédios devem ser
+   * extrudados por cima; `"superficie"` diz que a grade já traz os volumes
+   * (LiDAR MDS) e só as vias devem ser desenhadas. Ausente, vale a regra
+   * antiga de `cidade.ts`, que deduz pela fonte da grade.
+   */
+  relevoDaCena?: "terreno" | "superficie";
 }
 
 /* ------------------------------------------------------------------ */
