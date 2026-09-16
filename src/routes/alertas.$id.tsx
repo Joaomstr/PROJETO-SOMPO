@@ -1,5 +1,6 @@
 import { createFileRoute, Link, notFound } from "@tanstack/react-router";
-import { ArrowLeft } from "lucide-react";
+import { useState } from "react";
+import { ArrowLeft, Power, ShieldQuestion } from "lucide-react";
 import { useCatalogo, useEstado, useMotor } from "@/app/estado";
 import { Shell, Cabecalho } from "@/componentes/layout";
 import { Painel, Botao, Vazio, dataHora, tempoRelativo } from "@/componentes/comuns";
@@ -44,6 +45,8 @@ function DetalheAlerta() {
   const estado = useEstado();
   const catalogo = useCatalogo();
   const motor = useMotor();
+  /** Prévia do desligamento remoto: o comando ainda não chega à máquina. */
+  const [desligamento, setDesligamento] = useState<string | null>(null);
   const alerta = estado.alertas.find((a) => a.id === id);
   if (!alerta && estado.pronto) throw notFound();
   if (!alerta)
@@ -129,6 +132,65 @@ function DetalheAlerta() {
         </div>
 
         <div className="col-span-12 space-y-4 lg:col-span-4">
+          {(alerta.eixo === "perimetro" || alerta.eixo === "area_protegida") && (
+            <Painel
+              titulo={
+                <span className="flex items-center gap-1.5">
+                  <ShieldQuestion className="size-3.5 text-primary" aria-hidden /> É você?
+                </span>
+              }
+            >
+              <p className="text-xs leading-relaxed text-muted-foreground">
+                {alerta.eixo === "perimetro"
+                  ? "A máquina saiu do perímetro do imóvel. A pergunta que o gestor recebe no WhatsApp é a mesma daqui: é você ou sua equipe movendo esta máquina?"
+                  : "A máquina entrou em área protegida do imóvel (Reserva Legal ou APP). Esta máquina devia estar aí?"}
+              </p>
+              <div className="mt-3 flex flex-col gap-2">
+                <Botao
+                  onClick={() =>
+                    void motor?.atualizarAlerta(
+                      alerta.id,
+                      { estado: "resolvido", classificacao: "falso_positivo" },
+                      "Gestor confirmou: movimentação autorizada",
+                    )
+                  }
+                >
+                  Sim, foi autorizado
+                </Botao>
+                <Botao
+                  variante="perigo"
+                  onClick={() =>
+                    void motor?.atualizarAlerta(
+                      alerta.id,
+                      { estado: "em_tratativa", classificacao: "procedente" },
+                      alerta.eixo === "perimetro"
+                        ? "Gestor NÃO reconheceu a saída: tratar como possível furto"
+                        : "Gestor NÃO reconheceu a entrada na área protegida",
+                    )
+                  }
+                >
+                  Não, ninguém da equipe está com ela
+                </Botao>
+                <Botao
+                  variante="fantasma"
+                  onClick={() =>
+                    setDesligamento(
+                      "Prévia: o desligamento remoto ainda não chega à máquina. A próxima revisão da SAM-001 recebe o comando de corte de ignição pelo mesmo canal da telemetria; nesta versão, nada foi enviado.",
+                    )
+                  }
+                  titulo="Prévia da função: nesta versão o comando não é enviado à máquina"
+                >
+                  <Power className="size-3.5" aria-hidden /> Desligar o trator
+                </Botao>
+                {desligamento && (
+                  <p className="rounded-md border border-risco-moderado/40 bg-risco-moderado-fraco px-2 py-1.5 text-[11px] text-risco-moderado">
+                    {desligamento}
+                  </p>
+                )}
+              </div>
+            </Painel>
+          )}
+
           <Painel titulo="Tratativa">
             <div className="flex flex-col gap-2">
               <Botao

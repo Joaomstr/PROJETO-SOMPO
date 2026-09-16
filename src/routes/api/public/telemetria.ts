@@ -450,7 +450,12 @@ export const Route = createFileRoute("/api/public/telemetria")({
             .select("pontos, tipo")
             .eq("fazenda_id", fazendaId)
             .eq("ativo", true);
-          const relevantes = (geos ?? []).filter((g) => g.tipo !== "declive");
+          // Só corpo d'água e área alagável são água. Perímetro, APP e Reserva Legal
+          // do CAR também são geofences, mas alimentam os alertas de posição abaixo —
+          // contá-los aqui poria "água a 0 m" em toda máquina dentro do imóvel.
+          const relevantes = (geos ?? []).filter(
+            (g) => g.tipo === "corpo_agua" || g.tipo === "area_alagavel",
+          );
           const distanciaAguaM = relevantes.length
             ? Math.min(
                 ...relevantes.map((g) =>
@@ -788,6 +793,97 @@ export const Route = createFileRoute("/api/public/telemetria")({
               .select()
               .single();
             await avisarWebhookAlerta(alertaCriado);
+          }
+
+          /* ---------------- alertas de POSIÇÃO (áreas do CAR) ---------------- */
+          // Só com posição medida de verdade: posição em fallback é a sede da
+          // fazenda, que está dentro do perímetro por definição e não diz nada.
+          // As áreas vêm das geofences de fonte "car" (salvarAreasDoCar): sem
+          // CAR mapeado, nenhum destes alertas existe — silêncio aqui é ausência
+          // de dado, e o cadastro diz como mapear.
+          if (temFixReal && fixValido && !posicaoFallback) {
+            const ponto: [number, number] = [lat, lon];
+            const perimetros = (geos ?? []).filter((g) => g.tipo === "perimetro");
+            const protegidas = (geos ?? []).filter(
+              (g) => g.tipo === "reserva_legal" || g.tipo === "app",
+            );
+            const distanciasPerimetro = perimetros.map((g) =>
+              distanciaPoligono(ponto, g.pontos as unknown as Array<[number, number]>),
+            );
+            const foraDoImovel =
+              distanciasPerimetro.length > 0 && distanciasPerimetro.every((d) => d > 0);
+            const areaProtegida = foraDoImovel
+              ? null
+              : (protegidas.find(
+                  (g) =>
+                    distanciaPoligono(ponto, g.pontos as unknown as Array<[number, number]>) === 0,
+                ) ?? null);
+            const quando = new Date(medidoEm).toLocaleString("pt-BR", {
+              timeZone: "America/Sao_Paulo",
+              hour: "2-digit",
+              minute: "2-digit",
+              day: "2-digit",
+              month: "2-digit",
+            });
+
+            // Fora do perímetro: a hipótese que importa é furto, e a resposta útil
+            // é uma pergunta ao gestor — "é você?" — antes de qualquer conclusão.
+            if (foraDoImovel && !(await jaAberto("perimetro"))) {
+              const foraM = Math.round(Math.min(...distanciasPerimetro));
+              const nomeMaq = await nomeDoEquipamento();
+              const { data: alertaCriado } = await supabaseAdmin
+                .from("alertas_campo")
+                .insert({
+                  device_id: deviceId,
+                  equipamento_id: equipamentoId,
+                  fazenda_id: fazendaId,
+                  severidade: "critico",
+                  eixo: "perimetro",
+                  titulo: `Possível furto · ${nomeMaq} saiu do perímetro da fazenda`,
+                  contexto:
+                    `Posição ${lat.toFixed(5)}, ${lon.toFixed(5)} às ${quando}, a ${foraM} m fora do limite ` +
+                    "do imóvel declarado no CAR. Não há operação prevista fora do perímetro.",
+                  recomendacao:
+                    "É você ou sua equipe que está movendo esta máquina? Confirme com o condutor. " +
+                    "Se a saída não foi autorizada, trate como furto: acione a polícia e a seguradora e registre o ocorrido no alerta.",
+                  estado: "novo",
+                  origem: origemPacote,
+                  degradado: false,
+                })
+                .select()
+                .single();
+              await avisarWebhookAlerta(alertaCriado);
+            }
+
+            // Dentro de Reserva Legal ou APP: para a seguradora pesa menos que o
+            // furto; para o produtor é infração ambiental — e também pode ser
+            // alguém que não devia estar ali. Mesma pergunta, severidade menor.
+            if (areaProtegida && !(await jaAberto("area_protegida"))) {
+              const tipoArea = areaProtegida.tipo === "app" ? "APP" : "Reserva Legal";
+              const nomeMaq = await nomeDoEquipamento();
+              const { data: alertaCriado } = await supabaseAdmin
+                .from("alertas_campo")
+                .insert({
+                  device_id: deviceId,
+                  equipamento_id: equipamentoId,
+                  fazenda_id: fazendaId,
+                  severidade: "alto",
+                  eixo: "area_protegida",
+                  titulo: `${nomeMaq} entrou em ${tipoArea} da fazenda`,
+                  contexto:
+                    `Posição ${lat.toFixed(5)}, ${lon.toFixed(5)} às ${quando}, dentro de ${tipoArea} declarada no CAR do imóvel. ` +
+                    "Operar máquina em área protegida é infração ambiental sujeita a multa e embargo, e pode afetar a cobertura.",
+                  recomendacao:
+                    "Esta máquina devia estar aí? Confirme com o condutor se a entrada foi intencional e autorizada. " +
+                    "Se não foi, retire a máquina da área e registre o motivo; se ninguém da equipe está com ela, trate como possível furto.",
+                  estado: "novo",
+                  origem: origemPacote,
+                  degradado: false,
+                })
+                .select()
+                .single();
+              await avisarWebhookAlerta(alertaCriado);
+            }
           }
 
           try {

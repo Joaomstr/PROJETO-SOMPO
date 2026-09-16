@@ -586,16 +586,30 @@ export function MapaOperacional({
 
           {geos.map((g) => {
             const d = g.pontos.map((p) => `${px(p[1])},${py(p[0])}`).join(" ");
-            const cor = g.tipo === "declive" ? "var(--risco-moderado)" : "var(--agua)";
+            // Áreas do CAR têm leitura própria: o perímetro é só a linha (o que
+            // está dentro é a fazenda inteira), a Reserva Legal é verde e a APP
+            // segue a cor da água que ela protege.
+            const estilo =
+              g.tipo === "perimetro"
+                ? { cor: "var(--primary)", preenche: 0, traco: "6 4" }
+                : g.tipo === "reserva_legal"
+                  ? { cor: "var(--risco-baixo)", preenche: 0.18, traco: undefined }
+                  : g.tipo === "app"
+                    ? { cor: "var(--agua)", preenche: 0.22, traco: "3 3" }
+                    : g.tipo === "declive"
+                      ? { cor: "var(--risco-moderado)", preenche: 0.14, traco: undefined }
+                      : { cor: "var(--agua)", preenche: 0.28, traco: undefined };
+            const cor = estilo.cor;
             return (
               <g key={g.id}>
                 <polygon
                   points={d}
                   fill={cor}
-                  fillOpacity={g.tipo === "declive" ? 0.14 : 0.28}
+                  fillOpacity={estilo.preenche}
                   stroke={cor}
                   strokeWidth={2}
                   strokeOpacity={0.8}
+                  strokeDasharray={estilo.traco}
                 />
                 <text
                   x={px(g.pontos[0]![1])}

@@ -217,6 +217,7 @@ function paraAlerta(l: LinhaAlerta): Alerta {
     id: l.id,
     equipamentoId: l.equipamento_id,
     fazendaId: l.fazenda_id,
+    eixo: l.eixo,
     criadoEm: l.criado_em,
     atualizadoEm: l.atualizado_em,
     severidade: sev,
@@ -905,7 +906,10 @@ export class Motor {
       const ultima = linhas[0]!;
 
       const geos = catalogo.geofences.filter(
-        (g) => g.fazendaId === eq.fazendaId && g.tipo !== "declive",
+        // Só corpo d'água e área alagável contam como água: perímetro, Reserva Legal
+        // e APP do CAR são outra coisa e não podem virar "água a 0 m".
+        (g) =>
+          g.fazendaId === eq.fazendaId && (g.tipo === "corpo_agua" || g.tipo === "area_alagavel"),
       );
       const amb = this.estado.ambientes[eq.fazendaId];
       const intervaloS = disp?.intervaloReporteS ?? 30;

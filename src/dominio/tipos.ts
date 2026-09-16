@@ -69,7 +69,19 @@ export interface Geofence {
   id: string;
   fazendaId: string;
   nome: string;
-  tipo: "corpo_agua" | "area_alagavel" | "declive" | "restricao";
+  /**
+   * `perimetro`, `reserva_legal` e `app` vêm do CAR do imóvel (fonte "car") e
+   * alimentam os alertas de posição: fora do perímetro é possível furto; dentro
+   * de Reserva Legal ou APP é área protegida. Os demais são áreas críticas.
+   */
+  tipo:
+    | "corpo_agua"
+    | "area_alagavel"
+    | "declive"
+    | "restricao"
+    | "perimetro"
+    | "reserva_legal"
+    | "app";
   /** Polígono simples em [lat, lon]. */
   pontos: Array<[number, number]>;
 }
@@ -259,6 +271,8 @@ export interface Alerta {
   classificacao?: "procedente" | "falso_positivo" | "ruido";
   origem: OrigemDado;
   degradado: boolean;
+  /** De onde o alerta veio: ambiental, mecanico, can, perimetro ou area_protegida. */
+  eixo?: string;
   linhaTempo: Array<{ em: string; texto: string; ator: string }>;
 }
 
