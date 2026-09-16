@@ -117,6 +117,10 @@ Segredos de servidor (Vercel → Settings → Environment Variables):
 - `SUPABASE_SERVICE_ROLE_KEY` — **obrigatória**. Sem ela nenhuma ação de
   superadmin e nenhuma ingestão de telemetria funciona.
 - `SUPABASE_URL` e `SUPABASE_ANON_KEY` — já criadas pela integração nativa.
+- `WEBHOOK_ALERTAS_URL` — opcional. URL do Webhook do n8n que recebe cada
+  alerta novo (`POST` no formato do Database Webhook do Supabase) e dispara o
+  aviso ao gestor no WhatsApp. `WEBHOOK_ALERTAS_TOKEN`, também opcional, vai em
+  `Authorization: Bearer …` para o n8n conferir a origem.
 
 ---
 

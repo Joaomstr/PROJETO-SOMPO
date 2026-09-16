@@ -26,6 +26,7 @@ import { hashToken } from "@/lib/admin.functions";
 import { ehPacoteRevJ, normalizarRevJ, type PacoteRevJ } from "@/dominio/rev-j";
 import { ehPacoteRev10, normalizarRev10, type PacoteRev10 } from "@/dominio/rev10";
 import { ehPacoteRev11, normalizarRev11, type PacoteRev11 } from "@/dominio/rev11";
+import { avisarWebhookAlerta } from "@/dominio/alertas-webhook.server";
 import type { Features, FeaturesMecanicas, FonteAmbiental, Politicas } from "@/dominio/tipos";
 
 const POLITICAS_FALLBACK: Politicas = {
@@ -744,42 +745,52 @@ export const Route = createFileRoute("/api/public/telemetria")({
             !(await jaAberto(eixoDominante));
           if (alertaRisco) {
             const principal = avaliacao.drivers[0]!;
-            await supabaseAdmin.from("alertas_campo").insert({
-              device_id: deviceId,
-              equipamento_id: equipamentoId,
-              fazenda_id: fazendaId,
-              severidade: avaliacao.faixa === "critico" ? "critico" : "alto",
-              eixo: eixoDominante,
-              titulo: `${await nomeDoEquipamento()} em risco ${avaliacao.faixa} · ${principal.rotulo}`,
-              contexto:
-                `Score ${avaliacao.score} (ambiental ${avaliacao.scoreAmbiental ?? avaliacao.score}` +
-                `${avaliacao.scoreMecanico !== undefined ? ` · mecânico ${avaliacao.scoreMecanico}` : ""}) · ` +
-                `${principal.rotulo} ${principal.valor} ${principal.unidade} · água ${features.distanciaAguaM} m · solo ${features.umidadeSoloPct}%`,
-              recomendacao: avaliacao.recomendacao.acao,
-              estado: "novo",
-              origem: origemPacote,
-              degradado,
-            });
+            const { data: alertaCriado } = await supabaseAdmin
+              .from("alertas_campo")
+              .insert({
+                device_id: deviceId,
+                equipamento_id: equipamentoId,
+                fazenda_id: fazendaId,
+                severidade: avaliacao.faixa === "critico" ? "critico" : "alto",
+                eixo: eixoDominante,
+                titulo: `${await nomeDoEquipamento()} em risco ${avaliacao.faixa} · ${principal.rotulo}`,
+                contexto:
+                  `Score ${avaliacao.score} (ambiental ${avaliacao.scoreAmbiental ?? avaliacao.score}` +
+                  `${avaliacao.scoreMecanico !== undefined ? ` · mecânico ${avaliacao.scoreMecanico}` : ""}) · ` +
+                  `${principal.rotulo} ${principal.valor} ${principal.unidade} · água ${features.distanciaAguaM} m · solo ${features.umidadeSoloPct}%`,
+                recomendacao: avaliacao.recomendacao.acao,
+                estado: "novo",
+                origem: origemPacote,
+                degradado,
+              })
+              .select()
+              .single();
+            await avisarWebhookAlerta(alertaCriado);
           }
 
           // Código de falha da ECU: afirmação do fabricante, alerta próprio.
           const alertaFalha =
             codigoFalha !== null && codigoFalha !== "" && !(await jaAberto("can"));
           if (alertaFalha) {
-            await supabaseAdmin.from("alertas_campo").insert({
-              device_id: deviceId,
-              equipamento_id: equipamentoId,
-              fazenda_id: fazendaId,
-              severidade: "alto",
-              eixo: "can",
-              codigo_falha_can: codigoFalha,
-              titulo: `Código de falha ${codigoFalha} na ECU de ${await nomeDoEquipamento()}`,
-              contexto: `Reportado pelo barramento CAN em ${new Date(medidoEm).toLocaleString("pt-BR")}. Este código vem da própria ECU do fabricante — não é uma estimativa da plataforma.`,
-              recomendacao: "Encaminhar para diagnóstico na manutenção com o código informado.",
-              estado: "novo",
-              origem: origemPacote,
-              degradado: false,
-            });
+            const { data: alertaCriado } = await supabaseAdmin
+              .from("alertas_campo")
+              .insert({
+                device_id: deviceId,
+                equipamento_id: equipamentoId,
+                fazenda_id: fazendaId,
+                severidade: "alto",
+                eixo: "can",
+                codigo_falha_can: codigoFalha,
+                titulo: `Código de falha ${codigoFalha} na ECU de ${await nomeDoEquipamento()}`,
+                contexto: `Reportado pelo barramento CAN em ${new Date(medidoEm).toLocaleString("pt-BR")}. Este código vem da própria ECU do fabricante — não é uma estimativa da plataforma.`,
+                recomendacao: "Encaminhar para diagnóstico na manutenção com o código informado.",
+                estado: "novo",
+                origem: origemPacote,
+                degradado: false,
+              })
+              .select()
+              .single();
+            await avisarWebhookAlerta(alertaCriado);
           }
 
           try {
