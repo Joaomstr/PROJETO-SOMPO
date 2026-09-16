@@ -5,6 +5,7 @@ import { Shell, Cabecalho } from "@/componentes/layout";
 import { Painel, Botao, Vazio, dataHora, tempoRelativo } from "@/componentes/comuns";
 import { SeloDegradado, SeloRisco, SeloSeveridade } from "@/componentes/selos";
 import { GraficoDrivers } from "@/componentes/graficos";
+import { contextoParaTela } from "@/dominio/alertas-texto";
 
 export const Route = createFileRoute("/alertas/$id")({
   head: () => ({
@@ -85,7 +86,7 @@ function DetalheAlerta() {
               {alerta.degradado && <SeloDegradado />}
               {est && <SeloRisco faixa={est.avaliacao.faixa} score={est.avaliacao.score} />}
             </div>
-            <p className="text-sm leading-relaxed">{alerta.contexto}</p>
+            <p className="text-sm leading-relaxed">{contextoParaTela(alerta.contexto)}</p>
             <div className="mt-3 rounded-md border border-linha bg-superficie-alta p-3">
               <p className="text-xs font-semibold text-muted-foreground">
                 Recomendação operacional

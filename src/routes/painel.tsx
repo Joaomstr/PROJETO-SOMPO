@@ -402,7 +402,6 @@ function Painel_() {
                       <th>Equipamento</th>
                       <th>Condutor</th>
                       <th>Driver dominante</th>
-                      <th>Água</th>
                       <th>Solo</th>
                       <th>Recomendação</th>
                       <th>Estado</th>
@@ -425,7 +424,6 @@ function Painel_() {
                           </td>
                           <td className="text-muted-foreground">{eq.condutor}</td>
                           <td>{e.avaliacao.drivers[0]!.rotulo}</td>
-                          <td className="numero">{e.avaliacao.features.distanciaAguaM} m</td>
                           <td className="numero">{e.avaliacao.features.umidadeSoloPct}%</td>
                           <td
                             className="max-w-[240px] truncate"

@@ -271,9 +271,8 @@ function Documentacao() {
           <p className="mt-2 text-xs text-muted-foreground">
             Resposta:{" "}
             <code className="numero">{`{ ok, score, faixa, scoreAmbiental, scoreMecanico, driverDominante, recomendacao, narrativaCondutor, alertaAberto, degradado }`}</code>
-            . O score sai calculado no servidor com clima real (Open-Meteo), distância de água real
-            (geofences de /fazendas) e os sensores embarcados — sensor ausente usa valor neutro
-            documentado, nunca zero.
+            . O score sai calculado no servidor com clima real (Open-Meteo) e os sensores embarcados
+            — sensor ausente usa valor neutro documentado, nunca zero.
           </p>
         </Painel>
       </div>

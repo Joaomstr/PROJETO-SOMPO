@@ -966,19 +966,17 @@ export class Motor {
 
         const online = agora - new Date(l.recebido_em).getTime() < toleranciaMs;
 
-        const degradado =
-          !online || !t.fixValido || t.posicaoFallback || geos.length === 0 || !!amb?.degradado;
+        // Sem geofence de água não é degradação: a distância de água saiu do produto.
+        const degradado = !online || !t.fixValido || t.posicaoFallback || !!amb?.degradado;
         const motivo = !online
           ? "dispositivo sem contato dentro da janela esperada — última telemetria conhecida"
           : !t.fixValido
             ? "fix GNSS inválido no último pacote"
             : t.posicaoFallback
               ? "posição em fallback (sem GPS no rastreador ou sem fix)"
-              : geos.length === 0
-                ? "sem geofence real cadastrada para a fazenda — distância de água não avaliada"
-                : amb?.degradado
-                  ? amb.fonte.fonte
-                  : undefined;
+              : amb?.degradado
+                ? amb.fonte.fonte
+                : undefined;
 
         const fontes: FonteAmbiental[] = [
           amb?.fonte ?? {

@@ -513,12 +513,11 @@ export const Route = createFileRoute("/api/public/telemetria")({
             ...((polLinha?.valor as Partial<Politicas>) ?? {}),
           };
 
+          // Sem geofence de água NÃO é degradação: a distância de água saiu do produto,
+          // e marcar toda avaliação como degradada por isso só escondia as causas reais
+          // (clima em fallback, GPS sem fix, sensor caído).
           const degradado =
-            ambienteDegradado ||
-            !fixValido ||
-            posicaoFallback ||
-            relevantes.length === 0 ||
-            (sam?.avisos.length ?? 0) > 0;
+            ambienteDegradado || !fixValido || posicaoFallback || (sam?.avisos.length ?? 0) > 0;
 
           // Os avisos da tradução (sensor caído, pressão sem calibração, perfil de
           // bancada) vêm primeiro: são a informação mais acionável para quem está
@@ -529,11 +528,9 @@ export const Route = createFileRoute("/api/public/telemetria")({
               ? "fix GNSS inválido no pacote recebido"
               : posicaoFallback
                 ? "posição em fallback reportada pelo firmware"
-                : relevantes.length === 0
-                  ? "nenhuma geofence real cadastrada para esta fazenda em /fazendas — distância de água não avaliada com precisão"
-                  : ambienteDegradado
-                    ? (amb?.fonte ?? "fonte ambiental indisponível")
-                    : undefined;
+                : ambienteDegradado
+                  ? (amb?.fonte ?? "fonte ambiental indisponível")
+                  : undefined;
           const motivo =
             [...(sam?.avisos ?? []), ...(motivoBase ? [motivoBase] : [])].join(" · ") || undefined;
 
@@ -757,7 +754,7 @@ export const Route = createFileRoute("/api/public/telemetria")({
                 contexto:
                   `Score ${avaliacao.score} (ambiental ${avaliacao.scoreAmbiental ?? avaliacao.score}` +
                   `${avaliacao.scoreMecanico !== undefined ? ` · mecânico ${avaliacao.scoreMecanico}` : ""}) · ` +
-                  `${principal.rotulo} ${principal.valor} ${principal.unidade} · água ${features.distanciaAguaM} m · solo ${features.umidadeSoloPct}%`,
+                  `${principal.rotulo} ${principal.valor} ${principal.unidade} · solo ${features.umidadeSoloPct}%`,
                 recomendacao: avaliacao.recomendacao.acao,
                 estado: "novo",
                 origem: origemPacote,

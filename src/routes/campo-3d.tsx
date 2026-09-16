@@ -41,7 +41,6 @@ import {
   definirGradeReal,
   gradeAtual,
   ladoDaArea,
-  temAguaConhecida,
   voltarAoProcedural,
   definirExageroRelevo,
   exageroRelevo,
@@ -593,7 +592,6 @@ function Campo3D() {
   // exhaustive-deps, e a leitura aqui é barata (a grade já está construída).
   void versaoGrade;
   const grade = gradeAtual();
-  const semAgua = !temAguaConhecida();
 
   return (
     <Shell>
@@ -983,17 +981,6 @@ function Campo3D() {
             {mdeAviso && (
               <p className="mt-2 rounded-md border border-risco-moderado/40 bg-risco-moderado-fraco px-2 py-1.5 text-[11px] text-risco-moderado">
                 {mdeAviso}
-              </p>
-            )}
-            {grade.fonte === "mde" && semAgua && (
-              <p className="mt-2 rounded-md border border-risco-moderado/40 bg-risco-moderado-fraco px-2 py-1.5 text-[11px] text-risco-moderado">
-                Nenhum corpo d&apos;água mapeado nesta unidade: no relevo real a água vem das
-                geofences da Overpass, não de um lago desenhado. Enquanto não houver geofence, a
-                distância de água sai declarada como desconhecida. Mapeie em{" "}
-                <Link to="/fazendas" className="underline">
-                  /fazendas
-                </Link>
-                .
               </p>
             )}
           </Painel>

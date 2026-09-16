@@ -7,6 +7,7 @@ import { Shell, Cabecalho } from "@/componentes/layout";
 import { Painel, Vazio, Botao, baixarCSV, dataHora, tempoRelativo } from "@/componentes/comuns";
 import { SeloDegradado, SeloSeveridade, SeloOrigem } from "@/componentes/selos";
 import type { Alerta } from "@/dominio/tipos";
+import { contextoParaTela } from "@/dominio/alertas-texto";
 
 const busca = z.object({
   severidade: z.string().optional(),
@@ -94,7 +95,7 @@ function Alertas() {
                   estado: a.estado,
                   criado_em: a.criadoEm,
                   titulo: a.titulo,
-                  contexto: a.contexto,
+                  contexto: contextoParaTela(a.contexto),
                   recomendacao: a.recomendacao,
                   origem: a.origem,
                   degradado: a.degradado,
@@ -239,9 +240,9 @@ function Alertas() {
                       <td>{eq?.nome ?? a.equipamentoId ?? "—"}</td>
                       <td
                         className="max-w-[320px] truncate text-muted-foreground"
-                        title={a.contexto}
+                        title={contextoParaTela(a.contexto)}
                       >
-                        {a.contexto}
+                        {contextoParaTela(a.contexto)}
                       </td>
                       <td className="max-w-[220px] truncate">{a.recomendacao}</td>
                       <td
