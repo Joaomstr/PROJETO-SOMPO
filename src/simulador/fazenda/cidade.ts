@@ -36,6 +36,21 @@ export interface Cidade {
   descartar(): void;
 }
 
+/**
+ * O quarteirão sem física: só malha, para quem não tem mundo de colisão.
+ *
+ * O /gemeo é exatamente esse caso. Ele não é o simulador dirigível — é um
+ * visualizador em three.js puro, sem `World` do Sketchbook e sem corpo rígido
+ * nenhum. Foi o que me escapou na primeira ligação: pendurei o quarteirão no
+ * `simulador.ts`, que é do /campo-3d, e no /gemeo os prédios simplesmente não
+ * nasciam, sem erro nenhum aparecer — o painel enchia de números e a cena
+ * ficava verde.
+ */
+export interface CidadeVisual {
+  grupo: THREE.Group;
+  descartar(): void;
+}
+
 /** Espessura da fita de via acima do relevo, em metros. */
 const ESPESSURA_VIA = 0.12;
 
@@ -225,24 +240,54 @@ function malhaVia(v: Via): THREE.Mesh | null {
  * Monta o quarteirão carregado. Devolve `null` quando não há recorte urbano —
  * o gêmeo continua sendo a fazenda, sem nada a acrescentar na cena.
  */
-export function construirCidade(world: World): Cidade | null {
+export function construirCidadeVisual(): CidadeVisual | null {
   const q = quarteiraoAtual();
   if (!q || (q.predios.length === 0 && q.vias.length === 0)) return null;
 
   const grupo = new THREE.Group();
   grupo.name = "quarteirao-urbano";
-  const corpos: Body[] = [];
   const mats = materiaisPredio();
 
   for (const via of q.vias) {
     const m = malhaVia(via);
     if (m) grupo.add(m);
   }
+  for (const predio of q.predios) {
+    grupo.add(malhaPredio(predio, baseDoPredio(predio.anel), mats));
+  }
+
+  return { grupo, descartar: () => descartarGrupo(grupo) };
+}
+
+/** Descarte de geometria e material, com material compartilhado em mente. */
+function descartarGrupo(grupo: THREE.Group): void {
+  // Geometria é por prédio; material é compartilhado. Descartar o mesmo
+  // material 1196 vezes não quebra, mas o Set deixa a intenção explícita.
+  const jaDescartados = new Set<THREE.Material>();
+  grupo.traverse((o) => {
+    const m = o as THREE.Mesh;
+    if (!m.isMesh) return;
+    m.geometry.dispose();
+    const lista = Array.isArray(m.material) ? m.material : [m.material];
+    for (const mat of lista) {
+      if (!mat || jaDescartados.has(mat)) continue;
+      jaDescartados.add(mat);
+      mat.dispose();
+    }
+  });
+  grupo.clear();
+}
+
+/** O quarteirão COM colisão, para o simulador dirigível do /campo-3d. */
+export function construirCidade(world: World): Cidade | null {
+  const visual = construirCidadeVisual();
+  if (!visual) return null;
+  const q = quarteiraoAtual()!;
+  const grupo = visual.grupo;
+  const corpos: Body[] = [];
 
   for (const predio of q.predios) {
-    const base = baseDoPredio(predio.anel);
-    grupo.add(malhaPredio(predio, base, mats));
-    const corpo = corpoPredio(predio, base);
+    const corpo = corpoPredio(predio, baseDoPredio(predio.anel));
     if (corpo) {
       world.physicsWorld.addBody(corpo);
       corpos.push(corpo);
@@ -272,21 +317,7 @@ export function construirCidade(world: World): Cidade | null {
       for (const c of corpos) world.physicsWorld.removeBody(c);
       corpos.length = 0;
       world.graphicsWorld.remove(grupo);
-      // Geometria e por predio; material e compartilhado. Descartar o mesmo
-      // material 1196 vezes nao quebra, mas o Set deixa a intencao explicita.
-      const jaDescartados = new Set<THREE.Material>();
-      grupo.traverse((o) => {
-        const m = o as THREE.Mesh;
-        if (!m.isMesh) return;
-        m.geometry.dispose();
-        const lista = Array.isArray(m.material) ? m.material : [m.material];
-        for (const mat of lista) {
-          if (!mat || jaDescartados.has(mat)) continue;
-          jaDescartados.add(mat);
-          mat.dispose();
-        }
-      });
-      grupo.clear();
+      visual.descartar();
     },
   };
 }

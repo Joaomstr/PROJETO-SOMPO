@@ -4,6 +4,7 @@ import { montarGemeo, type CenaGemeo } from "@/simulador/gemeo/cena";
 import type { ModoCamera } from "@/simulador/gemeo/camera-gemeo";
 import type { MaquinaRemota } from "@/simulador/gemeo/frota";
 import { aoTrocarGrade } from "@/dominio/campo3d/terreno";
+import { aoTrocarQuarteirao } from "@/dominio/campo3d/urbano";
 import type { RotaSegura } from "@/dominio/campo3d/solo";
 
 /**
@@ -115,6 +116,11 @@ export function TelaGemeo({
       }),
     [],
   );
+
+  // Recorte urbano trocado (outra unidade selecionada): refaz so o quarteirao.
+  // Nao mexe no campo nem na frota — sao fontes independentes, e refazer o
+  // relevo aqui jogaria fora a malha do terreno por nada.
+  useEffect(() => aoTrocarQuarteirao(() => cena.current?.reconstruirQuarteirao()), []);
 
   useEffect(() => {
     cena.current?.sincronizar(maquinas);

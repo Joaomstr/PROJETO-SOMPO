@@ -23,6 +23,7 @@ import { alturaEm, LADO, SEDE } from "@/dominio/campo3d/terreno";
 import { criarCameraGemeo, type ModoCamera } from "./camera-gemeo";
 import { aoMudarClima, rotaSegura, type RotaSegura } from "@/dominio/campo3d/solo";
 import { construirCampoVisual, type CampoVisual } from "./terreno-visual";
+import { construirCidadeVisual, type CidadeVisual } from "../fazenda/cidade";
 import { MaquinaVisual } from "./maquina-visual";
 import type { MaquinaRemota } from "./frota";
 
@@ -60,6 +61,15 @@ export interface CenaGemeo {
    * reconstrói é a integração.
    */
   reconstruirCampo(): void;
+  /**
+   * Regenera o quarteirao urbano a partir do recorte corrente (`urbano.ts`).
+   *
+   * Separado de `reconstruirCampo` porque sao duas fontes independentes: rua
+   * nova nao exige refazer relevo, e relevo novo nao pode apagar a rua. Como
+   * o campo, esta cena NAO assina o evento sozinha — quem reconstroi e a
+   * integracao, pelo mesmo contrato entre as frentes.
+   */
+  reconstruirQuarteirao(): void;
   destruir(): void;
 }
 
@@ -153,6 +163,11 @@ export async function montarGemeo(opcoes: OpcoesGemeo): Promise<CenaGemeo> {
   /* ---------------- campo ---------------- */
   let campo: CampoVisual | null = construirCampoVisual();
   scene.add(campo.grupo);
+  // Quarteirao urbano: so existe quando a unidade selecionada cai em area com
+  // edificacao mapeada no OSM. Em fazenda no meio do mato fica `null`, e a
+  // cena segue sendo o campo.
+  let quarteirao: CidadeVisual | null = construirCidadeVisual();
+  if (quarteirao) scene.add(quarteirao.grupo);
   // Chuva medida (ou simulada) muda um uniforme do chão — nada é reconstruído.
   const cancelarClima = aoMudarClima(() => campo?.atualizarClima());
 
@@ -388,6 +403,16 @@ export async function montarGemeo(opcoes: OpcoesGemeo): Promise<CenaGemeo> {
       limparRota(false);
       if (seguindo) tracarRota(maquinas.get(seguindo));
     },
+    reconstruirQuarteirao() {
+      // Descartar primeiro: dois quarteiroes sobrepostos deixariam a rua da
+      // unidade anterior desenhada por cima do relevo desta.
+      if (quarteirao) {
+        scene.remove(quarteirao.grupo);
+        quarteirao.descartar();
+      }
+      quarteirao = construirCidadeVisual();
+      if (quarteirao) scene.add(quarteirao.grupo);
+    },
     definirHora(h: number) {
       hora = Math.max(0, Math.min(24, h));
       posicionarSol();
@@ -408,6 +433,11 @@ export async function montarGemeo(opcoes: OpcoesGemeo): Promise<CenaGemeo> {
         scene.remove(campo.grupo);
         campo.descartar();
         campo = null;
+      }
+      if (quarteirao) {
+        scene.remove(quarteirao.grupo);
+        quarteirao.descartar();
+        quarteirao = null;
       }
       renderer.dispose();
       renderer.domElement.remove();
