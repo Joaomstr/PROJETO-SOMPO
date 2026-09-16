@@ -65,6 +65,62 @@ export function resolverCredencialIA(
   };
 }
 
+/**
+ * Descreve a chave SEM revelá-la — só o tipo, pelo prefixo, e o tamanho.
+ *
+ * É o que o "Testar" mostra quando o provedor recusa a chave: um 401 seco não
+ * diz se o operador colou um token de sessão do Claude Code, uma chave da
+ * OpenAI no provedor errado ou uma chave cortada no meio. O prefixo diz.
+ */
+export function descreverChave(chave: string, provedor: ProvedorIA): string {
+  const n = chave.length;
+  const tamanho = `Ela tem ${n} caracteres.`;
+  if (provedor === "anthropic") {
+    if (chave.startsWith("sk-ant-api")) {
+      return (
+        `A chave gravada tem o formato de chave de API da Anthropic (sk-ant-api…). ${tamanho} ` +
+        "O normal é cerca de 108. Se está inteira, confira em console.anthropic.com → API Keys " +
+        "se ela ainda existe e se a organização dela tem crédito ativo."
+      );
+    }
+    if (chave.startsWith("sk-ant-oat")) {
+      return (
+        "A chave gravada é um token de sessão do Claude Code (sk-ant-oat…), que não vale na API. " +
+        "Gere uma chave em console.anthropic.com → API Keys: ela começa com sk-ant-api03-."
+      );
+    }
+    if (chave.startsWith("sk-ant-admin")) {
+      return (
+        "A chave gravada é uma Admin Key da Anthropic (sk-ant-admin…), que administra a " +
+        "organização e não chama modelos. Gere uma chave comum em console.anthropic.com → API Keys."
+      );
+    }
+    if (chave.startsWith("sk-")) {
+      return (
+        "A chave gravada não tem o formato da Anthropic (sk-ant-api03-…) — parece ser de outro " +
+        `provedor, como a OpenAI. ${tamanho}`
+      );
+    }
+    return (
+      "A chave gravada não tem o formato de uma chave da Anthropic (sk-ant-api03-…, cerca de " +
+      `108 caracteres). ${tamanho} Confira se a chave foi colada inteira.`
+    );
+  }
+  if (chave.startsWith("sk-ant-")) {
+    return (
+      "A chave gravada é da Anthropic (sk-ant-…), não da OpenAI. Troque o provedor para " +
+      "Anthropic ou cole uma chave da OpenAI (sk-proj-… ou sk-…)."
+    );
+  }
+  if (chave.startsWith("sk-")) {
+    return (
+      `A chave gravada tem o formato da OpenAI. ${tamanho} Confira em platform.openai.com → ` +
+      "API keys se ela ainda existe e se o projeto tem crédito."
+    );
+  }
+  return `A chave gravada não tem o formato da OpenAI (sk-…). ${tamanho} Confira se foi colada inteira.`;
+}
+
 /** Texto único para "não há chave", usado pelas telas e pelos fallbacks. */
 export function semChaveTexto(cred: CredencialIA): string {
   if (cred.provedor === "determinístico") {
