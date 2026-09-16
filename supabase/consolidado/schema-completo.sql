@@ -213,6 +213,7 @@ INSERT INTO public.configuracao_integracoes (chave, categoria, rotulo, valor) VA
  ('overpass','apis_abertas','Overpass API (corpos d''água)', '{"url":"https://overpass-api.de/api/interpreter","ttlMin":720,"timeoutMs":20000}'),
  ('osrm','apis_abertas','OSRM (rotas alternativas)', '{"url":"https://router.project-osrm.org","ttlMin":60,"timeoutMs":10000}'),
  ('osm_tiles','apis_abertas','OpenStreetMap Tiles', '{"url":"https://tile.openstreetmap.org/{z}/{x}/{y}.png","atribuicao":"© OpenStreetMap contributors"}'),
+ ('google_maps_3d','apis_abertas','Google Maps — Photorealistic 3D Tiles', '{"chaveApi":"","observacao":"Restrinja a chave por referenciador HTTP no Google Cloud antes de usar em produção."}'),
  ('ia','ia','Provedor de IA', '{"provedor":"anthropic","modelo":"claude-sonnet-4-5","temperatura":0.2,"maxTokens":1200,"limiteDiaBRL":20}'),
  ('traccar','hardware','Servidor Traccar', '{"url":"","portaOsmAnd":5055,"usuario":"","ativo":false}'),
  ('hardware','hardware','Parâmetros do hardware embarcado', '{"intervaloReporteS":30,"limiarImpactoG":3.5,"tensaoMinimaV":3.4,"minutosOffline":15}');
@@ -836,4 +837,4 @@ CREATE POLICY "auditoria_leitura_autenticados" ON public.auditoria
 DROP POLICY IF EXISTS "config_leitura_autenticados" ON public.configuracao_integracoes;
 CREATE POLICY "config_leitura_autenticados" ON public.configuracao_integracoes
   FOR SELECT TO authenticated
-  USING (public.ve_tudo(auth.uid()) OR chave IN ('osm_tiles', 'osrm'));
+  USING (public.ve_tudo(auth.uid()) OR chave IN ('osm_tiles', 'osrm', 'google_maps_3d'));
