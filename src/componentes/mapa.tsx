@@ -707,7 +707,8 @@ export function MapaOperacional({
                       {eq.nome}
                     </text>
                     <text x={x + 24} y={y + 10} fill="var(--muted-foreground)" fontSize={12}>
-                      Score {e.avaliacao.score} · água {e.avaliacao.features.distanciaAguaM} m
+                      Score {e.avaliacao.score} ·{" "}
+                      {e.avaliacao.drivers[0]?.rotulo ?? e.avaliacao.faixa}
                     </text>
                   </g>
                 )}

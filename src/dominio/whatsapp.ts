@@ -7,6 +7,7 @@
  * o WhatsApp exige só dígitos com DDI, então o Brasil é assumido quando o
  * número vem sem DDI.
  */
+import { contextoParaTela } from "./alertas-texto";
 import type { Alerta, Cliente, Equipamento, Fazenda } from "./tipos";
 
 /** Dígitos com DDI, ou `null` quando o que foi cadastrado não parece telefone. */
@@ -66,7 +67,9 @@ export function mensagemDeAlerta(dados: {
   const partes = [
     `Olá${cliente ? `, ${cliente.nome}` : ""}! Aqui é o Agro Risco da Sompo.`,
     `Às ${hora} de ${dia} a máquina ${maquina}${onde} entrou em ${SEVERIDADE_NO_TEXTO[alerta.severidade]} por ${minuscula(semPonto(motivo))}.`,
-    alerta.contexto ? `A situação medida foi ${minuscula(semPonto(alerta.contexto))}.` : "",
+    alerta.contexto
+      ? `A situação medida foi ${minuscula(semPonto(contextoParaTela(alerta.contexto)))}.`
+      : "",
     alerta.recomendacao ? `A recomendação é ${minuscula(semPonto(alerta.recomendacao))}.` : "",
     origem ? `Você pode acompanhar o alerta no portal: ${origem}/alertas/${alerta.id}` : "",
   ];

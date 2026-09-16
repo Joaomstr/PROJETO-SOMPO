@@ -165,11 +165,6 @@ function Mapa() {
                 <Campo rotulo="Equipamento" valor={eq.nome} />
                 <Campo rotulo="Condutor" valor={eq.condutor} />
                 <Campo
-                  rotulo="Distância da água"
-                  valor={`${est.avaliacao.features.distanciaAguaM} m`}
-                  mono
-                />
-                <Campo
                   rotulo="Chuva 24h"
                   valor={`${est.avaliacao.features.precipitacao24hMm} mm`}
                   mono
