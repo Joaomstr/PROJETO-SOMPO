@@ -281,7 +281,7 @@ function GemeoDigital() {
                   {clima.fonte === "open-meteo" ? (
                     <>
                       <p className="numero text-sm text-foreground">
-                        {clima.chuva24hMm.toFixed(1)} mm · solo {clima.umidadeSoloPct.toFixed(0)}%
+                        {clima.chuva24hMm.toFixed(1)} mm
                       </p>
                       <p className="text-[11px] text-muted-foreground">
                         Open-Meteo — o mesmo clima que entra no score de cada pacote. Onde o solo é

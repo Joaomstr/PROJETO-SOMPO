@@ -215,6 +215,18 @@ export function resumirOperacao(
   const media = estados.length
     ? Number((estados.reduce((a, e) => a + e.avaliacao.score, 0) / estados.length).toFixed(1))
     : 0;
+  // O motivo que mais se repete entre os críticos — lido dos drivers de cada
+  // avaliação, não uma frase fixa: a frase fixa falava de "corpos d'água com
+  // solo saturado" mesmo quando o problema era temperatura do motor.
+  const motivoDosCriticos = (() => {
+    const conta = new Map<string, number>();
+    for (const e of criticos) {
+      const r = e.avaliacao.drivers[0]?.rotulo;
+      if (r) conta.set(r, (conta.get(r) ?? 0) + 1);
+    }
+    const mais = [...conta.entries()].sort((a, b) => b[1] - a[1])[0]?.[0];
+    return mais ? mais.toLowerCase() : "combinação de fatores de risco";
+  })();
 
   return {
     em: new Date().toISOString(),
@@ -230,7 +242,7 @@ export function resumirOperacao(
         ? `Exposição imediata concentrada em ${criticos
             .slice(0, 3)
             .map((e) => nome(e.equipamentoId))
-            .join(", ")}, majoritariamente por proximidade de corpos d'água com solo saturado. `
+            .join(", ")}, principalmente por ${motivoDosCriticos}. `
         : "Nenhuma exposição crítica ativa. ") +
       `${naoReconhecidos.length} alerta(s) aguardando reconhecimento e ${offline.length} dispositivo(s) sem contato. ` +
       `Avaliação produzida por modelo treinado com dados sintéticos — não constitui estimativa atuarial.`,

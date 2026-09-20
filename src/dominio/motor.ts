@@ -19,6 +19,7 @@ import { obterClima } from "./ambiente.functions";
 import { POLITICAS_PADRAO, VERSAO_MODELO } from "./constantes";
 import { avaliar, distanciaPoligono, MECANICAS_NEUTRAS } from "./risco";
 import { gerarAcoesProativas, resumirOperacao, tendenciaDe, type ResumoIA } from "./ia";
+import { umidadesParaTela } from "./alertas-texto";
 import {
   FOLGA_CONSULTA_MS,
   TEMPO_REAL_INICIAL,
@@ -213,6 +214,9 @@ function paraAlerta(l: LinhaAlerta): Alerta {
     l.severidade === "critico" || l.severidade === "alto" || l.severidade === "info"
       ? l.severidade
       : "atencao";
+  // Alertas antigos guardam o nome da umidade da época em que nasceram; todas
+  // as telas leem daqui, então a origem ("clima" ou "placa") entra aqui.
+  const texto = umidadesParaTela(l.titulo, l.contexto);
   const alerta: Alerta = {
     id: l.id,
     equipamentoId: l.equipamento_id,
@@ -221,8 +225,8 @@ function paraAlerta(l: LinhaAlerta): Alerta {
     criadoEm: l.criado_em,
     atualizadoEm: l.atualizado_em,
     severidade: sev,
-    titulo: l.titulo,
-    contexto: l.contexto,
+    titulo: texto.titulo,
+    contexto: texto.contexto,
     recomendacao: l.recomendacao,
     avaliacaoId: "",
     estado: (l.estado as Alerta["estado"]) ?? "novo",
@@ -937,7 +941,6 @@ export class Motor {
           distanciaAguaM: Number(distanciaAguaM.toFixed(0)),
           precipitacao1hMm: amb?.precipitacao1hMm ?? 0,
           precipitacao24hMm: amb?.precipitacao24hMm ?? 0,
-          umidadeSoloPct: amb?.umidadeSoloPct ?? 30,
           declividadePct: 2,
           ventoKmh: amb?.ventoKmh ?? 0,
           picoImpactoG: t.picoImpactoG,

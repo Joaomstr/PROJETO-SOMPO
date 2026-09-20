@@ -216,7 +216,6 @@ const AMBIENTE_CALMO: Features = {
   distanciaAguaM: 999,
   precipitacao1hMm: 0,
   precipitacao24hMm: 0,
-  umidadeSoloPct: 30,
   declividadePct: 2,
   ventoKmh: 5,
   picoImpactoG: 1,
@@ -1701,6 +1700,76 @@ secao("Bloqueio remoto da máquina");
       operacaoDe({ online: true, velocidadeKmh: 0, rpm: 900 }) === "em_funcionamento" &&
       operacaoDe({ online: true, velocidadeKmh: 0 }) === "parada" &&
       operacaoDe({ online: false, velocidadeKmh: 9 }) === "sem_contato",
+  );
+}
+
+/* ------------------------------------------------------------------ */
+/* A umidade do solo saiu do produto: modelo, telas e alertas antigos   */
+/* ------------------------------------------------------------------ */
+secao("Umidade do solo fora do produto");
+{
+  const { umidadesParaTela, contextoParaTela, ROTULO_UMIDADE_AR } =
+    await import("../src/dominio/alertas-texto");
+  const { DEFINICOES, DEFINICOES_MECANICAS, NOMES_FEATURES, calcularDrivers } =
+    await import("../src/dominio/risco");
+  ok(
+    "o modelo nao tem mais a variavel de umidade do solo, e a do ar e a unica umidade",
+    !("umidadeSoloPct" in DEFINICOES) &&
+      !NOMES_FEATURES.some((n: string) => /solo/i.test(n)) &&
+      DEFINICOES_MECANICAS.umidadeArPct.rotulo === ROTULO_UMIDADE_AR,
+  );
+  ok(
+    "nenhum driver ambiental fala de umidade",
+    !calcularDrivers(AMBIENTE_CALMO).some((d) => /umidade/i.test(d.rotulo)),
+  );
+  const antigo = umidadesParaTela(
+    "TR-01 em risco alto · Umidade do solo",
+    "Score 72 (ambiental 72) · Umidade do solo 47.3 % · solo 47.3%",
+  );
+  ok(
+    "alerta antigo cujo driver era a umidade do solo perde o driver e o 'solo N%'",
+    antigo.titulo === "TR-01 em risco alto" && antigo.contexto === "Score 72 (ambiental 72)",
+  );
+  const ambiguo = umidadesParaTela(
+    "TR-01 em risco alto · Umidade do ar",
+    "Score 72 (ambiental 72) · Umidade do ar 47.3 % · solo 47.3%",
+  );
+  ok(
+    "no dia em que as duas se chamaram 'do ar', valor igual ao do solo denuncia a do solo",
+    ambiguo.titulo === "TR-01 em risco alto" && !/midade/.test(ambiguo.contexto),
+  );
+  const estimada = umidadesParaTela(
+    "TR-01 em risco alto · Umidade do solo estimada",
+    "Score 70 (ambiental 70) · Umidade do solo estimada 50 % · solo 50%",
+  );
+  ok("a variante 'estimada' tambem some", estimada.titulo === "TR-01 em risco alto");
+  const daPlaca = umidadesParaTela(
+    "TR-01 em risco alto · Umidade do ar (placa)",
+    "Score 66 (ambiental 20 · mecânico 66) · Umidade do ar (placa) 93 % · solo 31.2%",
+  );
+  ok(
+    "umidade do ar medida pela placa fica 'Umidade do ar', sem marca e sem 'solo N%'",
+    daPlaca.titulo === "TR-01 em risco alto · Umidade do ar" &&
+      daPlaca.contexto === "Score 66 (ambiental 20 · mecânico 66) · Umidade do ar 93 %",
+  );
+  const deNovo = umidadesParaTela(daPlaca.titulo, daPlaca.contexto);
+  ok(
+    "aplicar duas vezes nao muda nada",
+    deNovo.titulo === daPlaca.titulo && deNovo.contexto === daPlaca.contexto,
+  );
+  const outro = umidadesParaTela(
+    "TR-01 em risco crítico · Pressão do óleo",
+    "Score 90 · Pressão do óleo 0.2 bar · solo 30%",
+  );
+  ok(
+    "alerta de outro driver so perde o 'solo N%'",
+    outro.titulo === "TR-01 em risco crítico · Pressão do óleo" &&
+      outro.contexto === "Score 90 · Pressão do óleo 0.2 bar",
+  );
+  ok(
+    "contextoParaTela tira agua e solo",
+    contextoParaTela("Score 80 · Vento 40 km/h · solo 22% · água 999 m") ===
+      "Score 80 · Vento 40 km/h",
   );
 }
 

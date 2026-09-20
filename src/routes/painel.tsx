@@ -2,7 +2,6 @@ import { createFileRoute, Link } from "@tanstack/react-router";
 import { useMemo, useState } from "react";
 import { AlertTriangle, Gauge, Signal, Sparkles, TriangleAlert } from "lucide-react";
 import { useCatalogo, useEscopo, useEstado } from "@/app/estado";
-import { priorizar } from "@/dominio/ia";
 import { Shell, Cabecalho } from "@/componentes/layout";
 import {
   KPI,
@@ -16,7 +15,6 @@ import { SeloRisco, SeloDegradado, SeloOnline } from "@/componentes/selos";
 import { EstadoInicial } from "@/componentes/estado-inicial";
 import { MapaOperacional } from "@/componentes/mapa";
 import { BotaoWhatsAppAlerta } from "@/componentes/whatsapp";
-import { MiniLinha } from "@/componentes/graficos";
 import {
   MapaBrasil,
   ROTULO_METRICA,
@@ -79,7 +77,6 @@ function Painel_() {
   const media = estados.length
     ? Number((estados.reduce((a, e) => a + e.avaliacao.score, 0) / estados.length).toFixed(1))
     : 0;
-  const prioridade = priorizar(estados, equipamentos, alertas);
 
   if (!estado.pronto && estado.carregando) {
     return (
@@ -121,7 +118,7 @@ function Painel_() {
     <Shell>
       <Cabecalho
         titulo="Dashboard operacional"
-        descricao="Visão executiva da frota: ordenação por risco, mapa com corpos d'água e alertas em tempo real."
+        descricao="Visão executiva da frota: mapa, alertas em tempo real e prioridade por risco."
         acoes={
           <>
             <Link to="/mapa" className="selo selo-neutro">
@@ -246,45 +243,48 @@ function Painel_() {
         />
       </div>
 
+      {/*
+        O mapa ocupa a largura toda; embaixo, os alertas mais recentes e a
+        prioridade por risco (top críticos). A antiga "Lista priorizada por
+        risco" saiu: mostrava as mesmas máquinas da tabela de críticos, e o
+        painel repetia a mesma informação em dois formatos.
+      */}
       <div className="grade-12">
-        {/* Coluna esquerda: priorização */}
-        <div className="col-span-12 space-y-4 xl:col-span-4">
-          <PainelComum titulo="Lista priorizada por risco" semCorpo>
-            <div className="max-h-[420px] overflow-y-auto">
-              {prioridade.length === 0 ? (
-                <Vazio
-                  titulo="Nenhum equipamento no escopo"
-                  descricao="Selecione outra unidade ou verifique as permissões do perfil."
-                />
-              ) : (
-                prioridade.slice(0, 12).map((p) => {
-                  const eq = equipamentos.find((x) => x.id === p.equipamentoId)!;
-                  const est = estados.find((x) => x.equipamentoId === p.equipamentoId)!;
-                  return (
-                    <Link
-                      key={p.equipamentoId}
-                      to="/equipamentos/$id"
-                      params={{ id: eq.id }}
-                      className="flex items-center gap-3 border-b border-linha/60 px-3 py-2 transition-colors hover:bg-superficie-alta"
-                    >
-                      <div className="min-w-0 flex-1">
-                        <p className="truncate text-sm font-medium">{eq.nome}</p>
-                        <p className="truncate text-[11px] text-muted-foreground">{p.motivo}</p>
-                      </div>
-                      <div className="w-16 shrink-0">
-                        <MiniLinha
-                          dados={est.historicoScore.slice(-12).map((h) => h.score)}
-                          faixa={est.avaliacao.faixa}
-                        />
-                      </div>
-                      <SeloRisco faixa={est.avaliacao.faixa} score={est.avaliacao.score} />
-                    </Link>
-                  );
-                })
-              )}
-            </div>
+        <div className="col-span-12">
+          <PainelComum
+            titulo="Mapa da frota e camada de risco"
+            semCorpo
+            acoes={
+              <div className="flex items-center gap-2">
+                {selecionado && (
+                  <Link
+                    to="/equipamentos/$id"
+                    params={{ id: selecionado }}
+                    className="selo selo-neutro"
+                  >
+                    Abrir selecionado
+                  </Link>
+                )}
+                <Link to="/mapa" className="selo selo-neutro">
+                  Expandir
+                </Link>
+              </div>
+            }
+          >
+            <MapaOperacional
+              fazendas={fazendas}
+              equipamentos={equipamentos}
+              estados={estados}
+              selecionado={selecionado}
+              aoSelecionar={setSelecionado}
+              altura={480}
+              tileUrl={estado.configMapa.tileUrl}
+              atribuicao={estado.configMapa.atribuicao}
+            />
           </PainelComum>
+        </div>
 
+        <div className="col-span-12 xl:col-span-4">
           <PainelComum titulo="Alertas mais recentes" semCorpo>
             <div className="max-h-72 overflow-y-auto">
               {alertas.length === 0 ? (
@@ -344,40 +344,7 @@ function Painel_() {
           </PainelComum>
         </div>
 
-        {/* Área central: mapa */}
-        <div className="col-span-12 space-y-4 xl:col-span-8">
-          <PainelComum
-            titulo="Mapa da frota com corpos d'água e camada de risco"
-            semCorpo
-            acoes={
-              <div className="flex items-center gap-2">
-                {selecionado && (
-                  <Link
-                    to="/equipamentos/$id"
-                    params={{ id: selecionado }}
-                    className="selo selo-neutro"
-                  >
-                    Abrir selecionado
-                  </Link>
-                )}
-                <Link to="/mapa" className="selo selo-neutro">
-                  Expandir
-                </Link>
-              </div>
-            }
-          >
-            <MapaOperacional
-              fazendas={fazendas}
-              equipamentos={equipamentos}
-              estados={estados}
-              selecionado={selecionado}
-              aoSelecionar={setSelecionado}
-              altura={420}
-              tileUrl={estado.configMapa.tileUrl}
-              atribuicao={estado.configMapa.atribuicao}
-            />
-          </PainelComum>
-
+        <div className="col-span-12 xl:col-span-8">
           <PainelComum titulo="Top equipamentos críticos" semCorpo>
             {criticos.length === 0 ? (
               <Vazio
@@ -392,7 +359,6 @@ function Painel_() {
                       <th>Equipamento</th>
                       <th>Condutor</th>
                       <th>Driver dominante</th>
-                      <th>Solo</th>
                       <th>Recomendação</th>
                       <th>Estado</th>
                       <th>Score</th>
@@ -414,7 +380,6 @@ function Painel_() {
                           </td>
                           <td className="text-muted-foreground">{eq.condutor}</td>
                           <td>{e.avaliacao.drivers[0]!.rotulo}</td>
-                          <td className="numero">{e.avaliacao.features.umidadeSoloPct}%</td>
                           <td
                             className="max-w-[240px] truncate"
                             title={e.avaliacao.recomendacao.acao}
@@ -435,7 +400,9 @@ function Painel_() {
               </div>
             )}
           </PainelComum>
+        </div>
 
+        <div className="col-span-12">
           <PainelComum
             titulo="Resumo operacional do dia"
             acoes={
