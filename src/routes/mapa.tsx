@@ -170,7 +170,7 @@ function Mapa() {
                   mono
                 />
                 <Campo
-                  rotulo="Umidade do solo (clima)"
+                  rotulo="Umidade do solo estimada"
                   valor={`${est.avaliacao.features.umidadeSoloPct}%`}
                   mono
                 />
