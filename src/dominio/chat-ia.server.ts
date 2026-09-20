@@ -18,6 +18,7 @@ import type { supabaseAdmin as Admin } from "@/integrations/supabase/client.serv
 import type { EscopoServidor } from "./escopo.server";
 import { reduzirComandos, ROTULO_SITUACAO, situacaoDe } from "./bloqueio";
 import { lerLogBloqueio } from "./bloqueio.server";
+import { contextoParaTela, umidadesParaTela } from "./alertas-texto";
 
 type Cliente = typeof Admin;
 
@@ -263,10 +264,12 @@ export async function montarContextoDoUsuario(
       `"aberto" = novo, reconhecido ou em tratativa):`,
   );
   for (const a of lista) {
+    // O mesmo texto que as telas mostram: umidade com a origem, sem "água N m".
+    const t = umidadesParaTela(a.titulo, contextoParaTela(a.contexto ?? ""));
     linhas.push(
       `- ${dataHoraBR(a.criado_em)} · ${a.severidade.toUpperCase()} · ${a.estado}${a.classificacao ? "/" + a.classificacao : ""} · ` +
-        `${nomeEq.get(a.equipamento_id) ?? "máquina"} (${nomeFazenda.get(a.fazenda_id) ?? "unidade"}) · ${a.titulo}` +
-        (a.contexto ? ` · ${a.contexto.slice(0, 160)}` : "") +
+        `${nomeEq.get(a.equipamento_id) ?? "máquina"} (${nomeFazenda.get(a.fazenda_id) ?? "unidade"}) · ${t.titulo}` +
+        (t.contexto ? ` · ${t.contexto.slice(0, 160)}` : "") +
         (a.recomendacao ? ` · recomendação: ${a.recomendacao.slice(0, 140)}` : ""),
     );
   }

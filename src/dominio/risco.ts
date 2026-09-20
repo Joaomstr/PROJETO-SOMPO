@@ -66,8 +66,11 @@ export const DEFINICOES: Record<NomeFeature, Def> = {
     explicaAlto: "Chuva intensa em curso reduz aderência e visibilidade.",
     explicaBaixo: "Sem chuva significativa na última hora.",
   },
+  // Vem do modelo de clima (Open-Meteo, solo de 0 a 1 cm na sede da unidade),
+  // não da placa — o rótulo diz a origem para não se confundir com a umidade
+  // do ar que o DHT22 mede. Os dois nomes moram também em alertas-texto.ts.
   umidadeSoloPct: {
-    rotulo: "Umidade do ar",
+    rotulo: "Umidade do solo (clima)",
     unidade: "%",
     peso: 14,
     norm: (v) => clamp((v - 25) / 45, 0, 1),
@@ -198,7 +201,7 @@ export const DEFINICOES_MECANICAS: Record<NomeFeatureMecanica, Def> = {
     explicaBaixo: "Temperatura ambiente sem impacto relevante.",
   },
   umidadeArPct: {
-    rotulo: "Umidade do ar",
+    rotulo: "Umidade do ar (placa)",
     unidade: "%",
     peso: 20,
     norm: (v) => clamp((v - 78) / 22, 0, 1),

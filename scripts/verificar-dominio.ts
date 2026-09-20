@@ -1704,6 +1704,62 @@ secao("Bloqueio remoto da máquina");
   );
 }
 
+/* ------------------------------------------------------------------ */
+/* As duas umidades: solo (clima) e ar (placa), tambem nos alertas antigos */
+/* ------------------------------------------------------------------ */
+secao("Rótulos de umidade nos alertas");
+{
+  const { umidadesParaTela, ROTULO_UMIDADE_SOLO, ROTULO_UMIDADE_AR } =
+    await import("../src/dominio/alertas-texto");
+  const { DEFINICOES, DEFINICOES_MECANICAS } = await import("../src/dominio/risco");
+  ok(
+    "os dois rotulos do modelo sao diferentes e sao os mesmos do texto dos alertas",
+    DEFINICOES.umidadeSoloPct.rotulo === ROTULO_UMIDADE_SOLO &&
+      DEFINICOES_MECANICAS.umidadeArPct.rotulo === ROTULO_UMIDADE_AR &&
+      String(ROTULO_UMIDADE_SOLO) !== String(ROTULO_UMIDADE_AR),
+  );
+  const antigo = umidadesParaTela(
+    "TR-01 em risco alto · Umidade do solo",
+    "Score 72 (ambiental 72) · Umidade do solo 47.3 % · solo 47.3%",
+  );
+  ok(
+    "alerta antigo de umidade do solo ganha a origem (clima)",
+    antigo.titulo.endsWith(ROTULO_UMIDADE_SOLO) &&
+      antigo.contexto.includes(ROTULO_UMIDADE_SOLO + " 47.3 %"),
+  );
+  const ambiguo = umidadesParaTela(
+    "TR-01 em risco alto · Umidade do ar",
+    "Score 72 (ambiental 72) · Umidade do ar 47.3 % · solo 47.3%",
+  );
+  ok(
+    "alerta do dia em que as duas se chamaram 'do ar': valor igual ao do solo e o do solo",
+    ambiguo.titulo.endsWith(ROTULO_UMIDADE_SOLO) && !ambiguo.titulo.includes("placa"),
+  );
+  const daPlaca = umidadesParaTela(
+    "TR-01 em risco alto · Umidade do ar",
+    "Score 66 (ambiental 20 · mecânico 66) · Umidade do ar 93 % · solo 31.2%",
+  );
+  ok(
+    "umidade do ar medida pela placa ganha a origem (placa)",
+    daPlaca.titulo.endsWith(ROTULO_UMIDADE_AR) &&
+      daPlaca.contexto.includes(ROTULO_UMIDADE_AR + " 93 %"),
+  );
+  const deNovo = umidadesParaTela(daPlaca.titulo, daPlaca.contexto);
+  ok(
+    "aplicar duas vezes nao duplica a origem",
+    deNovo.titulo === daPlaca.titulo && deNovo.contexto === daPlaca.contexto,
+  );
+  const outro = umidadesParaTela(
+    "TR-01 em risco crítico · Pressão do óleo",
+    "Score 90 · Pressão do óleo 0.2 bar · solo 30%",
+  );
+  ok(
+    "alerta que nao fala de umidade fica como esta",
+    outro.titulo === "TR-01 em risco crítico · Pressão do óleo" &&
+      outro.contexto.endsWith("solo 30%"),
+  );
+}
+
 console.log(
   falhas === 0
     ? `\n✓ Núcleo de domínio verificado — todos os casos passaram.\n`
