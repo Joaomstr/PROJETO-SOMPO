@@ -83,8 +83,8 @@ function Documentacao() {
         >
           <ul className="space-y-1.5 text-sm text-muted-foreground">
             <li>
-              • <strong className="text-foreground">Open-Meteo</strong> — clima, precipitação, vento
-              e umidade do solo por célula geográfica.
+              • <strong className="text-foreground">Open-Meteo</strong> — clima, precipitação e
+              vento por célula geográfica.
             </li>
             <li>
               • <strong className="text-foreground">Nominatim</strong> — geocodificação reversa

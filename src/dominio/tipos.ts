@@ -156,7 +156,6 @@ export interface Features {
   distanciaAguaM: number;
   precipitacao1hMm: number;
   precipitacao24hMm: number;
-  umidadeSoloPct: number;
   declividadePct: number;
   ventoKmh: number;
   picoImpactoG: number;

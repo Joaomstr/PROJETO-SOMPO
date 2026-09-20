@@ -488,7 +488,6 @@ export const Route = createFileRoute("/api/public/telemetria")({
             distanciaAguaM: Number(distanciaAguaM.toFixed(0)),
             precipitacao1hMm: amb?.precipitacao1hMm ?? 0,
             precipitacao24hMm: amb?.precipitacao24hMm ?? 0,
-            umidadeSoloPct: amb?.umidadeSoloPct ?? 30,
             // Sem fonte topográfica real integrada neste MVP: valor neutro documentado,
             // nunca inferido — evita transformar ausência de dado em falso agravante.
             // A inclinação medida pelo MPU6050 entra pelo bloco embarcado, não aqui.
@@ -776,7 +775,7 @@ export const Route = createFileRoute("/api/public/telemetria")({
                 contexto:
                   `Score ${avaliacao.score} (ambiental ${avaliacao.scoreAmbiental ?? avaliacao.score}` +
                   `${avaliacao.scoreMecanico !== undefined ? ` · mecânico ${avaliacao.scoreMecanico}` : ""}) · ` +
-                  `${principal.rotulo} ${principal.valor} ${principal.unidade} · solo ${features.umidadeSoloPct}%`,
+                  `${principal.rotulo} ${principal.valor} ${principal.unidade}`,
                 recomendacao: avaliacao.recomendacao.acao,
                 estado: "novo",
                 origem: origemPacote,

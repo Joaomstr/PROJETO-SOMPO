@@ -169,11 +169,6 @@ function Mapa() {
                   valor={`${est.avaliacao.features.precipitacao24hMm} mm`}
                   mono
                 />
-                <Campo
-                  rotulo="Umidade do solo estimada"
-                  valor={`${est.avaliacao.features.umidadeSoloPct}%`}
-                  mono
-                />
                 <Campo rotulo="Velocidade" valor={`${est.telemetria.velocidadeKmh} km/h`} mono />
                 <Campo
                   rotulo="Satélites / HDOP"

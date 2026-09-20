@@ -941,7 +941,6 @@ export class Motor {
           distanciaAguaM: Number(distanciaAguaM.toFixed(0)),
           precipitacao1hMm: amb?.precipitacao1hMm ?? 0,
           precipitacao24hMm: amb?.precipitacao24hMm ?? 0,
-          umidadeSoloPct: amb?.umidadeSoloPct ?? 30,
           declividadePct: 2,
           ventoKmh: amb?.ventoKmh ?? 0,
           picoImpactoG: t.picoImpactoG,

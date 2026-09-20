@@ -66,18 +66,10 @@ export const DEFINICOES: Record<NomeFeature, Def> = {
     explicaAlto: "Chuva intensa em curso reduz aderência e visibilidade.",
     explicaBaixo: "Sem chuva significativa na última hora.",
   },
-  // ESTIMADA, não medida: é o teor de água do solo (0 a 1 cm) que o modelo de
-  // clima da Open-Meteo calcula para a sede da unidade. A placa não tem sonda
-  // de solo — o rótulo diz "estimada" para não se confundir com a umidade do
-  // ar, que o DHT22 mede. Os dois nomes moram também em alertas-texto.ts.
-  umidadeSoloPct: {
-    rotulo: "Umidade do solo estimada",
-    unidade: "%",
-    peso: 14,
-    norm: (v) => clamp((v - 25) / 45, 0, 1),
-    explicaAlto: "Solo saturado eleva chance de atolamento e tombamento lateral.",
-    explicaBaixo: "Solo com capacidade de suporte adequada.",
-  },
+  // A UMIDADE DO SOLO SAIU DO MODELO (20/09/2026). A plataforma não a mede — a
+  // placa não tem sonda de solo — e o número vinha de uma estimativa do modelo
+  // de clima. Variável que ninguém mede não explica score para ninguém. O chão
+  // molhado continua no modelo pelo que É medido/observado: a chuva acumulada.
   declividadePct: {
     rotulo: "Declividade do talhão",
     unidade: "%",
@@ -232,13 +224,26 @@ function clamp(v: number, a: number, b: number) {
   return Math.min(b, Math.max(a, v));
 }
 
-/** Interação: água próxima + solo saturado é pior que a soma das partes. */
+/**
+ * Interação: água próxima ou declive, COM o chão molhado de chuva, é pior que a
+ * soma das partes. O "molhado" é a chuva acumulada em 24 h — o que o modelo
+ * tem de observado sobre o estado do chão.
+ */
 function interacao(f: Features) {
   const agua = DEFINICOES.distanciaAguaM.norm(f.distanciaAguaM);
-  const solo = DEFINICOES.umidadeSoloPct.norm(f.umidadeSoloPct);
+  const molhado = DEFINICOES.precipitacao24hMm.norm(f.precipitacao24hMm);
   const decl = DEFINICOES.declividadePct.norm(f.declividadePct);
-  return 18 * agua * solo + 10 * decl * solo;
+  return 18 * agua * molhado + 10 * decl * molhado;
 }
+
+/**
+ * Denominador do score ambiental. É a escala HISTÓRICA do modelo (soma dos
+ * pesos de quando ele foi calibrado, 114, mais os 28 pontos de interação),
+ * fixada de propósito: tirar uma variável não pode reescalar as outras. Com a
+ * umidade do solo fora, cada máquina perde só a parcela que aquela variável
+ * somava — o resto do score fica exatamente onde estava.
+ */
+const ESCALA_AMBIENTAL = 142;
 
 export function faixaDe(score: number, p: Politicas): FaixaRisco {
   if (score >= p.limiarCritico) return "critico";
@@ -286,8 +291,7 @@ export function calcularScore(f: Features): number {
     0,
   );
   const total = base + interacao(f);
-  const max = NOMES_FEATURES.reduce((a, n) => a + DEFINICOES[n].peso, 0) + 28;
-  return Number(clamp((total / max) * 128, 0, 100).toFixed(1));
+  return Number(clamp((total / ESCALA_AMBIENTAL) * 128, 0, 100).toFixed(1));
 }
 
 /**
@@ -436,7 +440,7 @@ export function gerarRecomendacao(
     return recomendacaoMecanica(mecanicas, faixa, principal, nomeEquip);
   }
   const perto = f.distanciaAguaM < 80;
-  const encharcado = f.umidadeSoloPct > 55 || f.precipitacao24hMm > 25;
+  const encharcado = f.precipitacao24hMm > 25;
 
   if (faixa === "critico") {
     return {
