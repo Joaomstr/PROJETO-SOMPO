@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
-import { Loader2 } from "lucide-react";
+import { Loader2, Maximize2, Minimize2 } from "lucide-react";
 import { montarGemeo, type CenaGemeo } from "@/simulador/gemeo/cena";
 import type { ModoCamera } from "@/simulador/gemeo/camera-gemeo";
 import type { MaquinaRemota } from "@/simulador/gemeo/frota";
@@ -51,10 +51,12 @@ export function TelaGemeo({
   aoClicarMaquina,
   children,
 }: PropsTelaGemeo) {
+  const raiz = useRef<HTMLDivElement>(null);
   const hospedeiro = useRef<HTMLDivElement>(null);
   const cena = useRef<CenaGemeo | null>(null);
   const [pronto, setPronto] = useState(false);
   const [erro, setErro] = useState<string | null>(null);
+  const [cheia, setCheia] = useState(false);
 
   // A frota corrente num ref: a cena pode ficar pronta depois do primeiro
   // pacote, e nesse caso ela precisa nascer já com a frota certa.
@@ -147,6 +149,14 @@ export function TelaGemeo({
     [],
   );
 
+  // Tela cheia: quem manda no ícone é o documento, não o clique — Esc e F11
+  // saem sem avisar o React, e um booleano local ficaria mentindo.
+  useEffect(() => {
+    const sincronizar = () => setCheia(document.fullscreenElement === raiz.current);
+    document.addEventListener("fullscreenchange", sincronizar);
+    return () => document.removeEventListener("fullscreenchange", sincronizar);
+  }, []);
+
   useEffect(() => {
     cena.current?.sincronizar(maquinas);
   }, [maquinas]);
@@ -167,8 +177,17 @@ export function TelaGemeo({
     cena.current?.definirModoCamera(modoCamera);
   }, [modoCamera]);
 
+  // A cena inteira vai para a tela cheia, não só o canvas: as sobreposições
+  // (rota, dicas de câmera) são filhas desta div e precisam ir junto. O
+  // ResizeObserver da cena reenquadra sozinho — ver `cena.ts`.
+  const alternarTelaCheia = () => {
+    const p = cheia ? document.exitFullscreen() : raiz.current?.requestFullscreen();
+    // Negada (iframe sem permissão, navegador antigo): o ícone já está certo.
+    void p?.catch(() => {});
+  };
+
   return (
-    <div className="relative h-full w-full">
+    <div ref={raiz} className="relative h-full w-full bg-superficie">
       <div ref={hospedeiro} className="absolute inset-0 overflow-hidden" />
       {!pronto && !erro && (
         <div className="absolute inset-0 flex flex-col items-center justify-center gap-2 bg-superficie text-sm text-muted-foreground">
@@ -181,6 +200,21 @@ export function TelaGemeo({
           <p className="text-sm font-medium text-risco-critico">Cena 3D indisponível</p>
           <p className="max-w-md text-xs text-muted-foreground">{erro}</p>
         </div>
+      )}
+      {pronto && (
+        <button
+          type="button"
+          onClick={alternarTelaCheia}
+          title={cheia ? "Sair da tela cheia (Esc)" : "Ver o campo em tela cheia"}
+          aria-label={cheia ? "Sair da tela cheia" : "Ver o campo em tela cheia"}
+          className="absolute right-3 top-3 inline-flex size-7 items-center justify-center rounded-md border border-linha bg-painel/85 text-muted-foreground transition-colors hover:bg-accent hover:text-foreground"
+        >
+          {cheia ? (
+            <Minimize2 className="size-3.5" aria-hidden />
+          ) : (
+            <Maximize2 className="size-3.5" aria-hidden />
+          )}
+        </button>
       )}
       {pronto && children}
     </div>
