@@ -1,0 +1,242 @@
+[
+  {
+    "equipamentoId": "TRT-01",
+    "dataHora": "2026-11-29T14:00:00-03:00",
+    "temperaturaMotorC": 86.4,
+    "dispositivoId": "SAM-001-0101",
+    "modelo": "John Deere 6110J",
+    "fazenda": "Fazenda Santa Helena - Rio Verde/GO"
+  },
+  {
+    "equipamentoId": "TRT-01",
+    "dataHora": "2026-11-29T14:30:00-03:00",
+    "temperaturaMotorC": 88.1,
+    "dispositivoId": "SAM-001-0101",
+    "modelo": "John Deere 6110J",
+    "fazenda": "Fazenda Santa Helena - Rio Verde/GO"
+  },
+  {
+    "equipamentoId": "TRT-01",
+    "dataHora": "2026-11-29T15:00:00-03:00",
+    "temperaturaMotorC": 87.5,
+    "dispositivoId": "SAM-001-0101",
+    "modelo": "John Deere 6110J",
+    "fazenda": "Fazenda Santa Helena - Rio Verde/GO"
+  },
+  {
+    "equipamentoId": "TRT-01",
+    "dataHora": "2026-11-29T15:30:00-03:00",
+    "temperaturaMotorC": 89.2,
+    "dispositivoId": "SAM-001-0101",
+    "modelo": "John Deere 6110J",
+    "fazenda": "Fazenda Santa Helena - Rio Verde/GO"
+  },
+  {
+    "equipamentoId": "TRT-01",
+    "dataHora": "2026-11-29T16:00:00-03:00",
+    "temperaturaMotorC": 87.8,
+    "dispositivoId": "SAM-001-0101",
+    "modelo": "John Deere 6110J",
+    "fazenda": "Fazenda Santa Helena - Rio Verde/GO"
+  },
+  {
+    "equipamentoId": "TRT-02",
+    "dataHora": "2026-11-29T14:00:00-03:00",
+    "temperaturaMotorC": 94.8,
+    "dispositivoId": "SAM-001-0102",
+    "modelo": "Massey Ferguson 7719",
+    "fazenda": "Fazenda Santa Helena - Rio Verde/GO"
+  },
+  {
+    "equipamentoId": "TRT-02",
+    "dataHora": "2026-11-29T14:30:00-03:00",
+    "temperaturaMotorC": 97.2,
+    "dispositivoId": "SAM-001-0102",
+    "modelo": "Massey Ferguson 7719",
+    "fazenda": "Fazenda Santa Helena - Rio Verde/GO"
+  },
+  {
+    "equipamentoId": "TRT-02",
+    "dataHora": "2026-11-29T15:00:00-03:00",
+    "temperaturaMotorC": 99.1,
+    "dispositivoId": "SAM-001-0102",
+    "modelo": "Massey Ferguson 7719",
+    "fazenda": "Fazenda Santa Helena - Rio Verde/GO"
+  },
+  {
+    "equipamentoId": "TRT-02",
+    "dataHora": "2026-11-29T15:30:00-03:00",
+    "temperaturaMotorC": 98.4,
+    "dispositivoId": "SAM-001-0102",
+    "modelo": "Massey Ferguson 7719",
+    "fazenda": "Fazenda Santa Helena - Rio Verde/GO"
+  },
+  {
+    "equipamentoId": "TRT-02",
+    "dataHora": "2026-11-29T16:00:00-03:00",
+    "temperaturaMotorC": 100.6,
+    "dispositivoId": "SAM-001-0102",
+    "modelo": "Massey Ferguson 7719",
+    "fazenda": "Fazenda Santa Helena - Rio Verde/GO"
+  },
+  {
+    "equipamentoId": "TRT-03",
+    "dataHora": "2026-11-29T14:00:00-03:00",
+    "temperaturaMotorC": 103.5,
+    "dispositivoId": "SAM-001-0203",
+    "modelo": "Valtra BH 194",
+    "fazenda": "Fazenda Boa Esperança - Sorriso/MT"
+  },
+  {
+    "equipamentoId": "TRT-03",
+    "dataHora": "2026-11-29T14:30:00-03:00",
+    "temperaturaMotorC": 106.9,
+    "dispositivoId": "SAM-001-0203",
+    "modelo": "Valtra BH 194",
+    "fazenda": "Fazenda Boa Esperança - Sorriso/MT"
+  },
+  {
+    "equipamentoId": "TRT-03",
+    "dataHora": "2026-11-29T15:00:00-03:00",
+    "temperaturaMotorC": 108.2,
+    "dispositivoId": "SAM-001-0203",
+    "modelo": "Valtra BH 194",
+    "fazenda": "Fazenda Boa Esperança - Sorriso/MT"
+  },
+  {
+    "equipamentoId": "TRT-03",
+    "dataHora": "2026-11-29T15:30:00-03:00",
+    "temperaturaMotorC": 110.7,
+    "dispositivoId": "SAM-001-0203",
+    "modelo": "Valtra BH 194",
+    "fazenda": "Fazenda Boa Esperança - Sorriso/MT"
+  },
+  {
+    "equipamentoId": "TRT-03",
+    "dataHora": "2026-11-29T16:00:00-03:00",
+    "temperaturaMotorC": 112.1,
+    "dispositivoId": "SAM-001-0203",
+    "modelo": "Valtra BH 194",
+    "fazenda": "Fazenda Boa Esperança - Sorriso/MT"
+  },
+  {
+    "equipamentoId": "TRT-04",
+    "dataHora": "2026-11-29T14:00:00-03:00",
+    "temperaturaMotorC": 83.9,
+    "dispositivoId": "SAM-001-0204",
+    "modelo": "New Holland T7.245",
+    "fazenda": "Fazenda Boa Esperança - Sorriso/MT"
+  },
+  {
+    "equipamentoId": "TRT-04",
+    "dataHora": "2026-11-29T14:30:00-03:00",
+    "temperaturaMotorC": 85.4,
+    "dispositivoId": "SAM-001-0204",
+    "modelo": "New Holland T7.245",
+    "fazenda": "Fazenda Boa Esperança - Sorriso/MT"
+  },
+  {
+    "equipamentoId": "TRT-04",
+    "dataHora": "2026-11-29T15:00:00-03:00",
+    "temperaturaMotorC": 86.0,
+    "dispositivoId": "SAM-001-0204",
+    "modelo": "New Holland T7.245",
+    "fazenda": "Fazenda Boa Esperança - Sorriso/MT"
+  },
+  {
+    "equipamentoId": "TRT-04",
+    "dataHora": "2026-11-29T15:30:00-03:00",
+    "temperaturaMotorC": 84.7,
+    "dispositivoId": "SAM-001-0204",
+    "modelo": "New Holland T7.245",
+    "fazenda": "Fazenda Boa Esperança - Sorriso/MT"
+  },
+  {
+    "equipamentoId": "TRT-04",
+    "dataHora": "2026-11-29T16:00:00-03:00",
+    "temperaturaMotorC": 85.5,
+    "dispositivoId": "SAM-001-0204",
+    "modelo": "New Holland T7.245",
+    "fazenda": "Fazenda Boa Esperança - Sorriso/MT"
+  },
+  {
+    "equipamentoId": "TRT-05",
+    "dataHora": "2026-11-29T14:00:00-03:00",
+    "temperaturaMotorC": 101.8,
+    "dispositivoId": "SAM-001-0305",
+    "modelo": "Case IH Puma 215",
+    "fazenda": "Fazenda São José - Cascavel/PR"
+  },
+  {
+    "equipamentoId": "TRT-05",
+    "dataHora": "2026-11-29T14:30:00-03:00",
+    "temperaturaMotorC": 104.6,
+    "dispositivoId": "SAM-001-0305",
+    "modelo": "Case IH Puma 215",
+    "fazenda": "Fazenda São José - Cascavel/PR"
+  },
+  {
+    "equipamentoId": "TRT-05",
+    "dataHora": "2026-11-29T15:00:00-03:00",
+    "temperaturaMotorC": 107.3,
+    "dispositivoId": "SAM-001-0305",
+    "modelo": "Case IH Puma 215",
+    "fazenda": "Fazenda São José - Cascavel/PR"
+  },
+  {
+    "equipamentoId": "TRT-05",
+    "dataHora": "2026-11-29T15:30:00-03:00",
+    "temperaturaMotorC": 109.9,
+    "dispositivoId": "SAM-001-0305",
+    "modelo": "Case IH Puma 215",
+    "fazenda": "Fazenda São José - Cascavel/PR"
+  },
+  {
+    "equipamentoId": "TRT-05",
+    "dataHora": "2026-11-29T16:00:00-03:00",
+    "temperaturaMotorC": 111.4,
+    "dispositivoId": "SAM-001-0305",
+    "modelo": "Case IH Puma 215",
+    "fazenda": "Fazenda São José - Cascavel/PR"
+  },
+  {
+    "equipamentoId": "TRT-06",
+    "dataHora": "2026-11-29T14:00:00-03:00",
+    "temperaturaMotorC": 92.7,
+    "dispositivoId": "SAM-001-0306",
+    "modelo": "John Deere 7230J",
+    "fazenda": "Fazenda São José - Cascavel/PR"
+  },
+  {
+    "equipamentoId": "TRT-06",
+    "dataHora": "2026-11-29T14:30:00-03:00",
+    "temperaturaMotorC": 95.4,
+    "dispositivoId": "SAM-001-0306",
+    "modelo": "John Deere 7230J",
+    "fazenda": "Fazenda São José - Cascavel/PR"
+  },
+  {
+    "equipamentoId": "TRT-06",
+    "dataHora": "2026-11-29T15:00:00-03:00",
+    "temperaturaMotorC": 96.8,
+    "dispositivoId": "SAM-001-0306",
+    "modelo": "John Deere 7230J",
+    "fazenda": "Fazenda São José - Cascavel/PR"
+  },
+  {
+    "equipamentoId": "TRT-06",
+    "dataHora": "2026-11-29T15:30:00-03:00",
+    "temperaturaMotorC": 97.5,
+    "dispositivoId": "SAM-001-0306",
+    "modelo": "John Deere 7230J",
+    "fazenda": "Fazenda São José - Cascavel/PR"
+  },
+  {
+    "equipamentoId": "TRT-06",
+    "dataHora": "2026-11-29T16:00:00-03:00",
+    "temperaturaMotorC": 96.1,
+    "dispositivoId": "SAM-001-0306",
+    "modelo": "John Deere 7230J",
+    "fazenda": "Fazenda São José - Cascavel/PR"
+  }
+]

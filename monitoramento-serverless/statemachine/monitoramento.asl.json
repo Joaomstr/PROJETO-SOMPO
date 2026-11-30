@@ -1,0 +1,134 @@
+{
+  "Comment": "Sompo Safe - monitoramento serverless da temperatura do motor dos tratores (FIAP)",
+  "StartAt": "LerMedicoes",
+  "States": {
+    "LerMedicoes": {
+      "Type": "Task",
+      "Comment": "Lambda 1: le as medicoes do DynamoDB e agrupa por equipamento",
+      "Resource": "arn:aws:states:::lambda:invoke",
+      "Parameters": {
+        "FunctionName": "${LerMedicoesArn}",
+        "Payload.$": "$"
+      },
+      "OutputPath": "$.Payload",
+      "Retry": [
+        {
+          "ErrorEquals": [
+            "Lambda.ServiceException",
+            "Lambda.AWSLambdaException",
+            "Lambda.SdkClientException",
+            "Lambda.TooManyRequestsException"
+          ],
+          "IntervalSeconds": 1,
+          "MaxAttempts": 3,
+          "BackoffRate": 2
+        }
+      ],
+      "Next": "ProcessarCadaEquipamento"
+    },
+    "ProcessarCadaEquipamento": {
+      "Type": "Map",
+      "Comment": "Map state: uma iteracao por equipamento",
+      "ItemsPath": "$.equipamentos",
+      "MaxConcurrency": 10,
+      "ItemProcessor": {
+        "ProcessorConfig": {
+          "Mode": "INLINE"
+        },
+        "StartAt": "AvaliarRisco",
+        "States": {
+          "AvaliarRisco": {
+            "Type": "Task",
+            "Comment": "Lambda 2: media da temperatura e classificacao baixo/medio/alto",
+            "Resource": "arn:aws:states:::lambda:invoke",
+            "Parameters": {
+              "FunctionName": "${AvaliarRiscoArn}",
+              "Payload.$": "$"
+            },
+            "OutputPath": "$.Payload",
+            "Retry": [
+              {
+                "ErrorEquals": [
+                  "Lambda.ServiceException",
+                  "Lambda.AWSLambdaException",
+                  "Lambda.SdkClientException",
+                  "Lambda.TooManyRequestsException"
+                ],
+                "IntervalSeconds": 1,
+                "MaxAttempts": 3,
+                "BackoffRate": 2
+              }
+            ],
+            "Next": "VerificarRisco"
+          },
+          "VerificarRisco": {
+            "Type": "Choice",
+            "Comment": "Choice state: so o risco alto aciona o SNS",
+            "Choices": [
+              {
+                "Variable": "$.risco",
+                "StringEquals": "alto",
+                "Next": "NotificarRiscoAlto"
+              },
+              {
+                "Variable": "$.risco",
+                "StringEquals": "medio",
+                "Next": "RiscoMedio"
+              }
+            ],
+            "Default": "RiscoBaixo"
+          },
+          "NotificarRiscoAlto": {
+            "Type": "Task",
+            "Comment": "Publica o alerta no topico SNS, que envia o e-mail",
+            "Resource": "arn:aws:states:::sns:publish",
+            "Parameters": {
+              "TopicArn": "${TopicoAlertasArn}",
+              "Subject.$": "$.assunto",
+              "Message.$": "$.mensagem"
+            },
+            "ResultSelector": {
+              "enviada": true,
+              "messageId.$": "$.MessageId"
+            },
+            "ResultPath": "$.notificacao",
+            "End": true
+          },
+          "RiscoMedio": {
+            "Type": "Pass",
+            "Comment": "Risco medio: registra e segue sem e-mail",
+            "Result": {
+              "enviada": false,
+              "motivo": "risco medio: acompanhar"
+            },
+            "ResultPath": "$.notificacao",
+            "End": true
+          },
+          "RiscoBaixo": {
+            "Type": "Pass",
+            "Comment": "Risco baixo: nada a fazer",
+            "Result": {
+              "enviada": false,
+              "motivo": "risco baixo"
+            },
+            "ResultPath": "$.notificacao",
+            "End": true
+          }
+        }
+      },
+      "ResultPath": "$.resultados",
+      "Next": "ConsolidarResultado"
+    },
+    "ConsolidarResultado": {
+      "Type": "Pass",
+      "Comment": "Resumo da execucao",
+      "Parameters": {
+        "tabela.$": "$.tabela",
+        "totalMedicoes.$": "$.totalMedicoes",
+        "totalEquipamentos.$": "$.totalEquipamentos",
+        "resultados.$": "$.resultados"
+      },
+      "End": true
+    }
+  }
+}

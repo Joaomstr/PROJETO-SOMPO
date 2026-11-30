@@ -1,0 +1,7 @@
+edit/node_modules/
+edit/out/
+review/*.mp4
+review/*.log
+*.mp4
+edit/public/
+review/teste-*.png

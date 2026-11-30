@@ -1,0 +1,445 @@
+{
+ "observacao": "Capturas reais do Chrome do João Paulo (AWS Academy Learner Lab, conta 683505393546, us-east-1) em 29/11/2026. Coordenadas no quadro da própria captura (1568x744 no console, 1568x698 no Gmail). 'clique' = ponto onde o clique foi feito de verdade; 'zoom' = região usada para aproximar na edição; recortes *z* foram capturados na resolução do monitor.",
+ "capturas": [
+  {
+   "arquivo": "c01-cloudshell-deploy.png",
+   "hora": "20:36",
+   "cena": "14",
+   "descricao": "Saída do scripts/deploy.sh no CloudShell",
+   "recorte_de": [
+    0,
+    80,
+    784,
+    340
+   ]
+  },
+  {
+   "arquivo": "c02-learnerlab.jpg",
+   "hora": "20:37",
+   "cena": "4",
+   "descricao": "Learner Lab com AWS verde e sessão 3h50",
+   "zoom": [
+    0,
+    0,
+    784,
+    372
+   ]
+  },
+  {
+   "arquivo": "c02z-learnerlab-aws-verde.png",
+   "hora": "20:37",
+   "cena": "4",
+   "descricao": "Recorte nítido do canto com 'AWS ●'",
+   "recorte_de": [
+    0,
+    0,
+    784,
+    372
+   ]
+  },
+  {
+   "arquivo": "c03-sns-topico-sem-assinatura.jpg",
+   "hora": "20:38",
+   "cena": "5",
+   "descricao": "Tópico sompo-safe-alertas sem assinaturas",
+   "clique": [
+    1460,
+    412
+   ],
+   "zoom": [
+    560,
+    250,
+    1440,
+    690
+   ]
+  },
+  {
+   "arquivo": "c04-sns-protocolo-lista.jpg",
+   "hora": "20:38",
+   "cena": "-",
+   "descricao": "Lista de protocolos aberta",
+   "clique": [
+    85,
+    415
+   ]
+  },
+  {
+   "arquivo": "c05-sns-assinatura-formulario.jpg",
+   "hora": "20:38",
+   "cena": "6",
+   "descricao": "Protocolo E-mail + endpoint preenchidos",
+   "clique": [
+    1465,
+    690
+   ],
+   "zoom": [
+    54,
+    257,
+    1016,
+    404
+   ]
+  },
+  {
+   "arquivo": "c06-sns-assinatura-pendente.jpg",
+   "hora": "20:38",
+   "cena": "7",
+   "descricao": "Assinatura criada, Confirmação pendente",
+   "zoom": [
+    934,
+    268,
+    1086,
+    290
+   ]
+  },
+  {
+   "arquivo": "c07-gmail-busca-confirmacao.jpg",
+   "hora": "20:39",
+   "cena": "-",
+   "descricao": "Gmail filtrado por from:no-reply@sns.amazonaws.com"
+  },
+  {
+   "arquivo": "c08-gmail-email-confirmacao.jpg",
+   "hora": "20:39",
+   "cena": "8",
+   "descricao": "E-mail AWS Notification - Subscription Confirmation",
+   "clique": [
+    252,
+    210
+   ]
+  },
+  {
+   "arquivo": "c09-sns-confirmada.png",
+   "hora": "20:39",
+   "cena": "8",
+   "descricao": "Página 'Subscription confirmed!' após clicar em Confirm subscription",
+   "clique_anterior": [
+    73,
+    105
+   ]
+  },
+  {
+   "arquivo": "c10-sns-assinatura-confirmada.jpg",
+   "hora": "20:40",
+   "cena": "9",
+   "descricao": "Assinatura com Status Confirmado",
+   "zoom": [
+    934,
+    205,
+    1024,
+    227
+   ]
+  },
+  {
+   "arquivo": "c11-sns-publicar-assunto.jpg",
+   "hora": "20:40",
+   "cena": "10",
+   "descricao": "Publicar mensagem: assunto preenchido",
+   "zoom": [
+    54,
+    264,
+    1016,
+    292
+   ]
+  },
+  {
+   "arquivo": "c12-sns-publicar-corpo.jpg",
+   "hora": "20:40",
+   "cena": "11",
+   "descricao": "Corpo da mensagem de teste",
+   "zoom": [
+    55,
+    463,
+    525,
+    523
+   ]
+  },
+  {
+   "arquivo": "c12b-sns-publicar-botao.jpg",
+   "hora": "20:41",
+   "cena": "11",
+   "descricao": "Botão Publicar mensagem",
+   "clique": [
+    1455,
+    479
+   ]
+  },
+  {
+   "arquivo": "c13-sns-publicada.jpg",
+   "hora": "20:41",
+   "cena": "12",
+   "descricao": "Mensagem publicada no tópico com êxito",
+   "zoom": [
+    290,
+    100,
+    690,
+    160
+   ]
+  },
+  {
+   "arquivo": "c14-gmail-lista-teste.jpg",
+   "hora": "20:42",
+   "cena": "13",
+   "descricao": "Gmail: e-mail de teste na lista",
+   "clique": [
+    560,
+    118
+   ]
+  },
+  {
+   "arquivo": "c15-gmail-email-teste.jpg",
+   "hora": "20:42",
+   "cena": "-",
+   "descricao": "E-mail de teste aberto (com aviso de tradução)"
+  },
+  {
+   "arquivo": "c15z-gmail-email-teste.png",
+   "hora": "20:42",
+   "cena": "13",
+   "descricao": "Recorte nítido do e-mail de teste",
+   "recorte_de": [
+    168,
+    80,
+    952,
+    360
+   ]
+  },
+  {
+   "arquivo": "c16-dynamodb-itens.jpg",
+   "hora": "20:44",
+   "cena": "-",
+   "descricao": "DynamoDB: 30 itens retornados"
+  },
+  {
+   "arquivo": "c16z-dynamodb-itens.png",
+   "hora": "20:44",
+   "cena": "3",
+   "descricao": "Recorte nítido da tabela com temperaturaMotorC",
+   "recorte_de": [
+    175,
+    268,
+    959,
+    640
+   ]
+  },
+  {
+   "arquivo": "c17-lambda-avaliar-risco.jpg",
+   "hora": "20:45",
+   "cena": "-",
+   "descricao": "Console da Lambda sompo-safe-avaliar-risco"
+  },
+  {
+   "arquivo": "c17z-lambda-codigo.png",
+   "hora": "20:45",
+   "cena": "15",
+   "descricao": "Recorte nítido do código (media_de)",
+   "recorte_de": [
+    380,
+    270,
+    1164,
+    610
+   ]
+  },
+  {
+   "arquivo": "c18-stepfunctions-definicao.jpg",
+   "hora": "20:45",
+   "cena": "-",
+   "descricao": "Aba Definição com JSON + grafo"
+  },
+  {
+   "arquivo": "c19-stepfunctions-workflow-studio.jpg",
+   "hora": "20:46",
+   "cena": "-",
+   "descricao": "Workflow Studio com o fluxo"
+  },
+  {
+   "arquivo": "c19z-stepfunctions-grafo.png",
+   "hora": "20:46",
+   "cena": "16",
+   "descricao": "Recorte nítido do grafo Map/Choice/SNS",
+   "recorte_de": [
+    455,
+    195,
+    1000,
+    625
+   ]
+  },
+  {
+   "arquivo": "c20z-stepfunctions-maquina.png",
+   "hora": "20:46",
+   "cena": "-",
+   "descricao": "Página da máquina de estado, 0 execuções"
+  },
+  {
+   "arquivo": "c21-stepfunctions-iniciar-modal.jpg",
+   "hora": "20:47",
+   "cena": "17",
+   "descricao": "Modal Iniciar execução: acionamento-manual-01",
+   "clique": [
+    1497,
+    492
+   ],
+   "zoom": [
+    39,
+    276,
+    805,
+    446
+   ]
+  },
+  {
+   "arquivo": "c21z-stepfunctions-iniciar-modal.png",
+   "hora": "20:47",
+   "cena": "17",
+   "descricao": "Recorte nítido do nome e da entrada",
+   "recorte_de": [
+    20,
+    230,
+    804,
+    510
+   ]
+  },
+  {
+   "arquivo": "c22-execucao-em-andamento.jpg",
+   "hora": "20:47",
+   "cena": "18",
+   "descricao": "Execução Em execução (LerMedicoes em andamento)"
+  },
+  {
+   "arquivo": "c22z-execucao-grafo-andamento.png",
+   "hora": "20:47",
+   "cena": "18",
+   "descricao": "Recorte do grafo em andamento",
+   "recorte_de": [
+    150,
+    300,
+    800,
+    550
+   ]
+  },
+  {
+   "arquivo": "c23-execucao-sucesso.jpg",
+   "hora": "20:47",
+   "cena": "18",
+   "descricao": "Execução Com êxito, 1,706 s"
+  },
+  {
+   "arquivo": "c24z-execucao-grafo-it5.png",
+   "hora": "20:48",
+   "cena": "-",
+   "descricao": "Grafo ampliado, iteração #5"
+  },
+  {
+   "arquivo": "c24z-execucao-status.png",
+   "hora": "20:48",
+   "cena": "-",
+   "descricao": "Status Com êxito e duração"
+  },
+  {
+   "arquivo": "c25z-execucao-iteracoes-6.png",
+   "hora": "20:48",
+   "cena": "19",
+   "descricao": "Seletor de iterações: Succeeded (6), #0 a #5",
+   "clique": [
+    378,
+    414
+   ]
+  },
+  {
+   "arquivo": "c26-execucao-iteracao2.jpg",
+   "hora": "20:48",
+   "cena": "-",
+   "descricao": "Iteração #2 (TRT-03) com entrada à direita"
+  },
+  {
+   "arquivo": "c26z-execucao-grafo-it2-sns.png",
+   "hora": "20:48",
+   "cena": "1,20",
+   "descricao": "Iteração #2 passando por NotificarRiscoAlto (SNS)",
+   "recorte_de": [
+    420,
+    318,
+    964,
+    690
+   ]
+  },
+  {
+   "arquivo": "c26z-execucao-entrada-trt03.png",
+   "hora": "20:48",
+   "cena": "-",
+   "descricao": "Entrada da iteração #2: medições do TRT-03",
+   "recorte_de": [
+    1234,
+    305,
+    1530,
+    720
+   ]
+  },
+  {
+   "arquivo": "c27z-avaliarrisco-saida-alto.png",
+   "hora": "20:49",
+   "cena": "20",
+   "descricao": "Saída da AvaliarRisco: media 108.3, risco alto",
+   "recorte_de": [
+    1234,
+    485,
+    1530,
+    705
+   ],
+   "clique_anterior": [
+    703,
+    480
+   ]
+  },
+  {
+   "arquivo": "c28-gmail-lista-alertas.jpg",
+   "hora": "20:49",
+   "cena": "21",
+   "descricao": "Gmail: 2 alertas TRT-03 e TRT-05 + teste + confirmação",
+   "clique": [
+    520,
+    137
+   ]
+  },
+  {
+   "arquivo": "c28z-gmail-lista-alertas.png",
+   "hora": "20:49",
+   "cena": "21",
+   "descricao": "Recorte nítido da lista",
+   "recorte_de": [
+    168,
+    80,
+    952,
+    260
+   ]
+  },
+  {
+   "arquivo": "c29-gmail-alerta-trt03.jpg",
+   "hora": "20:49",
+   "cena": "-",
+   "descricao": "Alerta TRT-03 aberto"
+  },
+  {
+   "arquivo": "c29z-gmail-alerta-trt03.png",
+   "hora": "20:49",
+   "cena": "2",
+   "descricao": "Recorte nítido do alerta TRT-03",
+   "recorte_de": [
+    168,
+    80,
+    952,
+    310
+   ]
+  },
+  {
+   "arquivo": "c30z-console-usuario.png",
+   "hora": "20:53",
+   "cena": "4",
+   "descricao": "Canto do console: voclabs/user4944961=Jo__o_Paulo_Melo_Sotero",
+   "recorte_de": [
+    1046,
+    0,
+    1568,
+    140
+   ]
+  }
+ ]
+}
