@@ -146,7 +146,7 @@ export const PLANOS: Plano[] = [
   {
     id: "14-deploy", de: 1290, dur: 75, img: "c01-cloudshell-deploy.png", w: 1280, h: 425,
     url: `${CONSOLE}/cloudshell/home?region=us-east-1`, encaixe: "conter", fundo: "#0f1b2a",
-    camera: [{ f: 0, cx: 640, cy: 212, z: 1 }, { f: 75, cx: 420, cy: 120, z: 1.12 }],
+    camera: [{ f: 0, cx: 330, cy: 115, z: 1.3 }, { f: 75, cx: 320, cy: 112, z: 1.45 }],
     destaques: [{ x: 18, y: 80, w: 600, h: 68, de: 12, ate: 75 }],
   },
   // 15 — código da Lambda 2 no console
@@ -176,25 +176,27 @@ export const PLANOS: Plano[] = [
     url: `${STATES}/statemachines/view/${MAQUINA}`,
     nitidos: [{ img: "c21z-stepfunctions-iniciar-modal.png", x: 20, y: 230, w: 784, h: 280 }],
     camera: [
-      { f: 0, cx: 420, cy: 340, z: 1.45 }, { f: 44, cx: 420, cy: 340, z: 1.45 },
-      { f: 60, cx: 784, cy: 372, z: 1 },
+      { f: 0, cx: 412, cy: 352, z: 2 }, { f: 44, cx: 412, cy: 352, z: 2 },
+      { f: 62, cx: 784, cy: 372, z: 1 },
     ],
-    cursor: { pontos: [{ f: 50, x: 700, y: 330 }, { f: 70, x: 1497, y: 492 }], cliques: [75] },
+    cursor: { pontos: [{ f: 52, x: 700, y: 330 }, { f: 70, x: 1497, y: 492 }], cliques: [75] },
     destaques: [{ x: 39, y: 276, w: 766, h: 170, de: 8, ate: 44 }],
   },
   // 18 — execução em andamento e concluída
   {
-    id: "18-em-execucao", de: 1770, dur: 40, img: "c22-execucao-em-andamento.jpg", w: 1568, h: 744,
-    url: `${STATES}/v2/executions/details/${EXECUCAO}`,
-    nitidos: [{ img: "c22z-execucao-grafo-andamento.png", x: 150, y: 300, w: 650, h: 250 }],
-    camera: [{ f: 0, cx: 560, cy: 370, z: 1.5 }],
-    destaques: [{ x: 158, y: 137, w: 60, h: 14, de: 4, ate: 40 }],
+    id: "18-em-execucao", de: 1770, dur: 40, img: "c22z-execucao-grafo-andamento.png", w: 850, h: 326,
+    url: `${STATES}/v2/executions/details/${EXECUCAO}`, encaixe: "conter", fundo: "#161512",
+    camera: [{ f: 0, cx: 425, cy: 163, z: 1 }, { f: 40, cx: 425, cy: 150, z: 1.06 }],
+    destaques: [{ x: 386, y: 52, w: 80, h: 26, de: 2, ate: 40 }],
   },
   {
-    id: "18b-sucesso", de: 1810, dur: 50, img: "c23-execucao-sucesso.jpg", w: 1568, h: 744,
-    url: `${STATES}/v2/executions/details/${EXECUCAO}`,
-    camera: [{ f: 0, cx: 560, cy: 370, z: 1.5 }],
-    destaques: [{ x: 158, y: 137, w: 52, h: 14, de: 4, ate: 50 }],
+    id: "18b-sucesso", de: 1810, dur: 50, img: "c24z-execucao-status.png", w: 1152, h: 279,
+    url: `${STATES}/v2/executions/details/${EXECUCAO}`, encaixe: "conter", fundo: "#161512",
+    camera: [{ f: 0, cx: 576, cy: 140, z: 1 }, { f: 50, cx: 576, cy: 140, z: 1.05 }],
+    destaques: [
+      { x: 24, y: 96, w: 96, h: 26, de: 4, ate: 50 },
+      { x: 1052, y: 172, w: 92, h: 22, de: 12, ate: 50 },
+    ],
   },
   // 19 — seis iterações do Map
   {
