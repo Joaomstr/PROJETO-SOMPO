@@ -36,7 +36,7 @@ export const PLANOS: Plano[] = [
     id: "01-alerta", de: 0, dur: 75, img: "c29z-gmail-alerta-trt03.png", w: 960, h: 282,
     url: GMAIL, encaixe: "conter", fundo: "#ffffff",
     camera: [{ f: 0, cx: 480, cy: 141, z: 1 }, { f: 75, cx: 400, cy: 150, z: 1.06 }],
-    destaques: [{ x: 52, y: 160, w: 272, h: 22, de: 25, ate: 69 }],
+    destaques: [{ x: 52, y: 162, w: 272, h: 13, de: 25, ate: 69 }],
   },
   // 2 — gancho: a execução real em que o TRT-03 passou pelo SNS
   {
@@ -83,20 +83,20 @@ export const PLANOS: Plano[] = [
     camera: [{ f: 0, cx: 440, cy: 100, z: 1 }, { f: 105, cx: 420, cy: 100, z: 1.05 }],
     destaques: [{ x: 16, y: 0, w: 290, h: 70, de: 10, ate: 99 }],
   },
-  // 8 — item (a): tópico sem assinatura → "Criar assinatura". A captura não mostra a seta: ela fica
-  //     parada desde o corte no último ponto real do mouse (clique no X do aviso, 1513,112) e anda até o clique real.
+  // 8 — item (a): tópico sem assinatura → "Criar assinatura". A captura não mostra a seta: ela surge
+  //     (5 quadros) no último ponto real do mouse (clique no X do aviso, 1513,112) e anda até o clique real.
   {
     id: "08-topico", de: 675, dur: 90, img: "c03-sns-topico-sem-assinatura.jpg", w: 1568, h: 744,
     url: `${SNS}/topic/${TOPICO}`,
-    camera: [{ f: 0, cx: 784, cy: 372, z: 1 }, { f: 20, cx: 784, cy: 372, z: 1 }, { f: 38, cx: 1150, cy: 300, z: 1.3 }],
-    cursor: { pontos: [{ f: 59, x: 1513, y: 112 }, { f: 73, x: 1460, y: 412 }], cliques: [80] },
+    camera: [{ f: 0, cx: 784, cy: 372, z: 1 }, { f: 20, cx: 784, cy: 372, z: 1 }, { f: 38, cx: 1150, cy: 282, z: 1.32 }],
+    cursor: { pontos: [{ f: 59, x: 1513, y: 112 }, { f: 73, x: 1460, y: 412 }], cliques: [80], desde: 52, surge: true },
   },
   // 9 — formulário: E-mail + endpoint → "Criar assinatura" (a seta real é coberta pelo rodapé idêntico da c06)
   {
     id: "09-formulario", de: 765, dur: 105, img: "c05-sns-assinatura-formulario.jpg", w: 1568, h: 744,
     url: `${SNS}/create-subscription`,
     cobrir: [{ x: 988, y: 712, w: 34, h: 32, img: "c06-sns-assinatura-pendente.jpg" }],
-    camera: [{ f: 0, cx: 534, cy: 330, z: 1.3 }, { f: 47, cx: 534, cy: 330, z: 1.3 }, { f: 65, cx: 1200, cy: 600, z: 1.3 }],
+    camera: [{ f: 0, cx: 534, cy: 330, z: 1.3 }, { f: 47, cx: 534, cy: 330, z: 1.3 }, { f: 65, cx: 784, cy: 372, z: 1 }],
     cursor: { pontos: [{ f: 73, x: 999, y: 723 }, { f: 88, x: 1465, y: 690 }], cliques: [95] },
     destaques: [{ x: 54, y: 257, w: 962, h: 147, de: 6, ate: 44 }],
   },
@@ -105,7 +105,7 @@ export const PLANOS: Plano[] = [
     id: "10-confirmacao", de: 870, dur: 75, img: "c08-gmail-email-confirmacao.jpg", w: 1568, h: 698,
     url: GMAIL_CONFIRMACAO,
     nitidos: [{ img: "c08z-gmail-email-confirmacao-recaptura.png", x: 168, y: 80, w: 784, h: 220 }],
-    camera: [{ f: 0, cx: 536, cy: 190, z: 2 }],
+    camera: [{ f: 0, cx: 560, cy: 256, z: 2 }],
     cursor: { pontos: [{ f: 44, x: 527, y: 160 }, { f: 58, x: 252, y: 210 }], cliques: [65] },
   },
   // 11 — assinatura confirmada
@@ -126,7 +126,7 @@ export const PLANOS: Plano[] = [
   {
     id: "12b-publicar-botao", de: 1070, dur: 40, img: "c12b-sns-publicar-botao.jpg", w: 1568, h: 744,
     url: `${SNS}/publish/topic/${TOPICO}`,
-    camera: [{ f: 0, cx: 1150, cy: 440, z: 1.3 }],
+    camera: [{ f: 0, cx: 1150, cy: 432, z: 1.3 }],
     cursor: { pontos: [{ f: 7, x: 1200, y: 400 }, { f: 20, x: 1455, y: 479 }], cliques: [27] },
   },
   {
@@ -183,12 +183,12 @@ export const PLANOS: Plano[] = [
     camera: [{ f: 0, cx: 480, cy: 400, z: 1.3 }],
   },
   {
-    id: "22-status", de: 1760, dur: 85, img: "c24z-execucao-status.png", w: 1152, h: 279,
+    id: "22-status", de: 1760, dur: 85, img: "c24z-execucao-status.png", w: 1152, h: 278, imgY: 1, imgAltura: 279,
     url: URL_EXECUCAO, encaixe: "conter", fundo: PAINEL,
-    camera: [{ f: 0, cx: 576, cy: 139.5, z: 1 }, { f: 35, cx: 576, cy: 139.5, z: 1 }, { f: 50, cx: 740, cy: 139.5, z: 1.4 }],
+    camera: [{ f: 0, cx: 576, cy: 139, z: 1 }, { f: 35, cx: 576, cy: 139, z: 1 }, { f: 50, cx: 691, cy: 139, z: 1.25 }],
     destaques: [
-      { x: 12, y: 83, w: 106, h: 32, de: 3, ate: 35 },
-      { x: 1050, y: 163, w: 72, h: 29, de: 50, ate: 79 },
+      { x: 12, y: 82, w: 106, h: 32, de: 3, ate: 35 },
+      { x: 1050, y: 162, w: 72, h: 29, de: 50, ate: 79 },
     ],
   },
   // 23 — seis iterações do Map: push até 1,25 ancorado na lista

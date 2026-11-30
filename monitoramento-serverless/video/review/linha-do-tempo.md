@@ -11,7 +11,7 @@ Tempos em m:ss.quadro (30 fps); quadro absoluto entre parênteses.
 | 05-learnerlab | 0:15.00 (450) | 0:16.15 (495) | c02z-learnerlab-aws-verde.png | 1.5 | 0 | - |
 | 06-usuario | 0:16.15 (495) | 0:19.00 (570) | c30z-console-usuario.png | 1 | 1 | - |
 | 07-deploy | 0:19.00 (570) | 0:22.15 (675) | c01-cloudshell-deploy.png | 1.05 | 1 | - |
-| 08-topico | 0:22.15 (675) | 0:25.15 (765) | c03-sns-topico-sem-assinatura.jpg | 1.3 | 0 | sim |
+| 08-topico | 0:22.15 (675) | 0:25.15 (765) | c03-sns-topico-sem-assinatura.jpg | 1.32 | 0 | sim |
 | 09-formulario | 0:25.15 (765) | 0:29.00 (870) | c05-sns-assinatura-formulario.jpg | 1.3 | 1 | sim |
 | 10-confirmacao | 0:29.00 (870) | 0:31.15 (945) | c08-gmail-email-confirmacao.jpg | 2 | 0 | sim |
 | 11-confirmada | 0:31.15 (945) | 0:34.00 (1020) | c10-sns-assinatura-confirmada.jpg | 1.3 | 1 | - |
@@ -23,7 +23,7 @@ Tempos em m:ss.quadro (30 fps); quadro absoluto entre parênteses.
 | 18-iniciar | 0:53.20 (1610) | 0:56.20 (1700) | c21-stepfunctions-iniciar-modal.jpg | 2.435 | 0 | sim |
 | 20-em-execucao | 0:56.20 (1700) | 0:57.20 (1730) | c22-execucao-em-andamento.jpg | 1.3 | 0 | - |
 | 21-concluida | 0:57.20 (1730) | 0:58.20 (1760) | c23-execucao-sucesso.jpg | 1.3 | 0 | - |
-| 22-status | 0:58.20 (1760) | 1:01.15 (1845) | c24z-execucao-status.png | 1.4 | 2 | - |
+| 22-status | 0:58.20 (1760) | 1:01.15 (1845) | c24z-execucao-status.png | 1.25 | 2 | - |
 | 23-iteracoes | 1:01.15 (1845) | 1:04.00 (1920) | c25z-execucao-iteracoes-6.png | 1.25 | 1 | - |
 | 24-iteracao2 | 1:04.00 (1920) | 1:05.05 (1955) | c26z-execucao-grafo-it2-sns.png | 1.05 | 0 | - |
 | 25-saida-alto | 1:05.05 (1955) | 1:07.00 (2010) | c27z-avaliarrisco-saida-alto.png | 0.9 | 1 | - |

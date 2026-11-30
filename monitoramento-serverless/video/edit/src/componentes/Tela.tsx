@@ -128,7 +128,7 @@ export const Tela: React.FC<{ plano: Plano }> = ({ plano: p }) => {
   const aparece = !cursor
     ? 0
     : cursor.surge
-      ? interpolate(f, [desde, desde + 4], [0, 1], limitar)
+      ? interpolate(f, [desde, desde + 5], [0, 1], limitar)
       : f >= desde
         ? 1
         : 0;
@@ -213,6 +213,7 @@ export const Tela: React.FC<{ plano: Plano }> = ({ plano: p }) => {
               top: a.y - 6,
               width: d.w * S + 12,
               height: d.h * S + 12,
+              boxSizing: "border-box",
               borderRadius: 8,
               border: `3px solid ${COR.ambar}`,
               opacity: op,

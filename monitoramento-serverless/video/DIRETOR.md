@@ -122,3 +122,36 @@ O que fiz com cada item (roteiro v3):
 Também mudei por conta própria: c30z recortado nas linhas 6–150 (sem a faixa clara do topo
 e sem o aviso azul cortado) e zoom interpolado em escala logarítmica (velocidade aparente
 constante).
+
+## Rodada 3 — roteiro v3 · APROVADO · nota geral 9,1
+
+| Critério | Nota |
+|---|---|
+| 1 Gancho | 9 |
+| 2 Clareza | 9 |
+| 3 Ritmo | 9 |
+| 4 Zooms | 8 |
+| 5 Texto | 9 |
+| 6 Autenticidade | 9 |
+| 7 Verdade | 10 |
+| 8 Duração | 10 |
+
+O Diretor conferiu os 27 quadros renderizados e o dados.ts, e os trechos de código linha a
+linha contra os arquivos. Ajustes pedidos antes do render final (não bloqueavam a aprovação)
+e o que fiz (roteiro v3.1):
+
+1. **Moldura riscando linhas vizinhas** → `boxSizing: "border-box"` no contorno (a borda de
+   3 px somava por fora e deslocava tudo ~3 px); cena 1 com y 162 e h 13. Conferi as cenas
+   25 e 26: as bordas caem nos vãos entre as linhas.
+2. **Cena 9** → em 812–830 o zoom volta a 1,0 em vez do pan a 1,3: no clique aparecem juntos
+   o formulário preenchido (E-mail + endereço) e o botão.
+3. **Cena 8** → cy 282 e zoom 1,32 (com 1,30 ainda sobrava um filete do segundo "Criar
+   assinatura" no pé da janela; a 1,32 ele fica fora e a caixa "ID da conta" fica inteira).
+4. **Cena 10** → cx 560, cy 256: some a faixa borrada da busca no topo.
+5. **Cena 12b** → cy 432: o rodapé sai do quadro.
+6. **Cena 8, seta** → surge em 727 (5 quadros) no ponto do log e anda em 734.
+7. **Cena 22** → pan só até 1,25 (a Duração sai da borda e o quadro fica menos vazio) e a 1ª
+   linha de pixels da c24z foi cortada (filete verde do banner).
+8. **Quadros que faltaram** → 2030, 2200, 2520 e 2640 vão no pacote do corte final; a frase do
+   cartão resumo cabe numa linha a 84 px.
+
