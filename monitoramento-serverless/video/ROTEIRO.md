@@ -1,36 +1,55 @@
-# Roteiro — 90 s (2700 quadros a 30 fps)
+# Roteiro v3 — 90 s (2700 quadros a 30 fps)
 
-Todas as imagens são capturas reais da sessão do João (pasta `raw/`). "z" = recorte
-nítido na resolução do monitor. Coordenadas de clique e zoom no quadro de captura
-1568×744 (Gmail: 1568×698). Cursor animado só entre cliques que aconteceram de verdade.
-Texto: caixa clara no rodapé, pt-BR, 1ª pessoa, ≤ 8 palavras, ≥ 2,5 s.
+Mudanças em relação ao v2: ver DIRETOR.md (rodada 2). Todas as imagens são capturas reais
+(`raw/`); "z" = recorte nítido na resolução do monitor. Zoom em escala logarítmica, curva
+(0,65, 0, 0,35, 1). Nada passa de 2× o pixel nativo do recorte que está na tela.
 
-| # | Quadros (tempo) | O que aparece (captura) | Mouse / teclado | Zoom | Texto na tela | Transição |
-|---|---|---|---|---|---|---|
-| 1 | 0–80 (0,0–2,7 s) | Grafo da execução real, iteração #2 com o SNS verde (`c26z-execucao-grafo-it2-sns`) | — | push lento 1,0→1,15 em direção ao nó NotificarRiscoAlto + contorno âmbar no nó | Título: **Sompo Safe: monitoramento serverless na AWS** / sub: *Trabalho FIAP · João Paulo Melo Sotero* (0–150) | corte |
-| 2 | 80–150 (2,7–5,0 s) | E-mail real "ALERTA risco ALTO - TRT-03" (`c29z`) | — | push 1,0→1,08 na linha "Média … 108,3 °C" | (título continua) | corte |
-| 3 | 150–300 (5–10 s) | Tabela DynamoDB `SompoSafeMedicoes`, 30 itens (`c16z`) | — | pan lento até a coluna temperaturaMotorC + contorno nela | **Motor quente demais precisa de alerta rápido** | corte |
-| 4 | 300–450 (10–15 s) | Learner Lab com "AWS ●" verde (`c02` → `c02z`) e canto do console com `voclabs/user4944961=Jo__o_Paulo_Melo_Sotero` (`c30z-console-usuario`) | — | 1,0→1,8 no "AWS ●" (300–380), corte para o canto do console 1,0→1,6 no nome (380–450) | **Objetivo: risco alto vira e-mail automático** | corte |
-| 5 | 450–540 (15–18 s) | Tópico `sompo-safe-alertas`, 0 assinaturas (`c03`) | cursor (1180,560)→(1460,412) em curva, clique em 525 | 1,0→1,5 no bloco Assinaturas | **Item a: criei a assinatura por e-mail** (450–630) | corte no clique |
-| 6 | 540–630 (18–21 s) | Formulário: protocolo E-mail + endpoint (`c05`) | cursor (600,390)→(1465,690), clique em 618 | 1,5 no bloco Protocolo/Endpoint, volta a 1,0 antes do clique | (continua) | corte no clique |
-| 7 | 630–700 (21–23,3 s) | Assinatura "Confirmação pendente" (`c06`) | — | 1,6 no Status | **Confirmei pelo link que chegou no e-mail** (630–780) | corte |
-| 8 | 700–780 (23,3–26 s) | E-mail "Subscription Confirmation" no Gmail (`c08`) e página "Subscription confirmed!" (`c09`) | cursor →(252,210), clique em 735; c09 entra em 740 | 1,6 no corpo do e-mail | (continua) | corte no clique |
-| 9 | 780–870 (26–29 s) | Mesma tela da assinatura, agora "Confirmado" (`c10`) | — | 1,6 no Status, contorno verde | **Assinatura confirmada no tópico** | corte |
-| 10 | 870–960 (29–32 s) | Publicar mensagem: assunto preenchido (`c11`) | — | 1,5 no campo Assunto | **Publiquei uma mensagem de teste no tópico** (870–1050) | corte |
-| 11 | 960–1050 (32–35 s) | Corpo da mensagem (`c12`) → botão Publicar (`c12b`) | cursor →(1455,479), clique em 1035 | 1,6 no corpo (960–1010) | (continua) | corte no clique |
-| 12 | 1050–1140 (35–38 s) | "Mensagem publicada com êxito" (`c13`) | — | 1,5 no banner verde | **Publicação aceita pelo SNS** | corte |
-| 13 | 1140–1290 (38–43 s) | Gmail filtrado por remetente SNS (`c14`) → e-mail de teste aberto (`c15z`) | cursor →(560,118), clique em 1180 | c15z com push 1,0→1,1 | **Evidência: o e-mail de teste chegou** | corte no clique |
-| 14 | 1290–1365 (43–45,5 s) | Saída real do `deploy.sh` no CloudShell (`c01`) | — | push 1,0→1,1 | **Subi tabela, Lambdas e fluxo por script** | corte |
-| 15 | 1365–1455 (45,5–48,5 s) | Código da Lambda `sompo-safe-avaliar-risco` no console (`c17z`) | — | 1,3 nas linhas de `media_de` | **A Lambda 2 calcula média e risco** | corte |
-| 16 | 1455–1680 (48,5–56 s) | Workflow Studio com o fluxo (`c19` → `c19z`) | — | 1,0→1,6 no Map (1455–1567); pan para Choice→SNS 1,8 (1567–1680) | **Map: uma iteração para cada equipamento** (1455–1567) / **Choice: só risco alto publica no SNS** (1567–1680) | corte |
-| 17 | 1680–1770 (56–59 s) | Modal "Iniciar execução" com `acionamento-manual-01` (`c21`) | cursor (700,330)→(1497,492), clique em 1755 | 1,4 no nome/entrada (1680–1730), volta | **Aciono a Step Function manualmente** | corte no clique |
-| 18 | 1770–1860 (59–62 s) | Execução "Em execução" (`c22`) → "Com êxito" com grafo verde (`c23`, `c24z-execucao-status`) | — | 1,6 no Status | **Execução concluída com êxito em 1,7 s** | corte |
-| 19 | 1860–1950 (62–65 s) | Seletor de iterações do Map: Succeeded (6), #0 a #5 (`c25z`) | cursor →(378,414), clique em 1935 | 1,3 na lista | **Seis equipamentos, seis iterações do Map** | corte no clique |
-| 20 | 1950–2025 (65–67,5 s) | Iteração #2 (TRT-03) passando pelo SNS (`c26z-…-it2-sns`) → saída "risco: alto" (`c27z`) | — | contorno no NotificarRiscoAlto; c27z entra em 1990 | **TRT-03: média 108,3 °C, risco alto** | corte |
-| 21 | 2025–2100 (67,5–70 s) | Gmail: os 2 alertas TRT-03 e TRT-05 (`c28z`) | — | contorno nas 2 linhas de ALERTA | **Dois alertas de risco alto no e-mail** | corte |
-| 22 | 2100–2280 (70–76 s) | Código real `avaliar_risco/app.py` linhas 29–40 (`media_de` + `classificar`) com realce | — | realce entra nas linhas 35–38 | **A média define o risco do trator** | fade 6 quadros |
-| 23 | 2280–2460 (76–82 s) | Código real `monitoramento.asl.json` linhas 64–89 (Choice + SNS Publish) com realce | — | realce em `"StringEquals": "alto"` e em `sns:publish` | **Só o ramo alto chama o SNS** | fade 6 quadros |
-| 24 | 2460–2700 (82–90 s) | Cartão final: tecnologias + grupo | — | — | **Itens a e b funcionando no Learner Lab** + SNS · DynamoDB · Lambda · Step Functions · CloudShell + nomes e RMs | fade out nos últimos 10 quadros |
+**Cursor:** só existe onde houve clique de verdade. A seta animada já está visível, parada,
+desde o primeiro quadro do plano: sobre a seta real da captura (que é coberta com o próprio
+fundo) ou, se a captura não mostra seta, no último ponto real do mouse do log de ações. Ela
+fica parada pelo menos 7 quadros depois do corte, anda 13–15 quadros e chega 7 quadros
+antes do clique.
 
-Paleta: azul-marinho #0B1426 (fundo/janelas) + âmbar #F5A524 (destaques, cursor, contornos). Texto branco.
-Janela estilo Screen Studio: cantos de 16 px, sombra leve, barra com a URL real da captura.
+**Contornos:** 3 px âmbar, raio 8, entram em 8 quadros e somem 6 quadros antes do corte (ou
+antes do movimento seguinte). Só onde o enquadramento sozinho não isola o alvo.
+
+**Textos:** legenda em caixa marinho #0B1426 a 92 %, branco 44 px, sempre no mesmo lugar,
+abaixo da janela. Título com estilo próprio: 60 px semibold numa caixa maior, sem a barra
+âmbar; subtítulo âmbar 32 px fora da caixa, entrando no corte (quadro 75).
+
+| # | Quadros | Captura | Câmera / cursor | Texto na tela (quadros) |
+|---|---|---|---|---|
+| 1 | 0–75 | c29z-gmail-alerta-trt03 | push 1,00→1,06; contorno na linha "Média… 108,3 °C" 25–69 | Título **Sompo Safe: monitoramento serverless na AWS** 0–150 |
+| 2 | 75–150 | c26z-execucao-grafo-it2-sns | push 1,00→1,10 até NotificarRiscoAlto; contorno no nó 85–144 | (título) + sub *Trabalho FIAP · João Paulo Melo Sotero* 75–150 |
+| 3 | 150–300 | c16 → c16z (um plano só) | c16 inteiro a 1,0 em 150–162 (usuário visível); zoom contínuo 162–192 até a coluna temperaturaMotorC, com c16z entrando em dissolução em 172–182 (c16z = c16[175,268 · 784×372] × 1,633); para a 1,25 do c16z; contorno só em 107,3 · 109,9 · 111,4 de 200 a 294 | **Motor de trator acima de 105 °C: risco** 150–300 |
+| 4 | 300–450 | c19z-stepfunctions-grafo (fluxo inteiro) | 1,00→1,08 lento | **Objetivo: risco alto vira e-mail automático** 300–450 |
+| 5 | 450–495 | c02z-learnerlab-aws-verde | 1,0→1,5 no "AWS ●" (450–468); sem contorno | **Entrei no Learner Lab como João Paulo** 450–570 |
+| 6 | 495–570 | c30z-console-usuario, linhas 6–150 | parado (≈2× nativo); contorno no nome 501–564 | ↑ |
+| 7 | 570–675 | c01-cloudshell-deploy (só as linhas do deploy) | push 1,00→1,05; um contorno só, nos passos [1/5]…[5/5] (com "medições gravadas: 30") 580–669 | **Subi tudo por script, com dados de exemplo** 570–675 |
+| 8 | 675–765 | c03-sns-topico-sem-assinatura | 1,0 parado 675–695 (usuário visível); 1,3 em 695–713; seta parada desde 675 no último ponto real (1513,112 — clique no X do aviso); anda até (1460,412) em 734–748; clique 755; sem contorno | **Item (a): criei a assinatura por e-mail** 675–870 |
+| 9 | 765–870 | c05-sns-assinatura-formulario | 1,3 em Protocolo/Endpoint 765–812 com contorno 771–809; pan até o botão 812–830; seta parada desde 765 na seta real (999,723), anda até (1465,690) em 838–853; clique 860 | ↑ |
+| 10 | 870–945 | c08 + c08z (recaptura nítida do mesmo e-mail) | 2,0 no corpo; seta parada desde 870 na seta real (c08z 439,98), anda até o link (c08z 103,159) em 914–928; clique 935 | **Confirmei pelo link que chegou no e-mail** 870–1020 |
+| 11 | 945–1020 | c10-sns-assinatura-confirmada | 1,0→1,3 no Status (960–978); contorno em "Confirmado" 975–1014 | ↑ |
+| 12 | 1020–1070 | c12-sns-publicar-corpo | 1,3 nas 4 linhas do corpo; contorno 1026–1064 | **Publiquei uma mensagem de teste no tópico** 1020–1185 |
+| 12b | 1070–1110 | c12b-sns-publicar-botao (20:41:49, antes do clique) | 1,3; seta parada desde 1070 no último ponto real (1200,400 — rolagem); anda até (1455,479) em 1077–1090; clique 1097 | ↑ |
+| 13 | 1110–1185 | c13-sns-publicada | 1,3 no banner verde; contorno 1116–1179 | ↑ |
+| 14 | 1185–1290 | c15z-gmail-email-teste, só até y = 200 | push 1,00→1,08; sem contorno | **Evidência: o e-mail de teste chegou** 1185–1290 |
+| 15 | 1290–1400 | c19z-stepfunctions-grafo | 1,0 até 1300; 1,5 em LerMedicoes (1300–1318); contorno 1314–1394 | **Item (b): Lambda 1 lê o DynamoDB** 1290–1400 |
+| 16 | 1400–1510 | c19z (mesmo plano) | pan curto até o Map a 1,5 (1400–1418); contorno 1416–1504 | **Map: uma iteração para cada equipamento** 1400–1510 |
+| 17 | 1510–1610 | c19z (mesmo plano) | pan até AvaliarRisco + Choice + 3 ramos a 1,5 (1510–1530); contornos em AvaliarRisco e nos ramos 1528–1586; volta a 1,0 em 1590–1610 | **Lambda 2 calcula a média e classifica** 1510–1610 |
+| 18 | 1610–1660 | c21z sobre c21 | c21z a 2× do recorte, só a metade esquerda (Nome + Entrada), push 1,95×→2,0× | **Acionei a Step Function manualmente** 1610–1730 |
+| 19 | 1660–1700 | c21 (mesmo plano) | recuo contínuo até c21 a 1,0 em 1660–1672, com c21z saindo em dissolução em 1662–1668; seta parada na seta real (1202,605) até 1675; anda até (1497,492) em 1675–1688; clique 1695 | ↑ |
+| 20 | 1700–1730 | c22-execucao-em-andamento | enquadramento fixo grafo + status, 1,3 | ↑ |
+| 21 | 1730–1760 | c23-execucao-sucesso | mesmo enquadramento (a página "atualiza": azul → verde) | **Execução concluída com êxito em 1,7 s** 1730–1845 |
+| 22 | 1760–1845 | c24z-execucao-status | 1760–1795 a 1,0 com contorno em "Status da execução / Com êxito" (1763–1795); 1795–1810 push/pan até a Duração a 1,4 (2,04× o recorte); contorno em "Duração 00:00:01.706" 1810–1839 | ↑ |
+| 23 | 1845–1920 | c25z-execucao-iteracoes-6 | push 1,0→1,25 ancorado na lista "Succeeded (6) #0–#5" (1850–1875); sem cursor animado (a seta da captura é real); contorno na lista 1855–1914 | **Seis equipamentos, seis iterações do Map** 1845–1920 |
+| 24 | 1920–1955 | c26z-execucao-grafo-it2-sns | 1,05 parado; sem contorno (o caminho verde até o SNS já se destaca) | **TRT-03: média 108,3 °C, risco alto** 1920–2010 |
+| 25 | 1955–2010 | c27z-avaliarrisco-saida-alto | 0,9 (2,0× o recorte); um contorno só, nas linhas 7–9 do JSON (média, máxima, risco) 1960–2004 | ↑ |
+| 26 | 2010–2100 | c28z-gmail-lista-alertas | push 1,00→1,05; contorno nas 2 linhas de ALERTA 2018–2094 | **Recebi os dois alertas de risco alto** 2010–2100 |
+| 27 | 2100–2280 | `lambdas/avaliar_risco/app.py` 29–40 | realce 35–40 a partir de 2125 | **A média decide: baixo, médio ou alto** 2100–2280 |
+| 28 | 2280–2460 | `statemachine/monitoramento.asl.json` 64–84, 27 px | realce linha 70 em 2300, linha 84 em 2370 | **Choice: só o ramo alto chama o SNS** 2280–2460 |
+| 29 | 2460–2580 | Cartão resumo | — | **Itens (a) e (b) rodando no Learner Lab** + Amazon SNS · Amazon DynamoDB · AWS Lambda · Python 3.12 · AWS Step Functions · Map + Choice |
+| 30 | 2580–2700 | Cartão do grupo | fade out 2690–2700 | Grupo Sompo Safe · 4 nomes com RM |
+
+Soma: 2700 quadros (conferido por `edit/scripts/conferir-linha-do-tempo.py`). Contornos: 18,
+em 16 das 30 cenas (antes 23). Tempo no grafo c19z: 5 s (objetivo) + 10,7 s (item b).

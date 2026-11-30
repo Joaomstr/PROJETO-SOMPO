@@ -9,7 +9,7 @@ const trecho = (arquivo, de, ate) => {
 
 const trechos = {
   python: trecho("lambdas/avaliar_risco/app.py", 29, 40),
-  asl: trecho("statemachine/monitoramento.asl.json", 64, 89),
+  asl: trecho("statemachine/monitoramento.asl.json", 64, 84),
 };
 writeFileSync(
   new URL("../src/trechos.gerado.ts", import.meta.url),

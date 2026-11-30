@@ -1,11 +1,11 @@
 import React from "react";
 import { AbsoluteFill, Sequence } from "remotion";
-import { CartaoFinal } from "./componentes/CartaoFinal";
+import { CartaoGrupo, CartaoResumo } from "./componentes/CartaoFinal";
 import { Codigo } from "./componentes/Codigo";
 import { Janela } from "./componentes/Janela";
 import { Tela } from "./componentes/Tela";
 import { Legenda, Titulo } from "./componentes/Textos";
-import { CODIGOS, FINAL, LEGENDAS, PLANOS, TITULO } from "./dados";
+import { CODIGOS, GRUPO, LEGENDAS, PLANOS, RESUMO, TITULO } from "./dados";
 import { COR } from "./tema";
 
 export const Video: React.FC = () => {
@@ -29,8 +29,12 @@ export const Video: React.FC = () => {
         </Sequence>
       ))}
 
-      <Sequence name="cartao-final" from={FINAL.de} durationInFrames={FINAL.dur}>
-        <CartaoFinal {...FINAL} />
+      <Sequence name="cartao-resumo" from={RESUMO.de} durationInFrames={RESUMO.dur}>
+        <CartaoResumo {...RESUMO} />
+      </Sequence>
+
+      <Sequence name="cartao-grupo" from={GRUPO.de} durationInFrames={GRUPO.dur}>
+        <CartaoGrupo {...GRUPO} />
       </Sequence>
 
       <Sequence name="titulo" from={TITULO.de} durationInFrames={TITULO.dur}>

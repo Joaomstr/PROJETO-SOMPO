@@ -1,251 +1,248 @@
-// Linha do tempo do vídeo (2700 quadros a 30 fps). Coordenadas no quadro de cada captura real.
+// Linha do tempo do vídeo — roteiro v3 (2700 quadros a 30 fps).
+// Coordenadas no quadro de cada captura real (raw/). Cliques e setas reais: raw/marcacoes.json.
+// Recortes "z" sobre a captura inteira: c16z = c16[175,268 · 784×372,4] × 1,6327;
+// c21z = c21[20,230 · 785×280,6] × 1,3045; c08z = c08[168,80 · 784×220] × 1,2245.
+// Contornos: 3 px, raio 8, entram em 8 quadros e somem 6 quadros antes do corte (`ate`).
 import type { Plano } from "./componentes/Tela";
 import { TRECHOS } from "./trechos.gerado";
 
 const CONSOLE = "us-east-1.console.aws.amazon.com";
 const SNS = `${CONSOLE}/sns/v3/home?region=us-east-1#`;
 const TOPICO = "arn:aws:sns:us-east-1:683505393546:sompo-safe-alertas";
+const ASSINATURA = `${TOPICO}:ab8d1dc4-ea13-470f-9964-544f44b5ba94`;
 const STATES = `${CONSOLE}/states/home?region=us-east-1#`;
 const MAQUINA = "arn:aws:states:us-east-1:683505393546:stateMachine:sompo-safe-monitoramento";
 const EXECUCAO = "arn:aws:states:us-east-1:683505393546:execution:sompo-safe-monitoramento:acionamento-manual-01";
+// Gmail: só o prefixo real até a busca (o id da conversa não foi registrado).
 const GMAIL = "mail.google.com/mail/u/0/#search/from%3Asns.amazonaws.com";
+const GMAIL_CONFIRMACAO = "mail.google.com/mail/u/0/#search/from%3Ano-reply%40sns.amazonaws.com";
+const URL_EXECUCAO = `${STATES}/v2/executions/details/${EXECUCAO}`;
+const URL_FLUXO = `${STATES}/v2/statemachines/edit/${encodeURIComponent(MAQUINA)}?referrerPage=StateMachineDetails`;
+const URL_MAQUINA = `${STATES}/statemachines/view/${MAQUINA}`;
 const ESCURO = "#100f0d";
+const PAINEL = "#161512";
 
 export const TITULO = {
   de: 0,
   dur: 150,
+  subDe: 75,
   titulo: "Sompo Safe: monitoramento serverless na AWS",
   sub: "Trabalho FIAP · João Paulo Melo Sotero",
 };
 
 export const PLANOS: Plano[] = [
-  // 1 — gancho: execução real, iteração do TRT-03 passando pelo SNS
+  // 1 — gancho: o alerta real de risco alto no e-mail
   {
-    id: "01-gancho-grafo", de: 0, dur: 80, img: "c26z-execucao-grafo-it2-sns.png", w: 888, h: 608,
-    url: `${STATES}/v2/executions/details/${EXECUCAO}`, encaixe: "conter", fundo: ESCURO,
-    camera: [{ f: 0, cx: 444, cy: 330, z: 1 }, { f: 80, cx: 360, cy: 380, z: 1.18 }],
-    destaques: [{ x: 178, y: 388, w: 183, h: 40, de: 18, ate: 80 }],
-  },
-  // 2 — gancho: o alerta real que chegou no e-mail
-  {
-    id: "02-gancho-email", de: 80, dur: 70, img: "c29z-gmail-alerta-trt03.png", w: 960, h: 282,
+    id: "01-alerta", de: 0, dur: 75, img: "c29z-gmail-alerta-trt03.png", w: 960, h: 282,
     url: GMAIL, encaixe: "conter", fundo: "#ffffff",
-    camera: [{ f: 0, cx: 480, cy: 141, z: 1 }, { f: 70, cx: 330, cy: 160, z: 1.12 }],
-    destaques: [{ x: 50, y: 158, w: 280, h: 24, de: 14, ate: 70 }],
+    camera: [{ f: 0, cx: 480, cy: 141, z: 1 }, { f: 75, cx: 400, cy: 150, z: 1.06 }],
+    destaques: [{ x: 52, y: 160, w: 272, h: 22, de: 25, ate: 69 }],
   },
-  // 3 — problema: medições de temperatura no DynamoDB
+  // 2 — gancho: a execução real em que o TRT-03 passou pelo SNS
   {
-    id: "03-dynamodb", de: 150, dur: 150, img: "c16z-dynamodb-itens.png", w: 1280, h: 608,
-    url: `${CONSOLE}/dynamodbv2/home?region=us-east-1#item-explorer?table=SompoSafeMedicoes`, encaixe: "conter", fundo: "#161512",
-    camera: [{ f: 0, cx: 640, cy: 304, z: 1 }, { f: 60, cx: 640, cy: 304, z: 1 }, { f: 150, cx: 760, cy: 260, z: 1.35 }],
-    destaques: [{ x: 735, y: 100, w: 120, h: 492, de: 60, ate: 150 }],
+    id: "02-grafo-sns", de: 75, dur: 75, img: "c26z-execucao-grafo-it2-sns.png", w: 888, h: 608,
+    url: URL_EXECUCAO, encaixe: "conter", fundo: ESCURO,
+    camera: [{ f: 0, cx: 444, cy: 304, z: 1 }, { f: 75, cx: 400, cy: 340, z: 1.1 }],
+    destaques: [{ x: 178, y: 388, w: 183, h: 40, de: 10, ate: 69 }],
   },
-  // 4 — Learner Lab com AWS verde
+  // 3 — problema: DynamoDB inteiro (usuário visível) e zoom contínuo até a coluna de temperatura;
+  //     o recorte nítido c16z entra no meio do movimento; contorno só nas 3 leituras acima de 105
   {
-    id: "04-learnerlab", de: 300, dur: 80, img: "c02-learnerlab.jpg", w: 1568, h: 744,
-    url: "awsacademy.instructure.com/courses/181772/modules/items/17920307",
-    nitidos: [{ img: "c02z-learnerlab-aws-verde.png", x: 0, y: 0, w: 784, h: 372 }],
-    camera: [{ f: 0, cx: 784, cy: 372, z: 1 }, { f: 30, cx: 784, cy: 372, z: 1 }, { f: 72, cx: 330, cy: 150, z: 1.8 }],
-    destaques: [{ x: 172, y: 37, w: 36, h: 18, de: 50, ate: 80 }],
-  },
-  // 4b — usuário logado no console
-  {
-    id: "04b-usuario", de: 380, dur: 70, img: "c30z-console-usuario.png", w: 852, h: 229,
-    url: `${SNS}/topic/${TOPICO}`, encaixe: "conter", fundo: "#0f0f0f",
-    camera: [{ f: 0, cx: 520, cy: 60, z: 1 }, { f: 70, cx: 600, cy: 45, z: 1.35 }],
-    destaques: [{ x: 418, y: 36, w: 400, h: 34, de: 12, ate: 70 }],
-  },
-  // 5 — item a: tópico sem assinatura, clique em "Criar assinatura"
-  {
-    id: "05-topico", de: 450, dur: 90, img: "c03-sns-topico-sem-assinatura.jpg", w: 1568, h: 744,
-    url: `${SNS}/topic/${TOPICO}`,
-    camera: [{ f: 0, cx: 784, cy: 372, z: 1 }, { f: 30, cx: 1000, cy: 470, z: 1.4 }],
-    cursor: { pontos: [{ f: 22, x: 1180, y: 560 }, { f: 62, x: 1460, y: 412 }], cliques: [75] },
-    destaques: [{ x: 1404, y: 399, w: 114, h: 27, de: 50, ate: 90 }],
-  },
-  // 6 — formulário: protocolo E-mail + endpoint, clique em "Criar assinatura"
-  {
-    id: "06-formulario", de: 540, dur: 90, img: "c05-sns-assinatura-formulario.jpg", w: 1568, h: 744,
-    url: `${SNS}/create-subscription`,
+    id: "03-dynamodb", de: 150, dur: 150, img: "c16-dynamodb-itens.jpg", w: 1568, h: 744,
+    url: `${CONSOLE}/dynamodbv2/home?region=us-east-1#item-explorer?table=SompoSafeMedicoes`,
+    nitidos: [{ img: "c16z-dynamodb-itens.png", x: 175, y: 268, w: 784, h: 372.4, opacidade: [[22, 0], [32, 1]] }],
     camera: [
-      { f: 0, cx: 784, cy: 372, z: 1 }, { f: 14, cx: 560, cy: 330, z: 1.5 },
-      { f: 52, cx: 560, cy: 330, z: 1.5 }, { f: 68, cx: 784, cy: 372, z: 1 },
+      { f: 0, cx: 784, cy: 372, z: 1 }, { f: 12, cx: 784, cy: 372, z: 1 },
+      { f: 42, cx: 488.6, cy: 427.2, z: 2.498 },
     ],
-    cursor: { pontos: [{ f: 56, x: 600, y: 390 }, { f: 72, x: 1465, y: 690 }], cliques: [78] },
-    destaques: [{ x: 54, y: 257, w: 962, h: 147, de: 10, ate: 52 }],
+    destaques: [{ x: 627, y: 386.8, w: 34.3, h: 55.1, de: 50, ate: 144 }],
   },
-  // 7 — assinatura criada, confirmação pendente
+  // 4 — objetivo: o fluxo inteiro
   {
-    id: "07-pendente", de: 630, dur: 70, img: "c06-sns-assinatura-pendente.jpg", w: 1568, h: 744,
-    url: `${SNS}/subscription/${TOPICO}:ab8d1dc4-ea13-470f-9964-544f44b5ba94`,
-    camera: [{ f: 0, cx: 784, cy: 372, z: 1 }, { f: 24, cx: 900, cy: 300, z: 1.6 }],
-    destaques: [{ x: 934, y: 268, w: 152, h: 22, de: 20, ate: 70 }],
+    id: "04-objetivo", de: 300, dur: 150, img: "c19z-stepfunctions-grafo.png", w: 890, h: 702,
+    url: URL_FLUXO, encaixe: "conter", fundo: ESCURO,
+    camera: [{ f: 0, cx: 445, cy: 351, z: 1 }, { f: 150, cx: 445, cy: 351, z: 1.08 }],
   },
-  // 8 — e-mail de confirmação no Gmail, clique no link
+  // 5 — Learner Lab com AWS verde (o enquadramento já isola o alvo: sem contorno)
   {
-    id: "08-email-confirmacao", de: 700, dur: 40, img: "c08-gmail-email-confirmacao.jpg", w: 1568, h: 698,
-    url: GMAIL,
-    camera: [{ f: 0, cx: 560, cy: 200, z: 1.35 }],
-    cursor: { pontos: [{ f: 4, x: 640, y: 320 }, { f: 26, x: 252, y: 210 }], cliques: [33] },
+    id: "05-learnerlab", de: 450, dur: 45, img: "c02z-learnerlab-aws-verde.png", w: 1280, h: 608,
+    url: "awsacademy.instructure.com/courses/181772/modules/items/17920307", encaixe: "conter", fundo: "#ffffff",
+    camera: [{ f: 0, cx: 640, cy: 304, z: 1 }, { f: 18, cx: 430, cy: 200, z: 1.5 }],
   },
+  // 6 — usuário logado no console (recorte das linhas 6–150: sem a faixa clara de cima nem o aviso azul)
   {
-    id: "08b-confirmada", de: 740, dur: 40, img: "c09-sns-confirmada.png", w: 480, h: 159,
-    url: "sns.us-east-1.amazonaws.com/confirmation-v2.html?TopicArn=arn:aws:sns:us-east-1:683505393546:sompo-safe-alertas",
-    encaixe: "conter", fundo: "#ffffff",
-    camera: [{ f: 0, cx: 240, cy: 90, z: 0.62 }, { f: 40, cx: 240, cy: 95, z: 0.68 }],
+    id: "06-usuario", de: 495, dur: 75, img: "c30z-console-usuario.png", w: 852, h: 144, imgY: 6, imgAltura: 229,
+    url: `${SNS}/topic/${TOPICO}`, encaixe: "conter", fundo: ESCURO,
+    destaques: [{ x: 418, y: 32, w: 398, h: 30, de: 6, ate: 69 }],
   },
-  // 9 — assinatura agora confirmada
+  // 7 — deploy por script (aconteceu antes do item a: 20:35); um contorno só, nos 5 passos
   {
-    id: "09-confirmada", de: 780, dur: 90, img: "c10-sns-assinatura-confirmada.jpg", w: 1568, h: 744,
-    url: `${SNS}/subscription/${TOPICO}:ab8d1dc4-ea13-470f-9964-544f44b5ba94`,
-    camera: [{ f: 0, cx: 784, cy: 372, z: 1 }, { f: 24, cx: 900, cy: 250, z: 1.6 }],
-    destaques: [{ x: 934, y: 205, w: 90, h: 22, de: 20, ate: 90 }],
+    id: "07-deploy", de: 570, dur: 105, img: "c01-cloudshell-deploy.png", w: 880, h: 200, imgLargura: 1280, imgAltura: 425,
+    url: `${CONSOLE}/cloudshell/home?region=us-east-1`, encaixe: "conter", fundo: "#0f1b2a",
+    cobrir: [{ x: 150, y: 0, w: 140, h: 2, cor: "#0f1b2a" }],
+    camera: [{ f: 0, cx: 440, cy: 100, z: 1 }, { f: 105, cx: 420, cy: 100, z: 1.05 }],
+    destaques: [{ x: 16, y: 0, w: 290, h: 70, de: 10, ate: 99 }],
   },
-  // 10 — publicar mensagem: assunto
+  // 8 — item (a): tópico sem assinatura → "Criar assinatura". A captura não mostra a seta: ela fica
+  //     parada desde o corte no último ponto real do mouse (clique no X do aviso, 1513,112) e anda até o clique real.
   {
-    id: "10-publicar-assunto", de: 870, dur: 90, img: "c11-sns-publicar-assunto.jpg", w: 1568, h: 744,
+    id: "08-topico", de: 675, dur: 90, img: "c03-sns-topico-sem-assinatura.jpg", w: 1568, h: 744,
+    url: `${SNS}/topic/${TOPICO}`,
+    camera: [{ f: 0, cx: 784, cy: 372, z: 1 }, { f: 20, cx: 784, cy: 372, z: 1 }, { f: 38, cx: 1150, cy: 300, z: 1.3 }],
+    cursor: { pontos: [{ f: 59, x: 1513, y: 112 }, { f: 73, x: 1460, y: 412 }], cliques: [80] },
+  },
+  // 9 — formulário: E-mail + endpoint → "Criar assinatura" (a seta real é coberta pelo rodapé idêntico da c06)
+  {
+    id: "09-formulario", de: 765, dur: 105, img: "c05-sns-assinatura-formulario.jpg", w: 1568, h: 744,
+    url: `${SNS}/create-subscription`,
+    cobrir: [{ x: 988, y: 712, w: 34, h: 32, img: "c06-sns-assinatura-pendente.jpg" }],
+    camera: [{ f: 0, cx: 534, cy: 330, z: 1.3 }, { f: 47, cx: 534, cy: 330, z: 1.3 }, { f: 65, cx: 1200, cy: 600, z: 1.3 }],
+    cursor: { pontos: [{ f: 73, x: 999, y: 723 }, { f: 88, x: 1465, y: 690 }], cliques: [95] },
+    destaques: [{ x: 54, y: 257, w: 962, h: 147, de: 6, ate: 44 }],
+  },
+  // 10 — e-mail de confirmação → "Confirm subscription" (c08z cobre a seta real; a animada nasce nela)
+  {
+    id: "10-confirmacao", de: 870, dur: 75, img: "c08-gmail-email-confirmacao.jpg", w: 1568, h: 698,
+    url: GMAIL_CONFIRMACAO,
+    nitidos: [{ img: "c08z-gmail-email-confirmacao-recaptura.png", x: 168, y: 80, w: 784, h: 220 }],
+    camera: [{ f: 0, cx: 536, cy: 190, z: 2 }],
+    cursor: { pontos: [{ f: 44, x: 527, y: 160 }, { f: 58, x: 252, y: 210 }], cliques: [65] },
+  },
+  // 11 — assinatura confirmada
+  {
+    id: "11-confirmada", de: 945, dur: 75, img: "c10-sns-assinatura-confirmada.jpg", w: 1568, h: 744,
+    url: `${SNS}/subscription/${ASSINATURA}`,
+    camera: [{ f: 0, cx: 784, cy: 372, z: 1 }, { f: 15, cx: 784, cy: 372, z: 1 }, { f: 33, cx: 1000, cy: 260, z: 1.3 }],
+    destaques: [{ x: 934, y: 205, w: 90, h: 22, de: 30, ate: 69 }],
+  },
+  // 12 — publicar mensagem de teste
+  {
+    id: "12-publicar-corpo", de: 1020, dur: 50, img: "c12-sns-publicar-corpo.jpg", w: 1568, h: 744,
     url: `${SNS}/publish/topic/${TOPICO}`,
-    camera: [{ f: 0, cx: 784, cy: 372, z: 1 }, { f: 20, cx: 560, cy: 260, z: 1.5 }],
-    destaques: [{ x: 54, y: 264, w: 962, h: 28, de: 16, ate: 90 }],
+    camera: [{ f: 0, cx: 500, cy: 500, z: 1.3 }],
+    destaques: [{ x: 55, y: 463, w: 470, h: 60, de: 6, ate: 44 }],
   },
-  // 11 — corpo da mensagem e botão Publicar
+  // 12b — mesma regra da cena 8: seta parada no último ponto real (rolagem em 1200,400) e clique real
   {
-    id: "11-publicar-corpo", de: 960, dur: 50, img: "c12-sns-publicar-corpo.jpg", w: 1568, h: 744,
-    url: `${SNS}/publish/topic/${TOPICO}`,
-    camera: [{ f: 0, cx: 560, cy: 480, z: 1.5 }],
-    destaques: [{ x: 55, y: 463, w: 470, h: 60, de: 4, ate: 50 }],
-  },
-  {
-    id: "11b-publicar-botao", de: 1010, dur: 40, img: "c12b-sns-publicar-botao.jpg", w: 1568, h: 744,
+    id: "12b-publicar-botao", de: 1070, dur: 40, img: "c12b-sns-publicar-botao.jpg", w: 1568, h: 744,
     url: `${SNS}/publish/topic/${TOPICO}`,
     camera: [{ f: 0, cx: 1150, cy: 440, z: 1.3 }],
-    cursor: { pontos: [{ f: 0, x: 980, y: 560 }, { f: 18, x: 1455, y: 479 }], cliques: [25] },
+    cursor: { pontos: [{ f: 7, x: 1200, y: 400 }, { f: 20, x: 1455, y: 479 }], cliques: [27] },
   },
-  // 12 — mensagem publicada
   {
-    id: "12-publicada", de: 1050, dur: 90, img: "c13-sns-publicada.jpg", w: 1568, h: 744,
+    id: "13-publicada", de: 1110, dur: 75, img: "c13-sns-publicada.jpg", w: 1568, h: 744,
     url: `${SNS}/topic/${TOPICO}`,
-    camera: [{ f: 0, cx: 784, cy: 372, z: 1 }, { f: 20, cx: 760, cy: 200, z: 1.5 }],
-    destaques: [{ x: 290, y: 100, w: 400, h: 60, de: 16, ate: 90 }],
+    camera: [{ f: 0, cx: 700, cy: 180, z: 1.3 }],
+    destaques: [{ x: 290, y: 100, w: 400, h: 60, de: 6, ate: 69 }],
   },
-  // 13 — Gmail: e-mail de teste chegou
+  // 14 — evidência: e-mail de teste (só até y = 200, sem o link de descadastro; sem contorno)
   {
-    id: "13-gmail-teste", de: 1140, dur: 50, img: "c14-gmail-lista-teste.jpg", w: 1568, h: 698,
-    url: GMAIL,
-    camera: [{ f: 0, cx: 760, cy: 250, z: 1.4 }],
-    cursor: { pontos: [{ f: 4, x: 820, y: 300 }, { f: 30, x: 560, y: 118 }], cliques: [40] },
-    destaques: [{ x: 170, y: 110, w: 1380, h: 18, de: 4, ate: 40 }],
-  },
-  {
-    id: "13b-email-teste", de: 1190, dur: 100, img: "c15z-gmail-email-teste.png", w: 960, h: 342,
+    id: "14-email-teste", de: 1185, dur: 105, img: "c15z-gmail-email-teste.png", w: 960, h: 200, imgAltura: 342,
     url: GMAIL, encaixe: "conter", fundo: "#ffffff",
-    camera: [{ f: 0, cx: 480, cy: 171, z: 1 }, { f: 100, cx: 300, cy: 165, z: 1.15 }],
-    destaques: [{ x: 50, y: 134, w: 360, h: 62, de: 10, ate: 100 }],
+    camera: [{ f: 0, cx: 480, cy: 100, z: 1 }, { f: 105, cx: 420, cy: 120, z: 1.08 }],
   },
-  // 14 — saída real do deploy.sh no CloudShell
+  // 15–17 — item (b): o fluxo, passo a passo, a 1,5 (1,70× o recorte); volta a 1,0 antes do corte
   {
-    id: "14-deploy", de: 1290, dur: 75, img: "c01-cloudshell-deploy.png", w: 1280, h: 425,
-    url: `${CONSOLE}/cloudshell/home?region=us-east-1`, encaixe: "conter", fundo: "#0f1b2a",
-    camera: [{ f: 0, cx: 330, cy: 115, z: 1.3 }, { f: 75, cx: 320, cy: 112, z: 1.45 }],
-    destaques: [{ x: 18, y: 80, w: 600, h: 68, de: 12, ate: 75 }],
-  },
-  // 15 — código da Lambda 2 no console
-  {
-    id: "15-lambda", de: 1365, dur: 90, img: "c17z-lambda-codigo.png", w: 1280, h: 555,
-    url: `${CONSOLE}/lambda/home?region=us-east-1#/functions/sompo-safe-avaliar-risco?tab=code`,
-    encaixe: "conter", fundo: "#f8f8f8",
-    camera: [{ f: 0, cx: 640, cy: 277, z: 1 }, { f: 24, cx: 600, cy: 420, z: 1.3 }],
-    destaques: [{ x: 330, y: 388, w: 450, h: 66, de: 22, ate: 90 }],
-  },
-  // 16 — o fluxo no Workflow Studio: Map, Choice e SNS
-  {
-    id: "16-fluxo", de: 1455, dur: 225, img: "c19z-stepfunctions-grafo.png", w: 890, h: 702,
-    url: `${STATES}/v2/statemachines/edit/${MAQUINA}`, encaixe: "conter", fundo: ESCURO,
+    id: "15-fluxo", de: 1290, dur: 320, img: "c19z-stepfunctions-grafo.png", w: 890, h: 702,
+    url: URL_FLUXO, encaixe: "conter", fundo: ESCURO,
     camera: [
-      { f: 0, cx: 445, cy: 351, z: 1 }, { f: 22, cx: 445, cy: 250, z: 1.45 },
-      { f: 108, cx: 445, cy: 250, z: 1.45 }, { f: 136, cx: 330, cy: 395, z: 1.6 },
+      { f: 0, cx: 445, cy: 351, z: 1 }, { f: 10, cx: 445, cy: 351, z: 1 }, { f: 28, cx: 445, cy: 234, z: 1.5 },
+      { f: 110, cx: 445, cy: 234, z: 1.5 }, { f: 128, cx: 445, cy: 270, z: 1.5 },
+      { f: 220, cx: 445, cy: 270, z: 1.5 }, { f: 240, cx: 445, cy: 380, z: 1.5 },
+      { f: 300, cx: 445, cy: 380, z: 1.5 }, { f: 320, cx: 445, cy: 351, z: 1 },
     ],
     destaques: [
-      { x: 345, y: 160, w: 199, h: 64, de: 24, ate: 108 },
-      { x: 120, y: 386, w: 200, h: 78, de: 138, ate: 225 },
+      { x: 348, y: 92, w: 192, h: 40, de: 24, ate: 104 },
+      { x: 345, y: 160, w: 199, h: 64, de: 126, ate: 214 },
+      { x: 348, y: 266, w: 192, h: 41, de: 238, ate: 296 },
+      { x: 123, y: 418, w: 642, h: 42, de: 246, ate: 296 },
     ],
   },
-  // 17 — acionamento manual
+  // 18–19 — acionamento manual: c21z a 2× (nome e entrada), recuo contínuo até c21 a 1,0
+  //          trocando a imagem no meio do movimento; depois a seta anda até "Iniciar execução"
   {
-    id: "17-iniciar", de: 1680, dur: 90, img: "c21-stepfunctions-iniciar-modal.jpg", w: 1568, h: 744,
-    url: `${STATES}/statemachines/view/${MAQUINA}`,
-    nitidos: [{ img: "c21z-stepfunctions-iniciar-modal.png", x: 20, y: 230, w: 784, h: 280 }],
+    id: "18-iniciar", de: 1610, dur: 90, img: "c21-stepfunctions-iniciar-modal.jpg", w: 1568, h: 744,
+    url: URL_MAQUINA,
+    nitidos: [{ img: "c21z-stepfunctions-iniciar-modal.png", x: 20, y: 230, w: 785, h: 280.6, opacidade: [[52, 1], [58, 0]] }],
+    cobrir: [{ x: 1194, y: 596, w: 24, h: 32, cor: "#040402" }],
     camera: [
-      { f: 0, cx: 412, cy: 352, z: 2 }, { f: 44, cx: 412, cy: 352, z: 2 },
+      { f: 0, cx: 342, cy: 370.3, z: 2.38 }, { f: 50, cx: 342, cy: 370.3, z: 2.435 },
       { f: 62, cx: 784, cy: 372, z: 1 },
     ],
-    cursor: { pontos: [{ f: 52, x: 700, y: 330 }, { f: 70, x: 1497, y: 492 }], cliques: [75] },
-    destaques: [{ x: 39, y: 276, w: 766, h: 170, de: 8, ate: 44 }],
+    cursor: { pontos: [{ f: 65, x: 1202, y: 605 }, { f: 78, x: 1497, y: 492 }], cliques: [85] },
   },
-  // 18 — execução em andamento e concluída
+  // 20–22 — execução: em andamento → concluída → status e duração
   {
-    id: "18-em-execucao", de: 1770, dur: 40, img: "c22z-execucao-grafo-andamento.png", w: 850, h: 326,
-    url: `${STATES}/v2/executions/details/${EXECUCAO}`, encaixe: "conter", fundo: "#161512",
-    camera: [{ f: 0, cx: 425, cy: 163, z: 1 }, { f: 40, cx: 425, cy: 150, z: 1.06 }],
-    destaques: [{ x: 386, y: 52, w: 80, h: 26, de: 2, ate: 40 }],
+    id: "20-em-execucao", de: 1700, dur: 30, img: "c22-execucao-em-andamento.jpg", w: 1568, h: 744,
+    url: URL_EXECUCAO,
+    camera: [{ f: 0, cx: 480, cy: 400, z: 1.3 }],
   },
   {
-    id: "18b-sucesso", de: 1810, dur: 50, img: "c24z-execucao-status.png", w: 1152, h: 279,
-    url: `${STATES}/v2/executions/details/${EXECUCAO}`, encaixe: "conter", fundo: "#161512",
-    camera: [{ f: 0, cx: 576, cy: 140, z: 1 }, { f: 50, cx: 576, cy: 140, z: 1.05 }],
+    id: "21-concluida", de: 1730, dur: 30, img: "c23-execucao-sucesso.jpg", w: 1568, h: 744,
+    url: URL_EXECUCAO,
+    camera: [{ f: 0, cx: 480, cy: 400, z: 1.3 }],
+  },
+  {
+    id: "22-status", de: 1760, dur: 85, img: "c24z-execucao-status.png", w: 1152, h: 279,
+    url: URL_EXECUCAO, encaixe: "conter", fundo: PAINEL,
+    camera: [{ f: 0, cx: 576, cy: 139.5, z: 1 }, { f: 35, cx: 576, cy: 139.5, z: 1 }, { f: 50, cx: 740, cy: 139.5, z: 1.4 }],
     destaques: [
-      { x: 24, y: 96, w: 96, h: 26, de: 4, ate: 50 },
-      { x: 1052, y: 172, w: 92, h: 22, de: 12, ate: 50 },
+      { x: 12, y: 83, w: 106, h: 32, de: 3, ate: 35 },
+      { x: 1050, y: 163, w: 72, h: 29, de: 50, ate: 79 },
     ],
   },
-  // 19 — seis iterações do Map
+  // 23 — seis iterações do Map: push até 1,25 ancorado na lista
   {
-    id: "19-iteracoes", de: 1860, dur: 90, img: "c25z-execucao-iteracoes-6.png", w: 1280, h: 607,
-    url: `${STATES}/v2/executions/details/${EXECUCAO}`, encaixe: "conter", fundo: ESCURO,
-    camera: [{ f: 0, cx: 640, cy: 303, z: 1 }, { f: 22, cx: 560, cy: 230, z: 1.3 }],
-    destaques: [{ x: 356, y: 103, w: 166, h: 167, de: 18, ate: 90 }],
+    id: "23-iteracoes", de: 1845, dur: 75, img: "c25z-execucao-iteracoes-6.png", w: 1280, h: 607,
+    url: URL_EXECUCAO, encaixe: "conter", fundo: ESCURO,
+    camera: [{ f: 0, cx: 640, cy: 303.5, z: 1 }, { f: 5, cx: 640, cy: 303.5, z: 1 }, { f: 30, cx: 512, cy: 243, z: 1.25 }],
+    destaques: [{ x: 356, y: 103, w: 166, h: 167, de: 10, ate: 69 }],
   },
-  // 20 — iteração do TRT-03: Choice mandou para o SNS; saída com risco alto
+  // 24–25 — TRT-03: Choice → SNS (sem contorno) e a saída com risco alto (um bloco, linhas 7–9)
   {
-    id: "20-iteracao2", de: 1950, dur: 40, img: "c26z-execucao-grafo-it2-sns.png", w: 888, h: 608,
-    url: `${STATES}/v2/executions/details/${EXECUCAO}`, encaixe: "conter", fundo: ESCURO,
-    camera: [{ f: 0, cx: 444, cy: 330, z: 1.1 }],
-    destaques: [{ x: 178, y: 388, w: 183, h: 40, de: 4, ate: 40 }],
+    id: "24-iteracao2", de: 1920, dur: 35, img: "c26z-execucao-grafo-it2-sns.png", w: 888, h: 608,
+    url: URL_EXECUCAO, encaixe: "conter", fundo: ESCURO,
+    camera: [{ f: 0, cx: 444, cy: 330, z: 1.05 }],
   },
   {
-    id: "20b-saida-alto", de: 1990, dur: 35, img: "c27z-avaliarrisco-saida-alto.png", w: 483, h: 359,
-    url: `${STATES}/v2/executions/details/${EXECUCAO}`, encaixe: "conter", fundo: "#161512",
-    camera: [{ f: 0, cx: 241, cy: 180, z: 0.7 }, { f: 35, cx: 220, cy: 160, z: 0.76 }],
-    destaques: [{ x: 58, y: 124, w: 250, h: 58, de: 6, ate: 35 }],
+    id: "25-saida-alto", de: 1955, dur: 55, img: "c27z-avaliarrisco-saida-alto.png", w: 483, h: 359,
+    url: URL_EXECUCAO, encaixe: "conter", fundo: PAINEL,
+    camera: [{ f: 0, cx: 241, cy: 180, z: 0.9 }],
+    destaques: [{ x: 56, y: 127, w: 240, h: 46, de: 5, ate: 49 }],
   },
-  // 21 — os dois alertas no Gmail
+  // 26 — os dois alertas no Gmail
   {
-    id: "21-alertas", de: 2025, dur: 75, img: "c28-gmail-lista-alertas.jpg", w: 1568, h: 698,
-    url: GMAIL,
-    nitidos: [{ img: "c28z-gmail-lista-alertas.png", x: 168, y: 80, w: 784, h: 180 }],
-    camera: [{ f: 0, cx: 784, cy: 349, z: 1 }, { f: 18, cx: 600, cy: 160, z: 1.7 }],
-    destaques: [{ x: 172, y: 129, w: 1140, h: 34, de: 16, ate: 75 }],
+    id: "26-alertas", de: 2010, dur: 90, img: "c28z-gmail-lista-alertas.png", w: 960, h: 220,
+    url: GMAIL, encaixe: "conter", fundo: "#2c2c2c",
+    camera: [{ f: 0, cx: 480, cy: 110, z: 1 }, { f: 90, cx: 420, cy: 90, z: 1.05 }],
+    destaques: [{ x: 8, y: 58, w: 944, h: 46, de: 8, ate: 84 }],
   },
 ];
 
 export const CODIGOS = [
   {
-    id: "22-codigo-python", de: 2100, dur: 180, arquivo: TRECHOS.python.arquivo,
+    id: "27-codigo-python", de: 2100, dur: 180, arquivo: TRECHOS.python.arquivo,
     primeiraLinha: TRECHOS.python.de, linhas: TRECHOS.python.linhas, linguagem: "python" as const,
-    destaques: [35, 36, 37], destaqueDe: 24, fonte: 30, alturaLinha: 50,
+    destaques: [{ linhas: [35, 36, 37, 38, 39, 40], de: 25 }], fonte: 32, alturaLinha: 52,
   },
   {
-    id: "23-codigo-asl", de: 2280, dur: 180, arquivo: TRECHOS.asl.arquivo,
+    id: "28-codigo-asl", de: 2280, dur: 180, arquivo: TRECHOS.asl.arquivo,
     primeiraLinha: TRECHOS.asl.de, linhas: TRECHOS.asl.linhas, linguagem: "json" as const,
-    destaques: [70, 71, 84], destaqueDe: 24, fonte: 22, alturaLinha: 29,
+    destaques: [{ linhas: [70], de: 20 }, { linhas: [84], de: 90 }], fonte: 27, alturaLinha: 36,
   },
 ];
 
-export const FINAL = {
+export const RESUMO = {
   de: 2460,
-  dur: 240,
-  resumo: "Itens a e b funcionando no Learner Lab",
-  tecnologias: ["Amazon SNS", "DynamoDB", "AWS Lambda · Python 3.12", "Step Functions · Map + Choice", "CloudShell", "AWS Academy Learner Lab"],
+  dur: 120,
+  resumo: "Itens (a) e (b) rodando no Learner Lab",
+  tecnologias: ["Amazon SNS", "Amazon DynamoDB", "AWS Lambda · Python 3.12", "AWS Step Functions · Map + Choice"],
+};
+
+export const GRUPO = {
+  de: 2580,
+  dur: 120,
+  titulo: "Sompo Safe · FIAP",
   grupo: [
     "João Paulo Melo Sotero · RM 570118",
     "Leonardo Viana · RM 571969",
@@ -255,23 +252,22 @@ export const FINAL = {
 };
 
 export const LEGENDAS: { de: number; dur: number; texto: string }[] = [
-  { de: 150, dur: 150, texto: "Motor quente demais precisa de alerta rápido" },
+  { de: 150, dur: 150, texto: "Motor de trator acima de 105 °C: risco" },
   { de: 300, dur: 150, texto: "Objetivo: risco alto vira e-mail automático" },
-  { de: 450, dur: 180, texto: "Item a: criei a assinatura por e-mail" },
-  { de: 630, dur: 150, texto: "Confirmei pelo link que chegou no e-mail" },
-  { de: 780, dur: 90, texto: "Assinatura confirmada no tópico" },
-  { de: 870, dur: 180, texto: "Publiquei uma mensagem de teste no tópico" },
-  { de: 1050, dur: 90, texto: "Publicação aceita pelo SNS" },
-  { de: 1140, dur: 150, texto: "Evidência: o e-mail de teste chegou" },
-  { de: 1290, dur: 75, texto: "Subi tabela, Lambdas e fluxo por script" },
-  { de: 1365, dur: 90, texto: "A Lambda 2 calcula média e risco" },
-  { de: 1455, dur: 112, texto: "Map: uma iteração para cada equipamento" },
-  { de: 1567, dur: 113, texto: "Choice: só risco alto publica no SNS" },
-  { de: 1680, dur: 90, texto: "Aciono a Step Function manualmente" },
-  { de: 1770, dur: 90, texto: "Execução concluída com êxito em 1,7 s" },
-  { de: 1860, dur: 90, texto: "Seis equipamentos, seis iterações do Map" },
-  { de: 1950, dur: 75, texto: "TRT-03: média 108,3 °C, risco alto" },
-  { de: 2025, dur: 75, texto: "Dois alertas de risco alto no e-mail" },
-  { de: 2100, dur: 180, texto: "A média define o risco do trator" },
-  { de: 2280, dur: 180, texto: "Só o ramo alto chama o SNS" },
+  { de: 450, dur: 120, texto: "Entrei no Learner Lab como João Paulo" },
+  { de: 570, dur: 105, texto: "Subi tudo por script, com dados de exemplo" },
+  { de: 675, dur: 195, texto: "Item (a): criei a assinatura por e-mail" },
+  { de: 870, dur: 150, texto: "Confirmei pelo link que chegou no e-mail" },
+  { de: 1020, dur: 165, texto: "Publiquei uma mensagem de teste no tópico" },
+  { de: 1185, dur: 105, texto: "Evidência: o e-mail de teste chegou" },
+  { de: 1290, dur: 110, texto: "Item (b): Lambda 1 lê o DynamoDB" },
+  { de: 1400, dur: 110, texto: "Map: uma iteração para cada equipamento" },
+  { de: 1510, dur: 100, texto: "Lambda 2 calcula a média e classifica" },
+  { de: 1610, dur: 120, texto: "Acionei a Step Function manualmente" },
+  { de: 1730, dur: 115, texto: "Execução concluída com êxito em 1,7 s" },
+  { de: 1845, dur: 75, texto: "Seis equipamentos, seis iterações do Map" },
+  { de: 1920, dur: 90, texto: "TRT-03: média 108,3 °C, risco alto" },
+  { de: 2010, dur: 90, texto: "Recebi os dois alertas de risco alto" },
+  { de: 2100, dur: 180, texto: "A média decide: baixo, médio ou alto" },
+  { de: 2280, dur: 180, texto: "Choice: só o ramo alto chama o SNS" },
 ];

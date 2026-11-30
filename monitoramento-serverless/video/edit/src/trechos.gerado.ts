@@ -42,12 +42,7 @@ export const TRECHOS = {
       "          \"NotificarRiscoAlto\": {",
       "            \"Type\": \"Task\",",
       "            \"Comment\": \"Publica o alerta no topico SNS, que envia o e-mail\",",
-      "            \"Resource\": \"arn:aws:states:::sns:publish\",",
-      "            \"Parameters\": {",
-      "              \"TopicArn\": \"${TopicoAlertasArn}\",",
-      "              \"Subject.$\": \"$.assunto\",",
-      "              \"Message.$\": \"$.mensagem\"",
-      "            },"
+      "            \"Resource\": \"arn:aws:states:::sns:publish\","
     ]
   }
 } as const;

@@ -5,7 +5,25 @@ import { COR, FONTE, LEGENDA_Y } from "../tema";
 const limitar = { extrapolateLeft: "clamp", extrapolateRight: "clamp" } as const;
 const entrada = Easing.bezier(0.16, 1, 0.3, 1);
 
-// Legenda: caixa limpa, sempre no mesmo lugar, entra e sai rápido.
+const Caixa: React.FC<{ children: React.ReactNode; barra: number }> = ({ children, barra }) => (
+  <div
+    style={{
+      display: "flex",
+      alignItems: "center",
+      gap: 20,
+      padding: "18px 34px 18px 24px",
+      borderRadius: 14,
+      backgroundColor: "rgba(11,20,38,0.92)",
+      border: `1px solid ${COR.marinhoBorda}`,
+      boxShadow: "0 12px 30px rgba(0,0,0,0.35)",
+    }}
+  >
+    <div style={{ width: 6, height: barra, borderRadius: 3, backgroundColor: COR.ambar }} />
+    <div>{children}</div>
+  </div>
+);
+
+// Legenda: sempre no mesmo lugar, abaixo da janela, entra e sai em 6 quadros.
 export const Legenda: React.FC<{ texto: string; dur: number }> = ({ texto, dur }) => {
   const f = useCurrentFrame();
   return (
@@ -17,33 +35,27 @@ export const Legenda: React.FC<{ texto: string; dur: number }> = ({ texto, dur }
         top: LEGENDA_Y,
         display: "flex",
         justifyContent: "center",
-        opacity: interpolate(f, [0, 6, dur - 5, dur], [0, 1, 1, 0], limitar),
-        translate: `0px ${interpolate(f, [0, 8], [14, 0], { ...limitar, easing: entrada })}px`,
+        opacity: interpolate(f, [0, 6, dur - 6, dur], [0, 1, 1, 0], limitar),
+        translate: `0px ${interpolate(f, [0, 6], [10, 0], { ...limitar, easing: entrada })}px`,
       }}
     >
-      <div
-        style={{
-          display: "flex",
-          alignItems: "center",
-          gap: 18,
-          padding: "16px 32px 16px 22px",
-          borderRadius: 14,
-          backgroundColor: "rgba(20,33,59,0.96)",
-          border: `1px solid ${COR.marinhoBorda}`,
-          boxShadow: "0 12px 30px rgba(0,0,0,0.35)",
-        }}
-      >
-        <div style={{ width: 6, height: 40, borderRadius: 3, backgroundColor: COR.ambar }} />
-        <div style={{ fontFamily: FONTE, fontWeight: 600, fontSize: 40, color: COR.branco, letterSpacing: -0.3 }}>
+      <Caixa barra={44}>
+        <div style={{ fontFamily: FONTE, fontWeight: 600, fontSize: 44, color: COR.branco, letterSpacing: -0.4 }}>
           {texto}
         </div>
-      </div>
+      </Caixa>
     </div>
   );
 };
 
-// Título do gancho: mesmo lugar da legenda, maior e com o nome de quem grava.
-export const Titulo: React.FC<{ titulo: string; sub: string; dur: number }> = ({ titulo, sub, dur }) => {
+// Título do gancho: estilo próprio (maior, sem a barra âmbar das legendas). O subtítulo
+// entra no corte do quadro `subDe`, em âmbar, logo abaixo da caixa.
+export const Titulo: React.FC<{ titulo: string; sub: string; subDe: number; dur: number }> = ({
+  titulo,
+  sub,
+  subDe,
+  dur,
+}) => {
   const f = useCurrentFrame();
   return (
     <div
@@ -51,32 +63,44 @@ export const Titulo: React.FC<{ titulo: string; sub: string; dur: number }> = ({
         position: "absolute",
         left: 0,
         right: 0,
-        top: LEGENDA_Y - 26,
+        top: 893,
         display: "flex",
-        justifyContent: "center",
+        flexDirection: "column",
+        alignItems: "center",
         opacity: interpolate(f, [0, 8, dur - 6, dur], [0, 1, 1, 0], limitar),
-        translate: `0px ${interpolate(f, [0, 10], [16, 0], { ...limitar, easing: entrada })}px`,
       }}
     >
       <div
         style={{
-          display: "flex",
-          alignItems: "center",
-          gap: 22,
-          padding: "16px 36px 18px 24px",
+          padding: "14px 40px 16px",
           borderRadius: 16,
-          backgroundColor: "rgba(20,33,59,0.97)",
+          backgroundColor: "rgba(11,20,38,0.94)",
           border: `1px solid ${COR.marinhoBorda}`,
-          boxShadow: "0 14px 36px rgba(0,0,0,0.4)",
+          boxShadow: "0 14px 34px rgba(0,0,0,0.4)",
+          fontFamily: FONTE,
+          fontWeight: 600,
+          fontSize: 60,
+          color: COR.branco,
+          letterSpacing: -1.2,
+          translate: `0px ${interpolate(f, [0, 10], [14, 0], { ...limitar, easing: entrada })}px`,
         }}
       >
-        <div style={{ width: 7, height: 86, borderRadius: 4, backgroundColor: COR.ambar }} />
-        <div>
-          <div style={{ fontFamily: FONTE, fontWeight: 700, fontSize: 48, color: COR.branco, letterSpacing: -0.6 }}>
-            {titulo}
-          </div>
-          <div style={{ fontFamily: FONTE, fontWeight: 500, fontSize: 28, color: COR.ambar, marginTop: 4 }}>{sub}</div>
-        </div>
+        {titulo}
+      </div>
+      <div
+        style={{
+          marginTop: 14,
+          fontFamily: FONTE,
+          fontWeight: 600,
+          fontSize: 32,
+          color: COR.ambar,
+          letterSpacing: 0.2,
+          opacity: interpolate(f, [subDe, subDe + 8], [0, 1], limitar),
+          translate: `0px ${interpolate(f, [subDe, subDe + 10], [8, 0], { ...limitar, easing: entrada })}px`,
+          textShadow: "0 2px 10px rgba(0,0,0,0.5)",
+        }}
+      >
+        {sub}
       </div>
     </div>
   );

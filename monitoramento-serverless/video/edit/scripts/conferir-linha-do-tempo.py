@@ -10,8 +10,10 @@ problemas = []
 planos = [(int(d), int(u), i) for i, d, u in re.findall(r'id: "([^"]+)", de: (\d+), dur: (\d+)', ts)]
 planos = [p for p in planos if "codigo" not in p[2]]
 codigos = [(int(d), int(u)) for d, u in re.findall(r'id: "\d+-codigo[^"]*", de: (\d+), dur: (\d+)', ts)]
-final = re.search(r"export const FINAL = \{\s*de: (\d+),\s*dur: (\d+)", ts)
-blocos = sorted([(d, u) for d, u, _ in planos] + codigos + [(int(final[1]), int(final[2]))])
+cartoes = [(int(d), int(u)) for d, u in re.findall(r"export const (?:RESUMO|GRUPO) = \{\s*de: (\d+),\s*dur: (\d+)", ts)]
+if len(cartoes) != 2:
+    problemas.append(f"esperados 2 cartões finais, achei {len(cartoes)}")
+blocos = sorted([(d, u) for d, u, _ in planos] + codigos + cartoes)
 fim = 0
 for d, u in blocos:
     if d != fim:

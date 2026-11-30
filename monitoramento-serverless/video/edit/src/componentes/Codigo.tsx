@@ -51,17 +51,17 @@ export const Codigo: React.FC<{
   primeiraLinha: number;
   linhas: readonly string[];
   linguagem: "python" | "json";
-  destaques: number[]; // números reais de linha no arquivo
-  destaqueDe: number; // quadro relativo em que o realce entra
+  destaques: { linhas: number[]; de: number }[]; // linhas reais do arquivo e quadro em que o realce entra
   fonte: number;
   alturaLinha: number;
   dur: number;
-}> = ({ arquivo, primeiraLinha, linhas, linguagem, destaques, destaqueDe, fonte, alturaLinha, dur }) => {
+}> = ({ arquivo, primeiraLinha, linhas, linguagem, destaques, fonte, alturaLinha, dur }) => {
   const f = useCurrentFrame();
-  const largura = interpolate(f, [destaqueDe, destaqueDe + 12], [0, 1], {
-    ...limitar,
-    easing: Easing.bezier(0.16, 1, 0.3, 1),
-  });
+  const largura = (numero: number) => {
+    const grupo = destaques.find((d) => d.linhas.includes(numero));
+    if (!grupo) return 0;
+    return interpolate(f, [grupo.de, grupo.de + 12], [0, 1], { ...limitar, easing: Easing.bezier(0.16, 1, 0.3, 1) });
+  };
   const blocoAltura = linhas.length * alturaLinha;
   const topo = Math.max(24, (JANELA.conteudoAltura - blocoAltura) / 2);
   const tokens = linguagem === "python" ? tokensPython : tokensJson;
@@ -72,7 +72,7 @@ export const Codigo: React.FC<{
         <div style={{ position: "absolute", inset: 0, backgroundColor: "#0D1729" }}>
           {linhas.map((linha, i) => {
             const numero = primeiraLinha + i;
-            const realce = destaques.includes(numero);
+            const realce = largura(numero) > 0;
             return (
               <div
                 key={i}
@@ -93,7 +93,7 @@ export const Codigo: React.FC<{
                       left: 0,
                       top: 0,
                       bottom: 0,
-                      width: `${largura * 100}%`,
+                      width: `${largura(numero) * 100}%`,
                       backgroundColor: "rgba(245,165,36,0.16)",
                       borderLeft: `5px solid ${COR.ambar}`,
                     }}
