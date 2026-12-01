@@ -1,4 +1,4 @@
-# Agro Risco · Farm Guardian AI — Challenge Sompo Seguros (FIAP)
+# Agro Risco · Farm Guardian AI — Challenge FIAP
 
 Plataforma AI-first de prevenção de perdas em equipamentos agrícolas segurados.
 Tratores antigos, sem telemetria de fábrica, recebem o rastreador **SAM-001**

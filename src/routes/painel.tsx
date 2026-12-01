@@ -131,7 +131,7 @@ function Painel_() {
         }
       />
 
-      {/* Carteira Brasil — visão de seguradora (Sompo): admin e analista.
+      {/* Carteira Brasil — visão de seguradora: admin e analista.
           O gestor/cliente cai direto nos números da própria operação. */}
       {(perfilSessao === "admin" || perfilSessao === "analista") && (
         <PainelComum

@@ -639,7 +639,7 @@ estiver nessa faixa.
   caber numa demonstração. Servem para exercitar o pipeline e treinar leitura de
   risco, não para prever o comportamento de um motor específico.
 - Coeficientes calibrados sobre dados **sintéticos**. Nenhuma sinistralidade real da
-  Sompo foi usada; toda avaliação carrega `dadosSinteticos: true`.
+  seguradora foi usada; toda avaliação carrega `dadosSinteticos: true`.
 
 ---
 

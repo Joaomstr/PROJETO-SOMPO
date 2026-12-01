@@ -156,7 +156,7 @@ const MODULOS: Modulo[] = [
 const PERFIS_VISUALIZACAO: Array<{ id: Perfil; rotulo: string }> = [
   { id: "admin", rotulo: "Administrador" },
   { id: "gestor", rotulo: "Gestor de frota" },
-  { id: "analista", rotulo: "Analista Sompo" },
+  { id: "analista", rotulo: "Analista da seguradora" },
   { id: "tecnico", rotulo: "Técnico de campo" },
 ];
 
@@ -386,7 +386,7 @@ export function Shell({ children }: { children: ReactNode }) {
 
       {/* ---- barra de status ---- */}
       <footer className="flex flex-wrap items-center gap-x-4 gap-y-1 border-t border-linha bg-painel px-4 py-1.5 text-[11px] text-muted-foreground">
-        <span>Sompo Seguros · Agro Risco · prevenção de perdas em frota segurada</span>
+        <span>Agro Risco · prevenção de perdas em frota segurada</span>
         <span className="numero">{estado.estados.length} máquina(s)</span>
         {estado.carregando && <span>sincronizando…</span>}
         {comSimulado && <span className="selo selo-simulado">telemetria simulada em uso</span>}

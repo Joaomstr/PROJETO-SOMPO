@@ -1,5 +1,5 @@
 /**
- * Tipos de domínio do sistema de gestão de risco agrícola (Challenge Sompo).
+ * Tipos de domínio do sistema de gestão de risco agrícola (Challenge FIAP).
  * Toda a nomenclatura é em português do Brasil, alinhada aos anexos do projeto.
  */
 

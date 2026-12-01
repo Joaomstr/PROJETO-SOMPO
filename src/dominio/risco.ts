@@ -14,7 +14,7 @@
  * idêntico ao do eixo ambiental sozinho.
  *
  * HONESTIDADE ACADÊMICA: os coeficientes abaixo foram calibrados sobre um dataset
- * SINTÉTICO. Nenhuma sinistralidade real da Sompo foi utilizada. Toda avaliação
+ * SINTÉTICO. Nenhuma sinistralidade real da seguradora foi utilizada. Toda avaliação
  * produzida por este módulo carrega `dadosSinteticos: true`.
  */
 import type {

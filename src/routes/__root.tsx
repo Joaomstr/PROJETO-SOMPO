@@ -80,13 +80,13 @@ export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()(
     meta: [
       { charSet: "utf-8" },
       { name: "viewport", content: "width=device-width, initial-scale=1" },
-      { title: "Agro Risco · Sompo Seguros — risco em equipamentos agrícolas" },
+      { title: "Agro Risco — risco em equipamentos agrícolas" },
       {
         name: "description",
         content:
           "Plataforma AI-first de monitoramento e prevenção de risco em equipamentos agrícolas segurados: telemetria, score explicável, alertas e auditoria.",
       },
-      { name: "author", content: "Challenge Sompo Seguros" },
+      { name: "author", content: "Challenge FIAP" },
       { property: "og:type", content: "website" },
       { name: "twitter:card", content: "summary_large_image" },
     ],
@@ -98,7 +98,7 @@ export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()(
         rel: "stylesheet",
         href: "https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600&family=IBM+Plex+Sans:wght@400;500;600;700&display=swap",
       },
-      // `?v=2`: o ícone mudou para o símbolo Sompo e o navegador guarda favicon
+      // `?v=2`: o ícone mudou para o símbolo da marca e o navegador guarda favicon
       // por muito tempo — sem a versão na URL, quem já abriu o site continua
       // vendo o antigo. PNG e ICO são derivados do mesmo SVG.
       { rel: "icon", href: "/favicon.svg?v=2", type: "image/svg+xml" },

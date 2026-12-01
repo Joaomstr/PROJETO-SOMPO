@@ -11,13 +11,13 @@ import type { PapelReal, Perfil, Usuario } from "@/dominio/tipos";
 export const Route = createFileRoute("/")({
   head: () => ({
     meta: [
-      { title: "Entrar · Agro Risco · Sompo Seguros" },
+      { title: "Entrar · Agro Risco" },
       {
         name: "description",
         content:
           "Acesso administrativo único da plataforma de gestão de risco de equipamentos agrícolas segurados.",
       },
-      { property: "og:title", content: "Entrar · Agro Risco · Sompo Seguros" },
+      { property: "og:title", content: "Entrar · Agro Risco" },
       {
         property: "og:description",
         content:

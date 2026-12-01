@@ -65,7 +65,7 @@ export function mensagemDeAlerta(dados: {
   const onde = fazenda ? `, na ${fazenda.nome},` : "";
 
   const partes = [
-    `Olá${cliente ? `, ${cliente.nome}` : ""}! Aqui é o Agro Risco da Sompo.`,
+    `Olá${cliente ? `, ${cliente.nome}` : ""}! Aqui é o Agro Risco.`,
     `Às ${hora} de ${dia} a máquina ${maquina}${onde} entrou em ${SEVERIDADE_NO_TEXTO[alerta.severidade]} por ${minuscula(semPonto(motivo))}.`,
     alerta.contexto
       ? `A situação medida foi ${minuscula(semPonto(contextoParaTela(alerta.contexto)))}.`
